@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.sqlite3
+.pytest_cache/
+.coverage
+htmlcov/
+staticfiles/
+media/
+# Node
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+# Env / secrets
+.env
+.env.*
+!.env.example
+.env.deploy
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
