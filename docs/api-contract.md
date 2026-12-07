@@ -11,7 +11,8 @@
 - Пустые необязательные значения передаются как `null`, а не как отсутствующий ключ (в ответах ключ есть всегда).
 - Аутентификация: заголовок `Authorization: Bearer <access>`, если в описании эндпоинта не сказано иное. «Auth: да» означает любой активный аутентифицированный пользователь. Требуемые разрешения указаны явно (`perm: tasks.manage`), а области видимости — по `ARCHITECTURE.md` §7.
 - Объект вне области видимости пользователя → `404 not_found`. Объект видим, но действие запрещено → `403 permission_denied`.
-- **Бинарные ответы** (download, preview, export) тоже требуют `Authorization: Bearer`. Поэтому фронт получает их через axios с `responseType: "blob"`: для предпросмотра делает `URL.createObjectURL` (`<iframe>`/`<img>`), для скачивания — `<a download>` с именем файла из `Content-Disposition` (RFC 5987, `filename*=UTF-8''...`). Ссылки вида `<a href="/api/v1/...download/">` работать не будут. Единственное исключение — аватары (5.13).
+- **Бинарные ответы** (download, предпросмотр через `?inline=true`, export) тоже требуют `Authorization: Bearer`. Поэтому фронт получает их через axios с `responseType: "blob"`: для предпросмотра делает `URL.createObjectURL` (`<iframe>`/`<img>`; blob создаётся только с MIME из серверного `Content-Type` и только из списка предпросмотра), для скачивания — `<a download>` с именем файла из `Content-Disposition` (RFC 5987, `filename*=UTF-8''...`). Ссылки вида `<a href="/api/v1/...download/">` работать не будут. Единственное исключение — аватары (5.13). **Ошибки бинарных эндпоинтов** всегда приходят JSON формата §0.2 с `Content-Type: application/json` (при `responseType: "blob"` фронт читает blob как текст и парсит).
+- Изменения в раунде 1 обсуждения: удалённые эндпоинты оставлены в тексте с пометкой *«удалён»* и ссылкой на замену, нумерация разделов не менялась.
 - OpenAPI: `GET /api/schema/`, Swagger UI: `/api/docs/` (не в `/api/v1/`).
 
 ### 0.2 Единый формат ошибок
@@ -27,7 +28,9 @@
   }
 }
 ```
-`details` — объект `{поле: [сообщения]}`. Для ошибок, не связанных с полями, используется `{"non_field_errors": [...]}`; если деталей нет — `{}`. `message` написан по-русски и годится для показа пользователю. `code` — машинный, по нему фронт выбирает поведение.
+`details` — **плоский** объект `{путь: [сообщения]}`. Путь к вложенным и списочным полям записывается через точку с индексом элемента: `"grants.0.level"`, `"co_assignee_ids.1"`, `"tags.3"`. Ошибка элемента целиком — путь до элемента (`"grants.0"`). Ошибки, не связанные с полями, — `{"non_field_errors": [...]}`; если деталей нет — `{}`. Backend приводит вложенные ошибки DRF к этому виду в `EXCEPTION_HANDLER`; фронт передаёт путь как есть в RHF `setError` (RHF понимает точечные пути). `message` написан по-русски и годится для показа пользователю. `code` — машинный, по нему фронт выбирает поведение.
+
+Исключения в `details` (не поля): `409 invalid_transition` → `{"action": [...], "allowed_transitions": [...]}`; `409 stale_data` → `{"updated_at": ["<текущее значение>"]}`; `429 throttled` → `{"retry_after": 42}`.
 
 | HTTP | code | Когда |
 |---|---|---|
@@ -45,20 +48,24 @@
 | 405 | `method_not_allowed` | |
 | 409 | `invalid_transition` | недопустимый переход статуса |
 | 409 | `status_conflict` | `expected_status` не совпал с текущим |
+| 409 | `stale_data` | `expected_updated_at` не совпал: объект изменил кто-то другой |
 | 409 | `idempotency_conflict` | тот же ключ, другое тело |
-| 409 | `request_in_progress` | запрос с этим ключом ещё выполняется |
+| 409 | `request_in_progress` | параллельный запрос с этим ключом не завершился за 10 с |
 | 409 | `conflict` | прочие конфликты (дубликат email, отдел с сотрудниками и т.п.) |
-| 413 | `file_too_large` | файл больше лимита |
-| 415 | `unsupported_file_type` | расширение или MIME не разрешены, или они не совпадают |
-| 429 | `throttled` | превышен лимит запросов; заголовок `Retry-After`, `details: {"retry_after": 42}` |
+| 413 | `file_too_large` | файл больше лимита (отдаёт Django или nginx — формат одинаковый) |
+| 415 | `unsupported_file_type` | расширение или MIME не разрешены, они не совпадают, или формат без предпросмотра запрошен с `inline=true` |
+| 429 | `throttled` | превышен лимит запросов (в том числе больше 3 одновременных скачиваний); заголовок `Retry-After`, `details: {"retry_after": 42}` |
 | 500 | `server_error` | `message: "Внутренняя ошибка сервера"`, без деталей |
+| 502, 503, 504 | `service_unavailable` | backend недоступен или перезапускается (отдаёт nginx в формате §0.2) |
+
+Если ответ не JSON (обрыв сети, неожиданный HTML), фронт оборачивает его в `ApiError {code: "network"}`.
 
 ### 0.3 Пагинация
 Все списки, если не сказано «без пагинации», принимают `?page=1&page_size=25` (по умолчанию 25, максимум 100). Ответ:
 ```json
 { "count": 134, "next": "/api/v1/tasks/?page=3", "previous": "/api/v1/tasks/?page=1", "results": [ ... ] }
 ```
-Если `page` больше последней страницы, ответ — `404 not_found`.
+Если `page` больше последней страницы, ответ — `200` с пустым `results`, настоящим `count` и `next: null` (фронт может перейти на последнюю страницу). Невалидный `page` (не число, `< 1`) — `400 validation_error`.
 
 ### 0.4 Фильтры, поиск, сортировка
 - Поиск: `?search=строка` (без учёта регистра, по полям, указанным у эндпоинта).
@@ -68,10 +75,10 @@
 - Булевы значения: `true` / `false`.
 
 ### 0.5 Идемпотентность
-Заголовок `Idempotency-Key: <uuid v4>` поддерживается там, где указано «Idempotency». Повтор с тем же телом возвращает сохранённый ответ и заголовок `Idempotent-Replayed: true`. Ключ живёт 24 часа. Подробнее — ARCHITECTURE §14.
+Заголовок `Idempotency-Key: <uuid v4>` поддерживается там, где указано «Idempotency». Ключ уникален в паре с эндпоинтом (один UUID на двух разных эндпоинтах конфликта не даёт). Повтор с тем же телом возвращает сохранённый ответ и заголовок `Idempotent-Replayed: true`. **Сохраняются только успешные (2xx) ответы:** после `400`/`403`/`409`/`5xx` ключ не занят, и исправленную форму можно отправить с тем же ключом. Фронт генерирует новый ключ после успешной отправки (и при открытии формы заново). Ключ живёт 24 часа. Подробнее — ARCHITECTURE §14.
 
 ### 0.6 Rate limits
-`POST /auth/login/`: 5/мин на IP и 10/час на email. `POST /auth/refresh/`: 30/мин на IP. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`.
+`POST /auth/login/`: 5/мин на IP и 10 **неудачных** попыток в час на email. `POST /auth/refresh/`: 30/мин на IP. `GET /users/{id}/avatar/` без авторизации: 120/мин на IP. Скачивание файлов: не больше 3 одновременных на пользователя. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`. IP — реальный адрес клиента (`X-Forwarded-For` от nginx, ARCHITECTURE §13).
 
 ### 0.7 Перечисления
 | Имя | Значения |
@@ -88,13 +95,26 @@
 | `EventVisibility` | `participants`, `department`, `organization` |
 | `NotificationType` | `task_assigned`, `task_unassigned`, `request_received`, `task_deadline_changed`, `task_comment`, `task_deadline_soon`, `task_overdue`, `task_review_requested`, `task_returned`, `task_status_changed`, `document_uploaded`, `event_invited`, `event_reminder` |
 | `ExportFormat` | `xlsx`, `pdf`, `csv` |
+| `DeadlineBucket` | `overdue`, `today`, `week`, `later`, `none` (по поясу организации; `week` — до конца текущей недели, без сегодня) |
+| `PermissionCode` | `org.manage`, `users.view`, `users.manage`, `roles.manage`, `departments.manage`, `tasks.create`, `tasks.manage`, `documents.upload`, `documents.manage_categories`, `calendar.create_events`, `calendar.org_events`, `reports.view`, `reports.export`, `audit.view`, `dashboard.org` |
+| `TaskChange` (WS) | `created`, `updated`, `assigned`, `status_changed`, `deleted`, `comment`, `attachment`, `members`, `documents` |
+| `AuditObjectType` | `user`, `role`, `department`, `organization`, `task`, `document`, `category`, `report`, `auth` |
+| `AuditAction` | `auth.login`, `auth.login_failed`, `auth.logout`, `auth.password_changed`, `auth.password_reset_by_admin`, `user.created`, `user.updated`, `user.role_changed`, `user.scope_changed`, `user.deactivated`, `user.activated`, `role.permissions_changed`, `department.created`, `department.updated`, `org.updated`, `holidays.updated`, `task.created`, `task.updated`, `task.assigned`, `task.status_changed`, `task.deleted`, `task.attachment_downloaded`, `document.created`, `document.version_uploaded`, `document.updated`, `document.confidentiality_changed`, `document.viewed`, `document.downloaded`, `document.access_changed`, `document.archived`, `document.unarchived`, `document.deleted`, `category.created`, `category.updated`, `category.access_changed`, `report.exported` |
+
+Справочники фильтров аудита фронт берёт из `AuditAction` и `AuditObjectType` (отдельного эндпоинта нет; при добавлении значения меняется контракт).
 
 ### 0.8 Общие объекты (на них ссылаются ответы)
 **UserShort**
 ```json
-{ "id": "3f1c...", "full_name": "Иванов Иван", "email": "ivanov@corp.kg", "avatar_url": "/api/v1/users/3f1c.../avatar/", "position": "Бухгалтер", "department": {"id": "a1...", "name": "Бухгалтерия", "code": "accounting"}, "is_active": true }
+{ "id": "3f1c...", "full_name": "Иванов Иван", "email": "ivanov@corp.kg", "avatar_url": "/api/v1/users/3f1c.../avatar/?v=1733561000", "position": "Бухгалтер", "department": {"id": "a1...", "name": "Бухгалтерия", "code": "accounting"}, "is_active": true }
 ```
-`avatar_url` равен `null`, если аватара нет. `department` может быть `null`.
+`avatar_url` равен `null`, если аватара нет, и **везде** (UserShort, UserDetail, Me) содержит `?v=<unix ts обновления>`, поэтому после смены аватара все места получают новый URL. `department` может быть `null`.
+
+**TransitionOption** (элемент `allowed_transitions`)
+```json
+{ "action": "return", "to_status": "in_progress", "requires_reason": true, "accepts_quality_score": false }
+```
+`to_status` — куда перейдёт задача (для `resume` — `status_before_pause`). `requires_reason=true` → фронт открывает модалку с обязательной причиной. `accepts_quality_score=true` только у `approve`.
 
 **DepartmentShort**: `{ "id": "uuid", "name": "IT", "code": "it" }`
 
@@ -116,8 +136,8 @@ Auth: нет. CSRF: не требуется. Throttle: login.
   "user": { /* Me, см. 1.4 */ }
 }
 ```
-Заголовки ответа: `Set-Cookie: crm_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth/; Max-Age=604800` и `Set-Cookie: csrftoken=...; SameSite=Strict; Path=/`.
-Ошибки: `400 validation_error`, `401 invalid_credentials` (одинаковый ответ для неверного пароля и несуществующего email), `401 account_disabled`, `429 throttled`.
+Заголовки ответа: `Set-Cookie: crm_refresh=...; HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth/; Max-Age=604800` и `Set-Cookie: csrftoken=...; SameSite=Strict; Path=/`. Флаг `Secure` ставится, если `AUTH_COOKIE_SECURE=true` (prod); в dev на `http://localhost` его нет.
+Ошибки: `400 validation_error`, `401 invalid_credentials` (одинаковый ответ и время для неверного пароля и несуществующего email), `401 account_disabled` (только если пароль верный), `429 throttled`.
 
 ### 1.2 `POST /auth/refresh/` — обновить access
 Auth: cookie `crm_refresh`. Заголовок `X-CSRFToken: <значение cookie csrftoken>`. Тело пустое `{}`.
@@ -125,7 +145,7 @@ Auth: cookie `crm_refresh`. Заголовок `X-CSRFToken: <значение c
 // 200
 { "access": "eyJ...", "access_expires_at": "2026-12-07T09:30:00Z" }
 ```
-Refresh-cookie ротируется (в ответе новый `Set-Cookie`). Ошибки: `401 refresh_invalid`, `401 account_disabled`, `403 csrf_failed`, `429 throttled`.
+Refresh-cookie ротируется (в ответе новый `Set-Cookie`). **Grace-окно 20 с:** повторное предъявление только что ротированного refresh (вторая вкладка, параллельный запрос) возвращает `200` с тем же новым refresh в cookie и свежим access, а не `401`. Фронт сериализует refresh между вкладками (Web Locks `navigator.locks.request("crm-refresh")`, новый access рассылается через `BroadcastChannel("crm-auth")`) и при `refresh_invalid` делает одну повторную попытку, прежде чем разлогинить. Ошибки: `401 refresh_invalid`, `401 account_disabled`, `403 csrf_failed`, `429 throttled`.
 
 ### 1.3 `POST /auth/logout/` — выход
 Auth: cookie `crm_refresh` + `X-CSRFToken`. Bearer — необязателен. Тело `{}`. Ответ `204`. Refresh попадает в blacklist, cookie очищается. Если cookie уже невалидна, ответ тоже `204`. Ошибки: `403 csrf_failed`.
@@ -140,15 +160,19 @@ Auth: да (разрешён и при `must_change_password`).
   "avatar_url": null, "position": "Директор",
   "department": null,
   "role": { "code": "director", "name": "Директор" },
-  "permissions": ["org.manage", "users.view", "users.manage", "departments.manage", "tasks.create", "tasks.manage", "documents.upload", "documents.manage_categories", "calendar.create_events", "reports.view", "reports.export", "audit.view", "dashboard.org"],
+  "permissions": ["org.manage", "users.view", "users.manage", "departments.manage", "tasks.create", "tasks.manage", "documents.upload", "documents.manage_categories", "calendar.create_events", "calendar.org_events", "reports.view", "reports.export", "audit.view", "dashboard.org"],
+  "role_rank": 80,
   "managed_department_ids": ["a1...", "b2...", "c3..."],
   "supervised_department_ids": [],
+  "visible_department_ids": ["a1...", "b2...", "c3..."],
   "email_notifications": true,
   "must_change_password": false,
   "organization": { "id": "o1...", "name": "ОсОО Пример", "timezone": "Asia/Bishkek", "working_days": [1,2,3,4,5], "workday_start": "09:00", "workday_end": "18:00" }
 }
 ```
-Фронт по `permissions` и `managed_department_ids` показывает или скрывает пункты меню и кнопки. Это только UX: права всегда проверяет backend.
+Фронт по `permissions` и `managed_department_ids` показывает или скрывает пункты меню и кнопки. Селекты «Отдел» в фильтрах dashboard, отчётов и задач предлагают только `visible_department_ids`. `role_rank` нужен, чтобы не показывать действия над пользователями равного и старшего ранга (ARCHITECTURE §7.2). Это только UX: права всегда проверяет backend. При изменении прав приходит WS `me.changed` (§14) — фронт перезапрашивает `/auth/me/`.
+
+**Пока `must_change_password=true`** разрешены только: `POST /auth/refresh/`, `POST /auth/logout/`, `GET`/`PATCH /auth/me/`, `POST /auth/change-password/`, `POST /auth/ws-ticket/`, `GET /organization/`, `GET /health/`, `GET /users/{id}/avatar/`. Остальные — `403 password_change_required`. Фронт показывает экран смены пароля и другие запросы не отправляет.
 
 ### 1.5 `PATCH /auth/me/` — изменить свои настройки
 Auth: да. Можно менять только `first_name`, `last_name`, `middle_name`, `phone`, `email_notifications`.
@@ -172,9 +196,9 @@ Auth: да.
 Auth: да. Тело `{}`.
 ```json
 // 201
-{ "ticket": "kq3...Zp", "expires_in": 30 }
+{ "ticket": "kq3...Zp", "expires_in": 60 }
 ```
-Тикет одноразовый. Подключение: `wss://<host>/ws/notifications/?ticket=<ticket>`.
+Тикет одноразовый (одно подключение), живёт 60 с. Подключение: `wss://<host>/ws/notifications/?ticket=<ticket>` — это единственный WS-канал (§14).
 
 ---
 
@@ -184,9 +208,14 @@ Auth: да. Тело `{}`.
 Auth: да.
 ```json
 // 200
-{ "id": "o1...", "name": "ОсОО Пример", "timezone": "Asia/Bishkek", "working_days": [1,2,3,4,5], "workday_start": "09:00", "workday_end": "18:00", "file_max_size_mb": 50 }
+{
+  "id": "o1...", "name": "ОсОО Пример", "timezone": "Asia/Bishkek", "working_days": [1,2,3,4,5], "workday_start": "09:00", "workday_end": "18:00",
+  "file_max_size_mb": 50, "avatar_max_size_mb": 5, "preview_max_size_mb": 20,
+  "allowed_extensions": ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "txt", "csv", "rtf", "png", "jpg", "jpeg", "gif", "webp"],
+  "previewable_mime_types": ["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp"]
+}
 ```
-`file_max_size_mb` берётся из env и доступен только для чтения. Фронт использует его для предварительной проверки размера файла.
+`file_max_size_mb`, `avatar_max_size_mb`, `preview_max_size_mb`, `allowed_extensions` и `previewable_mime_types` берутся из конфигурации и доступны только для чтения. Фронт проверяет размер и расширение файла до отправки (`accept` у input) и не предлагает предпросмотр файлов больше `preview_max_size_mb`.
 
 ### 2.2 `PATCH /organization/`
 Auth: perm `org.manage`.
@@ -204,45 +233,41 @@ Auth: да. Без пагинации. Фильтр `?year=2026`.
 [ { "id": "h1...", "date": "2026-12-31", "name": "Новый год" } ]
 ```
 
-### 2.4 `POST /organization/holidays/`
+### 2.4 `PUT /organization/holidays/` — заменить праздники года
 Auth: perm `org.manage`.
 ```json
 // request
-{ "date": "2027-01-01", "name": "Новый год" }
-// 201
-{ "id": "h2...", "date": "2027-01-01", "name": "Новый год" }
+{ "year": 2027, "holidays": [ { "date": "2027-01-01", "name": "Новый год" }, { "date": "2027-01-07", "name": "Рождество" } ] }
+// 200 — список праздников этого года, как в 2.3
 ```
-Ошибки: `400`, `403`, `409 conflict` (дата уже есть).
+Все даты должны относиться к `year`, дубли дат — `400` (`details: {"holidays.1.date": [...]}`). Аудит `holidays.updated` (diff: добавленные и удалённые даты). Запускает пересчёт `remind_at`. Ошибки: `400`, `403`.
 
-### 2.5 `DELETE /organization/holidays/{id}/`
-Auth: perm `org.manage`. `204`. Ошибки: `403`, `404`.
+### 2.5 *(удалён: `DELETE /organization/holidays/{id}/` заменён на 2.4)*
 
 ---
 
 ## 3. Роли и разрешения
 
-### 3.1 `GET /roles/`
-Auth: perm `users.view`. Без пагинации.
+### 3.1 `GET /roles/` — роли и каталог разрешений
+Auth: perm `users.view`. Без пагинации. Ответ содержит и роли, и каталог разрешений — этого достаточно, чтобы построить матрицу «роль × разрешение» в режиме просмотра.
 ```json
 // 200
-[ { "code": "department_head", "name": "Начальник отдела", "description": "Управление своим отделом", "permissions": ["users.view", "tasks.create", "tasks.manage", "documents.upload", "calendar.create_events", "reports.view", "reports.export", "dashboard.org"] } ]
+{
+  "roles": [ { "code": "department_head", "name": "Начальник отдела", "description": "Управление своим отделом", "rank": 40, "permissions": ["users.view", "tasks.create", "tasks.manage", "documents.upload", "calendar.create_events", "reports.view", "reports.export", "dashboard.org"] } ],
+  "permissions": [ { "codename": "tasks.manage", "name": "Управление задачами", "description": "Назначение и смена статусов задач в управляемых отделах" } ]
+}
 ```
 
-### 3.2 `GET /permissions/`
-Auth: perm `roles.manage`. Без пагинации.
-```json
-// 200
-[ { "codename": "tasks.manage", "name": "Управление задачами", "description": "Назначение и смена статусов задач в управляемых отделах" } ]
-```
+### 3.2 *(удалён: `GET /permissions/` — каталог входит в ответ 3.1)*
 
 ### 3.3 `PUT /roles/{code}/permissions/` — заменить набор разрешений роли
 Auth: perm `roles.manage`.
 ```json
 // request
 { "permissions": ["users.view", "tasks.create"] }
-// 200 — объект роли как в 3.1
+// 200 — объект роли как в 3.1 (элемент roles)
 ```
-Ошибки: `400` (неизвестный codename; у `super_admin` нельзя убрать `roles.manage`), `403`, `404`. Действие пишется в аудит `role.permissions_changed`.
+Ошибки: `400` (неизвестный codename; у `super_admin` нельзя убрать `roles.manage`), `403`, `404`. Действие пишется в аудит `role.permissions_changed`, у всех пользователей сбрасывается кэш прав и уходит WS `me.changed`.
 
 ---
 
@@ -284,7 +309,7 @@ Auth: perm `departments.manage`.
 { "name": "IT-отдел", "head_id": "uuid", "is_active": true }
 // 200 — Department
 ```
-`head_id` должен указывать на активного пользователя. Если у этого пользователя роль `employee`, она **не** меняется автоматически: роль назначается через `PUT /users/{id}/access/`. Деактивировать отдел с активными сотрудниками нельзя — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
+`head_id` (здесь и в 4.2) должен указывать на активного пользователя с ролью `department_head`, у которого `department` — этот отдел; иначе `400` (`details.head_id`). Роль автоматически не меняется: её назначают через `PUT /users/{id}/access/`. `head` — адресат поручений и уведомлений; права менеджера отдела даёт роль `department_head` + отдел сотрудника (ARCHITECTURE §7.3). Если head деактивируют, переводят в другой отдел или меняют ему роль, `head` снимается автоматически, а ответ того эндпоинта содержит `"warnings": ["department_head_cleared"]`. Деактивировать отдел с активными сотрудниками нельзя — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
 
 ---
 
@@ -301,7 +326,7 @@ Auth: perm `departments.manage`.
   "position": "Бухгалтер",
   "department": { "id": "a1...", "name": "Бухгалтерия", "code": "accounting" },
   "manager": { /* UserShort | null */ },
-  "role": { "code": "employee", "name": "Сотрудник" },
+  "role": { "code": "employee", "name": "Сотрудник", "rank": 20 },
   "supervised_departments": [ /* DepartmentShort */ ],
   "is_active": true,
   "phone": "+996555000111",
@@ -314,7 +339,9 @@ Auth: perm `departments.manage`.
   "can_manage_access": false
 }
 ```
-`phone` и `hire_date` возвращаются как `null`, если у запрашивающего нет права их видеть (ARCHITECTURE §7.3).
+`phone` и `hire_date` возвращаются как `null`, если у запрашивающего нет права их видеть (ARCHITECTURE §7.3). `can_edit` учитывает ранги: `true` только если у запрашивающего есть `users.manage`, ранг цели строго ниже его ранга (super_admin может действовать над super_admin) и цель в его области (ARCHITECTURE §7.2). `can_manage_access` — `roles.manage` и те же ранги.
+
+**Правило рангов для 5.4, 5.5, 5.7, 5.12, 5.14 (действия над другим пользователем):** нарушение → `403 permission_denied`. Над director может действовать только super_admin; над super_admin — только super_admin.
 
 ### 5.1 `GET /users/`
 Auth: perm `users.view`. Ответ — пагинированный список UserShort, дополненный полями `role` и `manager`.
@@ -323,7 +350,15 @@ Auth: perm `users.view`. Ответ — пагинированный списо�
 // 200
 { "count": 50, "next": null, "previous": null, "results": [ { "id": "...", "full_name": "Иванов Иван", "email": "...", "avatar_url": null, "position": "Бухгалтер", "department": {...}, "is_active": true, "role": {"code": "employee", "name": "Сотрудник"}, "manager": null } ] }
 ```
-Для выпадающих списков подходит `?page_size=100&is_active=true`.
+Для выпадающих списков в формах используйте 5.1a, а не этот эндпоинт.
+
+### 5.1a `GET /users/lookup/` — пикер пользователей
+Auth: да (`users.view` **не** нужен). Только активные пользователи. Параметры: `search` (ФИО или email, от 2 символов), `department` (uuid, через запятую), `ids` (uuid через запятую — подгрузить уже выбранных), `limit` (по умолчанию 20, максимум 50). Нужен хотя бы один из `search`, `department`, `ids`, иначе `400`. Без пагинации, сортировка по ФИО.
+```json
+// 200
+[ { /* UserShort */ } ]
+```
+Используется в формах задачи (исполнитель — с `department=<отдел задачи>`), assign-диалоге, наблюдателях, участниках событий, грантах документов и в фильтрах «Исполнитель»/«Пользователь». Фронт делает async-select с debounce 300 мс.
 
 ### 5.2 `POST /users/`
 Auth: perm `users.manage`.
@@ -338,22 +373,27 @@ Auth: perm `users.manage`.
 }
 // 201 — UserDetail
 ```
-`must_change_password=true`. Назначение роли `super_admin` или изменение `supervised_department_ids` требует `roles.manage`, иначе `403`. Ошибки: `400`, `403`, `409 conflict` (email занят).
+`must_change_password=true`. Без `roles.manage` можно создать только пользователя с ролью `employee` или `observer` и пустым `supervised_department_ids`; роли `department_head` и выше и любые `supervised_department_ids` требуют `roles.manage` (и роль строго ниже ранга актора, кроме super_admin), иначе `403`. Если у актора нет организационной области, `department_id` должен быть из его `managed_department_ids`. Ошибки: `400`, `403`, `409 conflict` (email занят).
 
 ### 5.3 `GET /users/{id}/`
 Auth: perm `users.view` (себя может смотреть любой). Ответ — UserDetail.
 
 ### 5.4 `PATCH /users/{id}/`
-Auth: perm `users.manage`. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `manager_id`, `phone`, `hire_date`. Роль и область видимости здесь **не** меняются — для этого 5.8. Ответ `200` UserDetail. Ошибки: `400`, `403`, `404`, `409`.
+Auth: perm `users.manage` + правило рангов. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `manager_id`, `phone`, `hire_date`. Роль и область видимости здесь **не** меняются — для этого 5.8. Смена `department_id` у начальника отдела снимает `Department.head` (в ответе `warnings`) и сбрасывает кэш прав пользователя. Ответ `200` UserDetail (+ `warnings`, если есть). Ошибки: `400`, `403`, `404`, `409`.
 
-### 5.5 `POST /users/{id}/deactivate/`
-Auth: perm `users.manage`. Тело `{ "reason": "Увольнение" }` (необязательно). Ответ `200` UserDetail (`is_active=false`). Все токены пользователя попадают в blacklist, его WS-соединения закрываются. Его открытые задачи **не** переназначаются автоматически, ответ содержит `"open_tasks_count": 3` — подсказку для UI. Нельзя деактивировать себя: `409 conflict`. Ошибки: `403`, `404`, `409`.
+### 5.5 `POST /users/{id}/set-active/` — блокировка и активация
+Auth: perm `users.manage` + правило рангов.
+```json
+// request
+{ "is_active": false, "reason": "Увольнение" }
+// 200 — UserDetail + "open_tasks_count": 3 (только при деактивации) + "warnings": [] 
+```
+При `is_active=false`: все токены пользователя попадают в blacklist, в WS уходит `session.revoked` и соединения закрываются, `Department.head` снимается, если это он. Открытые задачи **не** переназначаются автоматически, `open_tasks_count` — подсказка для UI. `reason` необязателен, пишется в аудит. Нельзя деактивировать себя и последнего активного super_admin — `409 conflict`. Повтор с тем же значением — `200` без изменений. Аудит `user.deactivated` / `user.activated`. Ошибки: `400`, `403`, `404`, `409`.
 
-### 5.6 `POST /users/{id}/activate/`
-Auth: perm `users.manage`. Тело `{}`. Ответ `200` UserDetail. Ошибки: `403`, `404`.
+### 5.6 *(удалён: `POST /users/{id}/activate/` — см. 5.5 с `is_active: true`)*
 
 ### 5.7 `POST /users/{id}/reset-password/` — администратор задаёт временный пароль
-Auth: perm `users.manage`.
+Auth: perm `users.manage` + правило рангов.
 ```json
 // request
 { "new_password": "Temp-pass-456" }
@@ -368,34 +408,29 @@ Auth: perm `roles.manage`.
 { "role": "deputy_director", "supervised_department_ids": ["a1...", "b2..."] }
 // 200 — UserDetail
 ```
-Пишет аудит `user.role_changed` и `user.scope_changed` со старыми и новыми значениями и сбрасывает кэш прав. Нельзя снять роль `super_admin` у последнего активного super_admin — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
+Auth дополнительно: правило рангов для цели; назначаемая роль — строго ниже ранга актора (super_admin может назначить любую). Пишет аудит `user.role_changed` и `user.scope_changed` со старыми и новыми значениями (`target_user` = этот пользователь), сбрасывает кэш прав, отправляет пользователю WS `me.changed`. Если пользователь был `Department.head`, а новая роль не `department_head`, head снимается (`warnings`). Нельзя снять роль `super_admin` у последнего активного super_admin — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
 
-### 5.9 `GET /users/{id}/access-history/` — история изменения прав
-Auth: perm `users.manage` или `roles.manage`. Пагинированный ответ, сортировка `-created_at`.
-```json
-// 200
-{ "count": 2, "next": null, "previous": null, "results": [
-  { "id": "al1...", "action": "user.role_changed", "actor": { /* UserShort */ }, "changes": { "role": ["employee", "department_head"] }, "created_at": "2026-12-05T10:00:00Z" },
-  { "id": "al2...", "action": "document.access_changed", "actor": { /* UserShort */ }, "changes": { "document_id": "d1...", "document_title": "Договор №5", "level": [null, "view"] }, "created_at": "2026-12-04T10:00:00Z" }
-] }
-```
-Включает действия `user.role_changed`, `user.scope_changed`, `user.deactivated`, `user.activated`, `auth.password_reset_by_admin`, а также `document.access_changed` и `category.access_changed`, где этот пользователь — субъект гранта.
+### 5.9 *(удалён: `GET /users/{id}/access-history/` — используйте `GET /audit/?target_user=<id>`, §12.1)*
+История прав пользователя: `GET /audit/?target_user=<id>&action=user.role_changed,user.scope_changed,user.deactivated,user.activated,auth.password_reset_by_admin,document.access_changed,category.access_changed`. Доступна с `audit.view`, либо с `users.manage` (с правилом рангов) или `roles.manage` без `audit.view` (§12.1).
 
-### 5.10 `GET /users/{id}/stats/` — статистика для карточки сотрудника
-Auth: сам пользователь, менеджер его отдела или `users.manage`. Иначе `403`. Параметры: `date_from`, `date_to` (по умолчанию текущий месяц).
+### 5.10 `GET /users/{id}/stats/` — статистика и отчёт по сотруднику
+Auth: сам пользователь, менеджер его отдела, `users.manage`, или `reports.view` при сотруднике в области видимости отчётов. Иначе `403`. Параметры: `date_from`, `date_to` (по умолчанию текущий месяц, правила как в §11). Заменяет удалённый `GET /reports/employees/{id}/`: одна и та же функция для карточки сотрудника и для отчёта.
 ```json
 // 200
 {
+  "user": { /* UserShort */ },
   "period": { "date_from": "2026-12-01", "date_to": "2026-12-31" },
   "active_now": 5, "on_review_now": 1, "overdue_now": 1,
-  "completed_count": 12, "completed_weighted": 27,
-  "on_time_rate": 0.83, "avg_quality": 4.2, "avg_completion_hours": 31.5
+  "completed_count": 12, "completed_weighted": 27, "became_overdue": 2,
+  "on_time_rate": 0.83, "avg_quality": 4.2, "avg_completion_hours": 31.5,
+  "by_priority_completed": { "low": 2, "medium": 6, "high": 3, "critical": 1 },
+  "trend": [ { "date": "2026-12-01", "completed": 1, "became_overdue": 0 } ]
 }
 ```
-`on_time_rate`, `avg_quality`, `avg_completion_hours` равны `null`, если данных нет.
+`on_time_rate`, `avg_quality`, `avg_completion_hours` равны `null`, если данных нет. Определения — ARCHITECTURE §10. `trend` — по дням (по неделям, если период больше 92 дней).
 
 ### 5.11 `GET /users/{id}/activity/` — история работы
-Auth: как 5.10. Пагинированный список последних действий пользователя по задачам (TaskHistory, где он `actor`), только по задачам, видимым запрашивающему.
+Auth: как 5.10. Пагинированный список последних действий пользователя по задачам (TaskHistory, где он `actor`), только по задачам, видимым запрашивающему. Формат `old_value`/`new_value` — как в 6.13.
 ```json
 // 200
 { "count": 40, "next": "...", "previous": null, "results": [
@@ -404,13 +439,13 @@ Auth: как 5.10. Пагинированный список последних 
 ```
 
 ### 5.12 `POST /users/{id}/avatar/` — загрузить аватар
-Auth: сам пользователь или `users.manage`. `multipart/form-data`, поле `file` (png, jpeg или webp, до 5 МБ; сервер ужимает до 512×512). Ответ `200`: `{ "avatar_url": "/api/v1/users/{id}/avatar/?v=1733561000" }`. Ошибки: `403`, `404`, `413`, `415`.
+Auth: сам пользователь или `users.manage` + правило рангов. `multipart/form-data`, поле `file` (png, jpeg или webp, до `avatar_max_size_mb`). Сервер всегда перекодирует в WebP 512×512 (исходные байты не хранятся, EXIF отбрасывается). Ответ `200`: `{ "avatar_url": "/api/v1/users/{id}/avatar/?v=1733561000" }`. Ошибки: `403`, `404`, `413`, `415`.
 
 ### 5.13 `GET /users/{id}/avatar/`
-Auth: **нет** — исключение, чтобы `<img src>` работал без Bearer. Аватар не конфиденциален, а UUID пользователя не угадать. Ответ — бинарный файл изображения, `Cache-Control: private, max-age=3600`. Если аватара нет — `404`.
+Auth: **нет** — исключение, чтобы `<img src>` работал без Bearer. Аватар не конфиденциален, а UUID пользователя не угадать. Throttle 120/мин на IP. Ответ — `image/webp`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=86400` (URL версионирован через `?v=`). Если аватара нет — `404`.
 
 ### 5.14 `DELETE /users/{id}/avatar/`
-Auth: сам пользователь или `users.manage`. `204`.
+Auth: сам пользователь или `users.manage` + правило рангов. `204`.
 
 ---
 
@@ -426,13 +461,15 @@ Auth: сам пользователь или `users.manage`. `204`.
   "creator": { /* UserShort */ },
   "deadline": "2026-12-10T12:00:00Z",
   "is_overdue": false,
+  "deadline_bucket": "week",
   "is_request": false,
   "comments_count": 3, "attachments_count": 1, "co_assignees_count": 1,
   "complexity": 3,
+  "completed_at": null,
   "created_at": "2026-12-01T09:00:00Z", "updated_at": "2026-12-06T09:00:00Z"
 }
 ```
-`is_request` = `source_department != department` (межотдельное поручение).
+`is_request` — межотдельное поручение; хранимый флаг, вычисляется один раз при создании (ARCHITECTURE §5.4): `true`, только если у постановщика был отдел, он отличается от отдела задачи и постановщик не менеджер отдела задачи. Задачи director/super_admin поручениями не бывают. `deadline_bucket` — `DeadlineBucket`, считается в поясе организации (для закрытых задач — `none`). `is_overdue` и фильтр `overdue` используют одно выражение.
 
 **TaskDetail** = TaskListItem плюс поля:
 ```json
@@ -448,11 +485,16 @@ Auth: сам пользователь или `users.manage`. `204`.
   "first_overdue_at": null,
   "status_before_pause": null,
   "linked_documents": [ { "id": "d1...", "title": "Акт сверки", "category": {"id": "...", "name": "Акты"}, "confidentiality": "department" } ],
-  "allowed_actions": ["submit", "pause", "cancel"],
-  "permissions": { "can_edit": true, "can_assign": true, "can_delete": true, "can_comment": true, "can_attach": true, "can_manage_watchers": true, "can_link_documents": true }
+  "attachments": [ { /* Attachment, см. 6.14 */ } ],
+  "allowed_transitions": [
+    { "action": "submit", "to_status": "on_review", "requires_reason": false, "accepts_quality_score": false },
+    { "action": "pause", "to_status": "paused", "requires_reason": true, "accepts_quality_score": false },
+    { "action": "cancel", "to_status": "cancelled", "requires_reason": true, "accepts_quality_score": false }
+  ],
+  "permissions": { "can_edit": true, "can_edit_review_settings": true, "can_assign": true, "can_delete": true, "can_comment": true, "can_attach": true, "can_manage_watchers": true, "can_link_documents": true }
 }
 ```
-`linked_documents` содержит только документы, видимые текущему пользователю. `allowed_actions` — действия transition, доступные текущему пользователю прямо сейчас (`assign` в этот список не входит, вместо него — `permissions.can_assign`).
+`linked_documents` содержит только документы, видимые текущему пользователю. `attachments` — все неудалённые вложения задачи (отдельного списка вложений нет). `allowed_transitions` — список TransitionOption (§0.8): переходы, доступные текущему пользователю прямо сейчас (`assign` в него не входит, вместо него — `permissions.can_assign`). Поле `allowed_actions` удалено. `can_edit_review_settings` = `false` для исполнителя задачи (он не меняет `requires_review` и `reviewer_id` своей задачи).
 
 ### 6.1 `GET /tasks/`
 Auth: да. Список задач из `Task.objects.visible_to(user)`, пагинированный, TaskListItem.
@@ -468,16 +510,24 @@ Auth: да. Список задач из `Task.objects.visible_to(user)`, паг
 | `reviewer` | `uuid` или `me` | |
 | `scope` | `my` / `department` | `my` — я assignee или co_assignee (страница «Мои задачи»); `department` — задачи моего отдела |
 | `overdue` | `true` / `false` | по вычисляемому `is_overdue` |
+| `deadline_bucket` | `overdue,today` | DeadlineBucket |
 | `is_request` | `true` | только межотдельные поручения |
 | `deadline_after`, `deadline_before` | `2026-12-31` | |
 | `created_after`, `created_before` | `2026-12-01` | |
+| `completed_after` | `2026-11-23T00:00:00Z` | `completed_at ≥` (для догрузки колонки `done` Kanban) |
 | `search` | `акт` | по `title`, `description`; число или `T-42` ищет по `number` |
-| `ordering` | `-created_at` | `created_at`, `deadline`, `priority` (critical → low), `status`, `number`, `updated_at`. По умолчанию `-created_at` |
+| `ordering` | `-created_at` | `created_at`, `deadline` (пустой дедлайн всегда в конце, в обе стороны), `priority` (critical → low), `status`, `number`, `updated_at`, `board` (= порядок колонки Kanban: priority critical → low, затем deadline по возрастанию, пустые в конце, затем `number`). По умолчанию `-created_at` |
+
+**«Мои задачи»:** `GET /tasks/?scope=my&status=new,assigned,in_progress,on_review,paused&ordering=deadline` — при такой сортировке группы `deadline_bucket` идут подряд (просроченные → сегодня → неделя → позже → без срока), фронт рисует заголовки групп по полю `deadline_bucket` и догружает страницы (infinite scroll). Счётчики групп при необходимости — `?deadline_bucket=X&page_size=1` (читается `count`; запрос дешёвый, `count` без выборки полей).
+
+**Бейджи сайдбара:** `GET /tasks/?scope=my&overdue=true&page_size=1` и т.п. — читается `count`. Отдельного эндпоинта нет.
 
 Пример: `GET /api/v1/tasks/?department=a1...&status=in_progress&ordering=deadline`.
 
 ### 6.2 `GET /tasks/board/` — Kanban
-Auth: да. Принимает те же фильтры, что 6.1, кроме `status`, `ordering` и пагинации. Дополнительно `statuses=new,assigned,in_progress,on_review,done` (по умолчанию эти пять; `paused`, `rejected`, `cancelled` можно добавить) и `limit` (сколько карточек на колонку, по умолчанию 50, максимум 200). В колонке `done` по умолчанию только задачи, завершённые за последние 14 дней. В колонке карточки сортируются: `priority` (critical сверху), затем `deadline` по возрастанию.
+Auth: да. Принимает те же фильтры, что 6.1, кроме `status`, `ordering` и пагинации. Дополнительно `statuses=new,assigned,in_progress,on_review,done` (по умолчанию эти пять; `paused`, `rejected`, `cancelled` можно добавить) и `limit` (сколько карточек на колонку, по умолчанию 50, максимум 200). В колонке `done` — только задачи с `completed_at` за последние 14 дней (`done_since` в ответе). В колонке карточки сортируются как `ordering=board`.
+
+Карточки колонок — TaskListItem **плюс** `allowed_transitions` (TransitionOption[]), чтобы подсветить допустимые колонки без запроса деталей. `count` — сколько всего задач в колонке **с теми же фильтрами и тем же окном 14 дней для `done`**, поэтому подпись «показано N из count» честная. **Догрузка колонки** («показать ещё»): `GET /tasks/?status=<колонка>&ordering=board&page=2&page_size=50` с теми же фильтрами (для `done` — плюс `completed_after=<done_since>`).
 ```json
 // 200
 {
@@ -487,10 +537,11 @@ Auth: да. Принимает те же фильтры, что 6.1, кроме 
     { "status": "in_progress", "count": 12, "results": [ ] },
     { "status": "on_review", "count": 3, "results": [ ] },
     { "status": "done", "count": 20, "results": [ ] }
-  ]
+  ],
+  "done_since": "2026-11-23T00:00:00Z"
 }
 ```
-`count` — сколько всего задач в колонке, `results` — не больше `limit`. Перетаскивание карточки = `POST /tasks/{id}/transition/` с действием из `allowed_actions`. Карточку можно положить только в колонку, куда ведёт одно из `allowed_actions`.
+`results` — не больше `limit`. Перетаскивание карточки = `POST /tasks/{id}/transition/` с тем `action`, у которого `to_status` равен статусу целевой колонки. Если таких несколько (`complete` и `approve` в `done` — у одного пользователя одновременно не бывает), берётся первый. Если `requires_reason` или `accepts_quality_score` — сначала модалка. Колонки без подходящего `to_status` подсвечиваются как недопустимые.
 
 ### 6.3 `POST /tasks/` — создать задачу
 Auth: perm `tasks.create`. **Idempotency (обязательно).**
@@ -515,9 +566,11 @@ Auth: perm `tasks.create`. **Idempotency (обязательно).**
 Правила (ARCHITECTURE §6.3):
 - Обязательны `title` (1..255) и `department_id`.
 - `assignee_id` и `deadline` передаются вместе: задача создаётся в статусе `assigned`. Если их нет — статус `new`.
-- `assignee_id` может передать только менеджер `department_id` (исполнитель — активный сотрудник этого отдела) или сотрудник, назначающий самого себя в своём отделе. Иначе `403`.
-- Пользователь не из отдела `department_id`, создающий задачу без менеджерских прав, создаёт поручение: `assignee_id` должен быть `null`, создатель добавляется в наблюдатели.
-- `deadline` должен быть в будущем. `reviewer_id` по умолчанию вычисляется. `document_ids` — только видимые пользователю документы с уровнем ≥ `edit` (иначе `400`).
+- `assignee_id` может передать только менеджер `department_id` (исполнитель — активный сотрудник этого отдела) или сотрудник, назначающий самого себя в своём отделе (личная задача, `requires_review=false`). Иначе `403`.
+- Без менеджерских прав и без исполнителя: в чужом отделе — **поручение** (`is_request=true`), в своём отделе — предложение начальнику (`is_request=false`). В обоих случаях создатель добавляется в наблюдатели.
+- Задача без исполнителя, созданная не `Department.head` целевого отдела, порождает `request_received` его руководителям (ARCHITECTURE §6.3, §8.1) — в том числе если её создал директор.
+- `reviewer_id` не может совпадать с `assignee_id`, если `requires_review=true` (`400`). По умолчанию вычисляется (ARCHITECTURE §5.4).
+- `deadline` должен быть в будущем. `document_ids` — только видимые пользователю документы с уровнем ≥ `edit` (иначе `400`, `details: {"document_ids.0": [...]}`).
 
 Ошибки: `400 validation_error`, `400 idempotency_key_required`, `403`, `409 idempotency_conflict` / `request_in_progress`.
 
@@ -525,19 +578,19 @@ Auth: perm `tasks.create`. **Idempotency (обязательно).**
 Auth: видимость. Ответ `200` TaskDetail. Ошибки: `404`.
 
 ### 6.5 `PATCH /tasks/{id}/` — изменить поля
-Auth: `permissions.can_edit` — менеджер задачи или постановщик, пока задача в статусе `new`. Изменяемые поля: `title`, `description`, `priority`, `deadline`, `complexity`, `requires_review`, `reviewer_id`, `department_id` (только менеджер обоих отделов и только в статусе `new`). Статус и исполнитель здесь не меняются: для этого `/transition/` и `/assign/`.
+Auth: `permissions.can_edit` — менеджер задачи или постановщик, пока задача в статусе `new`. Изменяемые поля: `title`, `description`, `priority`, `deadline`, `complexity`, `requires_review`, `reviewer_id`, `department_id` (только менеджер обоих отделов и только в статусе `new`). `requires_review` и `reviewer_id` **не может менять исполнитель задачи**, даже если он менеджер (`403`, см. `permissions.can_edit_review_settings`). Статус и исполнитель здесь не меняются: для этого `/transition/` и `/assign/`.
 ```json
 // request
-{ "deadline": "2026-12-20T12:00:00Z", "deadline_change_reason": "Контрагент задерживает документы", "priority": "critical" }
+{ "deadline": "2026-12-20T12:00:00Z", "deadline_change_reason": "Контрагент задерживает документы", "priority": "critical", "expected_updated_at": "2026-12-06T09:00:00Z" }
 // 200 — TaskDetail
 ```
-Если меняется `deadline` и у задачи уже был дедлайн, `deadline_change_reason` (1..1000) обязателен. Для задач в `done`, `cancelled`, `rejected` PATCH запрещён (`409 conflict`). Ошибки: `400`, `403`, `404`, `409`.
+`expected_updated_at` необязателен, но фронт передаёт его из открытой формы. Если задачу уже изменил кто-то другой — `409 stale_data` (`details.updated_at` — текущее значение); фронт показывает «Задачу изменили, обновите данные». Если меняется `deadline` и у задачи уже был дедлайн, `deadline_change_reason` (1..1000) обязателен. Для задач в `done`, `cancelled`, `rejected` PATCH запрещён (`409 conflict`). Ошибки: `400`, `403`, `404`, `409`.
 
 ### 6.6 `DELETE /tasks/{id}/` — логическое удаление
 Auth: менеджер задачи (`permissions.can_delete`). `204`. Задача пропадает из всех списков и отчётов. В БД и аудите (`task.deleted`) она остаётся. Ошибки: `403`, `404`.
 
 ### 6.7 `POST /tasks/{id}/assign/` — назначить исполнителя
-Auth: менеджер задачи. Статус задачи — `new` или `assigned` (для `in_progress`, `on_review`, `paused` тоже можно сменить исполнителя, статус при этом не меняется).
+Auth: менеджер задачи. Допустимые статусы: `new`, `assigned`, `in_progress`, `paused` (как в ARCHITECTURE §6.2). Из `new` задача переходит в `assigned`; в остальных статус **не меняется**, `started_at` сохраняется. В `on_review` смена исполнителя запрещена (сначала `return`).
 ```json
 // request
 {
@@ -551,9 +604,10 @@ Auth: менеджер задачи. Статус задачи — `new` или 
 ```
 - `deadline` обязателен, если у задачи его нет. Если дедлайн отличается от текущего, обязателен `deadline_change_reason`.
 - `co_assignee_ids` (если передан) **заменяет** список соисполнителей. Основной исполнитель не может одновременно быть соисполнителем — `400`.
-- Если задача была в `new`, она переходит в `assigned`. Пишется TaskHistory(`assigned`), рассылаются уведомления `task_assigned` и `task_unassigned`.
+- Исполнитель — активный сотрудник отдела задачи. Если он совпадает с `reviewer`, а `requires_review=true` — `400`.
+- Пишется TaskHistory(`assigned`), рассылаются уведомления `task_assigned` и `task_unassigned`.
 
-Ошибки: `400`, `403`, `404`, `409 invalid_transition` (статус `done`, `cancelled`, `rejected`), `409 status_conflict`.
+Ошибки: `400`, `403`, `404`, `409 invalid_transition` (статус `on_review`, `done`, `cancelled`, `rejected`), `409 status_conflict`.
 
 ### 6.8 `POST /tasks/{id}/transition/` — сменить статус
 Auth: по таблице ARCHITECTURE §6.2.
@@ -572,16 +626,19 @@ Auth: по таблице ARCHITECTURE §6.2.
 | `quality_score` | int 1..5 | необязательно, только для `approve` |
 | `expected_status` | TaskStatus | необязательно; при несовпадении — `409 status_conflict` |
 
-Ошибки: `400` (нет `reason`), `403 permission_denied`, `404`, `409 invalid_transition` (`details: {"action": ["Из статуса «Завершена» действие недоступно."], "allowed_actions": [...]}`), `409 status_conflict`.
+Правило исполнителя (ТЗ §3.2): исполнитель задачи, **какой бы ни была его роль**, может выполнить `complete` только при `requires_review=false`; при `requires_review=true` — только `submit`. `complete` при `requires_review=true` недоступен никому (менеджер сначала снимает флаг через PATCH, если он не исполнитель). `approve` своей задачи исполнителю запрещён (кроме director и super_admin).
+
+Ошибки: `400` (нет `reason`), `403 permission_denied`, `404`, `409 invalid_transition` (`details: {"action": ["Из статуса «Завершена» действие недоступно."], "allowed_transitions": [ /* TransitionOption */ ]}`), `409 status_conflict`.
 
 ### 6.9 `GET /tasks/{id}/comments/`
 Auth: видимость задачи. Пагинированный список, сортировка `created_at` по возрастанию (`?ordering=-created_at` — в обратном порядке).
 ```json
 // 200
 { "count": 2, "next": null, "previous": null, "results": [
-  { "id": "c1...", "author": { /* UserShort */ }, "body": "Акт приложил", "created_at": "2026-12-06T10:00:00Z", "edited_at": null, "is_deleted": false, "can_edit": true, "can_delete": true }
+  { "id": "c1...", "author": { /* UserShort */ }, "body": "Акт приложил", "created_at": "2026-12-06T10:00:00Z", "is_deleted": false, "can_delete": true }
 ] }
 ```
+Редактирования комментариев в MVP нет (поля `edited_at` и `can_edit` удалены): ошибку исправляют удалением и новым комментарием.
 Удалённые комментарии остаются в списке как `{"is_deleted": true, "body": ""}`, чтобы не ломать нить обсуждения.
 
 ### 6.10 `POST /tasks/{id}/comments/`
@@ -593,8 +650,7 @@ Auth: `permissions.can_comment` — участник задачи или пол�
 ```
 Ошибки: `400` (пустой body или больше 10 000 символов), `403`, `404`.
 
-### 6.11 `PATCH /tasks/{id}/comments/{comment_id}/`
-Auth: только автор. `{ "body": "..." }` → `200` Comment (с заполненным `edited_at`). Ошибки: `400`, `403`, `404`.
+### 6.11 *(удалён: редактирование комментариев — вне MVP)*
 
 ### 6.12 `DELETE /tasks/{id}/comments/{comment_id}/`
 Auth: автор или менеджер задачи. `204`, логическое удаление, пишется TaskHistory(`comment_deleted`).
@@ -604,25 +660,24 @@ Auth: видимость задачи. Пагинированный список
 ```json
 // 200
 { "count": 5, "next": null, "previous": null, "results": [
-  { "id": "h1...", "event": "deadline_changed", "actor": { /* UserShort | null — null = система */ }, "field": "deadline", "old_value": "2026-12-10T12:00:00Z", "new_value": "2026-12-20T12:00:00Z", "reason": "Контрагент задерживает документы", "created_at": "2026-12-06T09:00:00Z" },
+  { "id": "h1...", "event": "deadline_changed", "actor": { /* UserShort | null — null = система */ }, "field": "deadline", "old_value": "2026-12-10T12:00:00Z", "new_value": "2026-12-20T12:00:00Z", "reason": "Контрагент задерживает документы", "occurred_at": "2026-12-06T09:00:00Z", "created_at": "2026-12-06T09:00:00Z" },
   { "id": "h2...", "event": "assigned", "actor": { }, "field": "assignee", "old_value": { "id": "u4...", "full_name": "Петров Пётр" }, "new_value": { "id": "u5...", "full_name": "Асанов Нурлан" }, "reason": "", "created_at": "..." },
   { "id": "h3...", "event": "status_changed", "actor": { }, "field": "status", "old_value": "in_progress", "new_value": "on_review", "reason": "", "created_at": "..." }
 ] }
 ```
-Формат `old_value`/`new_value`: для статусов и приоритетов — строка-код; для пользователей — `{id, full_name}`; для дат — ISO-строка; для участников, вложений и документов — `{id, full_name}` или `{id, title}`.
+Формат `old_value`/`new_value` (**единый** для 6.13, 5.11 и `recent_activity` в 11.1 — фронт рисует их одним компонентом): для статусов и приоритетов — строка-код; для пользователей — `{id, full_name}`; для дат — ISO-строка; для участников, вложений и документов — `{id, full_name}` или `{id, title}`. Для `overdue` `created_at` — время записи, а `occurred_at` (есть в каждом элементе) — момент дедлайна.
 
-### 6.14 `GET /tasks/{id}/attachments/`
-Auth: видимость задачи. Без пагинации.
+### 6.14 Attachment (объект; отдельного списка нет — вложения приходят в `TaskDetail.attachments`)
 ```json
-// 200
-[ { "id": "at1...", "original_filename": "act.pdf", "mime_type": "application/pdf", "size": 182344, "uploaded_by": { /* UserShort */ }, "created_at": "2026-12-06T10:00:00Z", "can_delete": true } ]
+{ "id": "at1...", "original_filename": "act.pdf", "mime_type": "application/pdf", "size": 182344, "can_preview": true, "uploaded_by": { /* UserShort */ }, "created_at": "2026-12-06T10:00:00Z", "can_delete": true }
 ```
+`can_preview` считается тем же правилом, что у документов (`previewable_mime_types` из 2.1 и размер ≤ `preview_max_size_mb`). *(`GET /tasks/{id}/attachments/` удалён.)*
 
 ### 6.15 `POST /tasks/{id}/attachments/`
-Auth: `permissions.can_attach` (участник задачи, кроме observer, или менеджер). `multipart/form-data`: поле `file`. Idempotency (желательно). `201` — Attachment. Ошибки: `403`, `404`, `413 file_too_large`, `415 unsupported_file_type`, `409 conflict` (задача в `done`, `cancelled` или `rejected`).
+Auth: `permissions.can_attach` (участник задачи, кроме observer, или менеджер). `multipart/form-data`: поле `file`. Idempotency (желательно). `201` — Attachment. **Вложение видят и скачивают все, кто видит задачу** (включая наблюдателей): фронт показывает предупреждение и предлагает для конфиденциальных файлов загрузить документ и привязать его (6.20). Ошибки: `403`, `404`, `413 file_too_large`, `415 unsupported_file_type`, `409 conflict` (задача в `done`, `cancelled` или `rejected`).
 
 ### 6.16 `GET /tasks/{id}/attachments/{attachment_id}/download/`
-Auth: видимость задачи. Ответ — поток файла, `Content-Disposition: attachment; filename*=UTF-8''act.pdf`. Параметр `?inline=true` отдаёт inline для pdf и изображений (предпросмотр). Пишется аудит `task.attachment_downloaded`. Ошибки: `404`.
+Auth: видимость задачи. Ответ — поток файла, `Content-Disposition: attachment; filename*=UTF-8''act.pdf`. Параметр `?inline=true` отдаёт inline (предпросмотр) только для `can_preview`, иначе `415 unsupported_file_type`. Пишется аудит `task.attachment_downloaded`. Ошибки: `404`, `415`, `429` (больше 3 одновременных скачиваний).
 
 ### 6.17 `DELETE /tasks/{id}/attachments/{attachment_id}/`
 Auth: тот, кто загрузил, или менеджер задачи. `204` (логическое удаление, TaskHistory `attachment_removed`).
@@ -641,7 +696,7 @@ Auth: `permissions.can_manage_watchers` — менеджер или постан
 Auth: менеджер, постановщик или сам наблюдатель (отписаться). `204`. Ошибки: `403`, `404`.
 
 ### 6.20 `POST /tasks/{id}/documents/` — привязать документ
-Auth: `permissions.can_link_documents` (участник, кроме observer, или менеджер) **и** уровень ≥ `edit` на документ.
+Auth: `permissions.can_link_documents` (участник, кроме observer, или менеджер) **и** уровень ≥ `edit` на документ. Пикер документа на фронте использует `GET /documents/?min_access=edit&not_linked_to_task=<task_id>&search=...`.
 ```json
 // request
 { "document_id": "d1..." }
@@ -661,7 +716,7 @@ Auth: как 6.20. `204`.
 ```json
 { "id": "k1...", "name": "Зарплатные документы", "code": "payroll", "department": { /* DepartmentShort | null */ }, "default_confidentiality": "confidential", "is_active": true, "sort_order": 50, "documents_count": 14 }
 ```
-`documents_count` считает только документы, видимые текущему пользователю.
+`documents_count` считает только документы, видимые текущему пользователю (через `Subquery` по `visible_to`, без N+1).
 
 ### 7.1 `GET /document-categories/`
 Auth: да. Без пагинации. Фильтры: `department` (uuid или `none` для общих), `is_active` (по умолчанию `true`). Сортировка: `department`, `sort_order`, `name`.
@@ -695,7 +750,7 @@ Auth: как 7.4.
 { "grants": [ { "user_id": "u3...", "level": "manage" }, { "department_id": "a1...", "level": "view" } ] }
 // 200 — как 7.4
 ```
-В каждом элементе — ровно одно из `user_id`/`department_id`, иначе `400`. Аудит `category.access_changed` (diff).
+В каждом элементе — ровно одно из `user_id`/`department_id`, иначе `400` (`details: {"grants.1": [...]}`). Аудит `category.access_changed` (diff, `target_user` для персональных грантов), затронутым пользователям сбрасывается кэш прав.
 
 ---
 
@@ -716,7 +771,7 @@ Auth: как 7.4.
   "created_at": "2026-11-01T10:00:00Z", "updated_at": "2026-12-05T10:00:00Z"
 }
 ```
-`my_access` — эффективный AccessLevel текущего пользователя.
+`my_access` — эффективный AccessLevel текущего пользователя (вычисляется SQL-аннотацией в том же запросе).
 
 **DocumentDetail** = DocumentListItem плюс:
 ```json
@@ -724,15 +779,16 @@ Auth: как 7.4.
   "description": "...",
   "archived_at": null, "archived_by": null,
   "linked_tasks": [ { "id": "t1...", "number": 42, "title": "...", "status": "in_progress" } ],
+  "versions": [ { "id": "v3...", "version": 3, "original_filename": "dogovor_v3.pdf", "mime_type": "application/pdf", "size": 230411, "sha256": "...", "comment": "Правки юриста", "uploaded_by": { /* UserShort */ }, "created_at": "2026-12-05T10:00:00Z", "is_current": true, "can_preview": true } ],
   "can_preview": true,
-  "permissions": { "can_download": true, "can_edit": false, "can_manage": false }
+  "permissions": { "can_download": true, "can_edit": false, "can_manage": false, "can_change_confidentiality": false, "can_view_history": false }
 }
 ```
-`linked_tasks` содержит только задачи, видимые пользователю. `can_preview` = `true`, если MIME — `application/pdf`, `image/png`, `image/jpeg`, `image/gif` или `image/webp`.
+`linked_tasks` содержит только задачи, видимые пользователю. `versions` — все версии, сортировка `-version` (отдельного списка версий нет). `can_preview` (у документа — для текущей версии) = MIME из `previewable_mime_types` и размер ≤ `preview_max_size_mb`. `can_change_confidentiality` — может ли пользователь менять конфиденциальность (правила 8.11). `can_view_history` = уровень `manage` или `audit.view` — можно открыть историю (8.14).
 
 ### 8.1 `GET /documents/`
 Auth: да. Только `Document.objects.visible_to(user)`. Пагинированный список DocumentListItem.
-Фильтры: `department` (uuid, через запятую), `category` (uuid, через запятую), `confidentiality`, `tag` (через запятую — должны быть все), `owner` (uuid или `me`), `archived` (`false` по умолчанию, `true` — только архивные, `all`), `task` (uuid — привязанные к задаче), `created_after`, `created_before`. Поиск `search` — по `title`, `description` и тегам. Сортировка: `title`, `created_at`, `updated_at` (по умолчанию `-updated_at`).
+Фильтры: `department` (uuid, через запятую), `category` (uuid, через запятую), `confidentiality`, `tag` (через запятую — должны быть все; сравнение без учёта регистра, теги хранятся в нижнем регистре), `owner` (uuid или `me`), `archived` (`false` по умолчанию, `true` — только архивные, `all`), `task` (uuid — привязанные к задаче), `not_linked_to_task` (uuid — исключить уже привязанные к задаче), `min_access` (`view`/`download`/`edit`/`manage` — только документы, где `my_access` не ниже), `created_after`, `created_before`. Поиск `search` — по `title`, `description` и тегам (точное совпадение тега). Сортировка: `title`, `created_at`, `updated_at` (по умолчанию `-updated_at`). Справочника тегов в MVP нет: поле тегов — свободный ввод.
 
 ### 8.2 `POST /documents/upload/` — загрузить новый документ (создаёт версию 1)
 Auth: perm `documents.upload`. `multipart/form-data`. Idempotency (желательно).
@@ -741,9 +797,9 @@ Auth: perm `documents.upload`. `multipart/form-data`. Idempotency (желате�
 | `file` | да | файл |
 | `title` | нет | по умолчанию — имя файла без расширения |
 | `description` | нет | |
-| `category_id` | да | активная категория |
-| `department_id` | нет | по умолчанию — отдел категории, иначе отдел пользователя. Должен быть своим отделом или управляемым |
-| `confidentiality` | нет | по умолчанию `category.default_confidentiality`. Значение `confidential` может ставить только менеджер отдела, director или владелец гранта `manage` на категорию |
+| `category_id` | да | активная категория. Если у категории `default_confidentiality=confidential`, загружать могут только director и обладатели CategoryAccess ≥ `edit` на неё |
+| `department_id` | нет | по умолчанию — отдел категории, иначе отдел пользователя. Должен быть своим отделом или управляемым. Если у категории есть отдел, `department_id` обязан с ним совпадать (`400`) |
+| `confidentiality` | нет | по умолчанию `category.default_confidentiality`. Значение `confidential` может ставить director, менеджер отдела документа или обладатель CategoryAccess ≥ `edit` на категорию. Значение ниже `default_confidentiality` — только director или CategoryAccess `manage` |
 | `tags` | нет | можно повторять поле `tags`, или передать строку через запятую; до 10 тегов по ≤ 50 символов |
 | `task_id` | нет | сразу привязать к задаче (права как в 6.20) |
 | `comment` | нет | комментарий к версии, до 500 символов |
@@ -757,26 +813,24 @@ Auth: perm `documents.upload`. `multipart/form-data`. Idempotency (желате�
 Auth: уровень ≥ `view`. `200` DocumentDetail. Ошибки: `404`.
 
 ### 8.4 `PATCH /documents/{id}/`
-Auth: уровень ≥ `edit`. Поля: `title`, `description`, `tags`, `category_id` (только в пределах того же отдела). Менять `confidentiality` можно только с уровнем `manage` (и правилами 8.2 для `confidential`). Архивный документ изменить нельзя — `409 conflict`. `200` DocumentDetail. Аудит `document.updated`.
+Auth: уровень ≥ `edit`. Поля: `title`, `description`, `tags`, `category_id` (только категория того же отдела или общая; правила загрузки из 8.2 для новой категории), `expected_updated_at` (необязательно, `409 stale_data`). Конфиденциальность здесь **не** меняется — только через 8.11. Архивный документ изменить нельзя — `409 conflict`. `200` DocumentDetail. Аудит `document.updated`.
 
 ### 8.5 `DELETE /documents/{id}/` — логическое удаление
 Auth: уровень `manage`. Тело (необязательно) `{ "reason": "Дубликат" }`. `204`. Файлы в хранилище остаются. Аудит `document.deleted`. Восстановление в MVP — через Django admin.
 
-### 8.6 `GET /documents/{id}/versions/`
-Auth: ≥ `view`. Без пагинации, сортировка `-version`.
-```json
-// 200
-[ { "id": "v3...", "version": 3, "original_filename": "dogovor_v3.pdf", "mime_type": "application/pdf", "size": 230411, "sha256": "...", "comment": "Правки юриста", "uploaded_by": { /* UserShort */ }, "created_at": "2026-12-05T10:00:00Z", "is_current": true } ]
-```
+### 8.6 *(удалён: `GET /documents/{id}/versions/` — версии приходят в `DocumentDetail.versions`)*
 
 ### 8.7 `POST /documents/{id}/versions/` — загрузить новую версию
-Auth: ≥ `edit`, документ не в архиве. `multipart/form-data`: `file` (обязательно), `comment`. Idempotency (желательно). `201` — объект версии (как в 8.6). Новая версия становится `current_version`. Аудит `document.version_uploaded`, уведомление `document_uploaded`. Ошибки: `403`, `404`, `409 conflict` (документ в архиве), `413`, `415`.
+Auth: ≥ `edit`, документ не в архиве. `multipart/form-data`: `file` (обязательно), `comment`. Idempotency (желательно). `201` — объект версии (как элемент `DocumentDetail.versions`). Новая версия становится `current_version`. Аудит `document.version_uploaded`, уведомление `document_uploaded`. Ошибки: `403`, `404`, `409 conflict` (документ в архиве), `413`, `415`.
 
-### 8.8 `GET /documents/{id}/download/`
-Auth: уровень ≥ `download`. Параметр `?version=<uuid>` (по умолчанию текущая версия). Ответ — поток файла, заголовки `Content-Type`, `Content-Length`, `Content-Disposition: attachment; filename*=UTF-8''...`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`. Аудит `document.downloaded`. Ошибки: `403 permission_denied` (есть только `view`), `404`.
+### 8.8 `GET /documents/{id}/download/` — скачивание и предпросмотр
+Параметры: `?version=<uuid>` (по умолчанию текущая версия), `?inline=true` (предпросмотр).
+- Без `inline`: уровень ≥ `download`. Ответ — поток файла, заголовки `Content-Type`, `Content-Length`, `Content-Disposition: attachment; filename*=UTF-8''...`, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`. Аудит `document.downloaded`.
+- С `inline=true`: уровень ≥ `view`, только для `can_preview` версии (иначе `415 unsupported_file_type`). `Content-Disposition: inline`, `Content-Security-Policy: sandbox`. Аудит `document.viewed`.
 
-### 8.9 `GET /documents/{id}/preview/`
-Auth: уровень ≥ `view`. `?version=<uuid>`. Только для MIME из `can_preview`. Ответ — поток с `Content-Disposition: inline`, `Content-Security-Policy: sandbox`. Аудит `document.viewed`. Ошибки: `404`, `415 unsupported_file_type` (формат без предпросмотра).
+Ошибки (JSON): `403 permission_denied` (скачивание при уровне `view`), `404`, `415`, `429` (больше 3 одновременных скачиваний).
+
+### 8.9 *(удалён: `GET /documents/{id}/preview/` — см. 8.8 с `inline=true`)*
 
 ### 8.10 `GET /documents/{id}/access/`
 Auth: уровень `manage`.
@@ -793,7 +847,7 @@ Auth: уровень `manage`.
   ]
 }
 ```
-`inherited` — справочная информация для UI («кто ещё видит документ»), менять эти права здесь нельзя.
+`inherited` — справочная информация для UI («кто ещё видит документ»), менять эти права здесь нельзя. Реализуется последним в блоке документов; до этого backend отдаёт `"inherited": []` (поле есть всегда).
 
 ### 8.11 `PUT /documents/{id}/access/` — заменить персональные гранты и/или конфиденциальность
 Auth: уровень `manage`.
@@ -802,24 +856,28 @@ Auth: уровень `manage`.
 { "confidentiality": "confidential", "grants": [ { "user_id": "u3...", "level": "view" }, { "user_id": "u4...", "level": "download" } ] }
 // 200 — как 8.10
 ```
-Оба поля необязательны, но нужно передать хотя бы одно. Выдать грант можно только активному пользователю, и нельзя выдать уровень выше собственного — `400`. Аудит `document.access_changed` (diff по каждому пользователю).
+Оба поля необязательны, но нужно передать хотя бы одно. Выдать грант можно только активному пользователю, и нельзя выдать уровень выше собственного — `400` (`details: {"grants.0.level": [...]}`).
 
-### 8.12 `POST /documents/{id}/archive/`
-Auth: `manage`. Тело `{}`. `200` DocumentDetail (`is_archived=true`). Архивный документ доступен на чтение и скачивание по прежним правам, но не изменяется. Аудит `document.archived`. Ошибки: `409 conflict`, если документ уже в архиве.
+**Правила конфиденциальности** («сильный доступ» = director или CategoryAccess `manage` на категорию документа; ARCHITECTURE §7.4):
+- повысить до `confidential` — director, менеджер отдела документа, CategoryAccess ≥ `edit`;
+- понизить ниже `category.default_confidentiality` или снять `confidential` — только «сильный доступ»; владельцу и обладателю персонального `manage` — `403`;
+- менять персональные гранты у `confidential` документа — только «сильный доступ».
 
-### 8.13 `POST /documents/{id}/unarchive/`
-Auth: `manage`. `200` DocumentDetail. Ошибки: `409 conflict`, если документ не в архиве.
+Аудит: `document.access_changed` (diff по каждому пользователю, `target_user`), смена конфиденциальности — отдельное действие `document.confidentiality_changed`.
 
-### 8.14 `GET /documents/{id}/history/` — история изменений документа
-Auth: уровень `manage` (или `audit.view`). Пагинированный список: выборка из AuditLog по `object_type=document` и этому id, сортировка `-created_at`.
+### 8.12 `POST /documents/{id}/archive/` — архивировать или вернуть из архива
+Auth: `manage`.
 ```json
-// 200
-{ "count": 3, "next": null, "previous": null, "results": [
-  { "id": "al5...", "action": "document.version_uploaded", "actor": { /* UserShort */ }, "changes": { "version": 3, "comment": "Правки юриста" }, "created_at": "..." },
-  { "id": "al6...", "action": "document.downloaded", "actor": { }, "changes": { "version": 2 }, "created_at": "..." }
-] }
+// request
+{ "archived": true }
+// 200 — DocumentDetail
 ```
-Пользователи с уровнем `view`/`edit` историю изменений видят через версии (8.6). Полный журнал (кто скачивал) доступен только `manage`.
+Архивный документ доступен на чтение и скачивание по прежним правам, но не изменяется. Аудит `document.archived` / `document.unarchived`. Ошибки: `409 conflict`, если документ уже в запрошенном состоянии.
+
+### 8.13 *(удалён: `POST /documents/{id}/unarchive/` — см. 8.12 с `archived: false`)*
+
+### 8.14 *(удалён: `GET /documents/{id}/history/` — используйте `GET /audit/?object_type=document&object_id=<id>`, §12.1)*
+История документа доступна с уровнем `manage` на документ (или `audit.view`); видимость документа проверяется первой, невидимый — `404`. Пользователи с уровнем `view`/`edit` видят историю версий в `DocumentDetail.versions`.
 
 ---
 
@@ -838,10 +896,13 @@ Auth: уровень `manage` (или `audit.view`). Пагинированны�
   "department": { /* DepartmentShort | null */ },
   "is_overdue": false,
   "task": null,
-  "color_key": "meeting"
+  "color_key": "meeting",
+  "can_edit": true
 }
 ```
-Для `kind = "task_deadline"`: `id` = id задачи, `start` = `end` = `deadline`, `event_type` = `null`, `task` = `{ "id", "number", "status", "priority", "assignee": UserShort }`, `color_key` = значение priority. Ключ `color_key` фронт отображает в цвет.
+Для `kind = "task_deadline"`: `id` = id задачи, `start` = `end` = `deadline`, `event_type` = `null`, `task` = `{ "id", "number", "status", "priority", "assignee": UserShort }`, `color_key` = значение priority, `can_edit` = `false` (дедлайн переносится через задачу с причиной). Для событий `can_edit` — организатор или менеджер отдела события (как 9.4); по нему фронт включает drag/resize (`editable`) у конкретного события. Ключ `color_key` фронт отображает в цвет.
+
+**Всё-дневные события (`all_day=true`):** `start` и `end` — даты `"YYYY-MM-DD"` (без времени), `end` **эксклюзивный** (как в FullCalendar): однодневное событие 8 декабря — `start: "2026-12-08"`, `end: "2026-12-09"`. В БД хранится полночь по поясу организации. Тот же формат принимают 9.2 и 9.4 в `start_at`/`end_at` при `all_day=true` и возвращает EventDetail.
 
 ### 9.1 `GET /calendar/events/` — лента календаря
 Auth: да. Без пагинации. Обязательные параметры `start` и `end` (ISO datetime, интервал не больше 92 дней, иначе `400`).
@@ -870,7 +931,7 @@ Auth: perm `calendar.create_events`. Idempotency (желательно).
 ```json
 { "id": "ev1...", "title": "Планёрка IT", "description": "", "event_type": "meeting", "start_at": "...", "end_at": "...", "all_day": false, "location": "Переговорная 1", "department": { }, "visibility": "department", "organizer": { /* UserShort */ }, "participants": [ /* UserShort */ ], "remind_minutes_before": 30, "can_edit": true, "created_at": "..." }
 ```
-Правила: `end_at >= start_at`. `visibility=department` требует `department_id`; это должен быть свой отдел или управляемый, иначе `403`. `visibility=organization` доступна только director, deputy_director и super_admin. Для `all_day=true` время в `start_at`/`end_at` — полночь по поясу организации. Участники получают `event_invited`. Ошибки: `400`, `403`.
+Правила: `end_at >= start_at` (для `all_day` — `end_at > start_at`, эксклюзивно). `visibility=department` требует `department_id`; это должен быть свой отдел или управляемый, иначе `403`. `visibility=organization` требует разрешения `calendar.org_events` (по умолчанию director, deputy_director, super_admin), иначе `403`. Для `all_day=true` `start_at`/`end_at` — даты `YYYY-MM-DD` (см. выше). Участники выбираются через `GET /users/lookup/` и получают `event_invited`. Ошибки: `400`, `403`.
 
 ### 9.3 `GET /calendar/events/{id}/`
 Auth: видимость события. `200` EventDetail. Ошибки: `404`.
@@ -892,16 +953,27 @@ Auth: как 9.4. `204` (логическое удаление). В MVP учас
 Содержимое `payload` по типам: `task_*` и `request_received` → `{task_id, task_number}`; `task_comment` → плюс `comment_id`; `document_uploaded` → `{document_id, version}`; `event_*` → `{event_id, start_at}`. По `payload` фронт строит ссылку: `/tasks/task/:id`, `/documents/document/:id` или `/calendar?date=`.
 
 ### 10.1 `GET /notifications/`
-Auth: да, только свои уведомления. Пагинированный список, сортировка `-created_at`. Фильтры: `is_read` (`true`/`false`), `type` (через запятую).
+Auth: да, только свои уведомления. Пагинированный список, сортировка `-created_at`. Фильтры: `is_read` (`true`/`false`), `type` (через запятую). Ответ дополнительно содержит `unread_count` — общее число непрочитанных (без учёта фильтров):
+```json
+{ "count": 40, "next": "...", "previous": null, "unread_count": 7, "results": [ /* Notification */ ] }
+```
+Колокольчик: `GET /notifications/?page_size=10` при открытии и при старте; дальше счётчик ведётся по WS (`unread_count` при подключении, `notification.created`, `notification.read`).
 
-### 10.2 `GET /notifications/unread-count/`
-Auth: да. `200` → `{ "count": 7 }`.
+### 10.2 *(удалён: `GET /notifications/unread-count/` — см. `unread_count` в 10.1 и WS)*
 
-### 10.3 `POST /notifications/{id}/read/`
-Auth: владелец уведомления. Тело `{}`. `200` Notification. Повторный вызов тоже даёт `200`. Чужое уведомление — `404`.
+### 10.3 `POST /notifications/read/` — отметить прочитанными
+Auth: да.
+```json
+// request — один из вариантов
+{ "ids": ["n1...", "n2..."] }
+{ "all": true }
+{ "all": true, "before": "2026-12-07T10:00:00Z" }
+// 200
+{ "updated": 2, "unread_count": 5 }
+```
+Чужие и несуществующие id молча пропускаются (не `404`). Повторный вызов — `200` с `updated: 0`. Другим вкладкам пользователя уходит WS `notification.read`. Ошибки: `400` (нет ни `ids`, ни `all`, или `ids` больше 100).
 
-### 10.4 `POST /notifications/read-all/`
-Auth: да. Тело `{}` или `{ "before": "2026-12-07T10:00:00Z" }` (отметить прочитанными только уведомления, созданные до этого момента). `200` → `{ "updated": 7 }`.
+### 10.4 *(удалён: `POST /notifications/read-all/` — см. 10.3 с `all: true`)*
 
 ---
 
@@ -931,7 +1003,7 @@ Auth: да. Состав ответа зависит от прав:
   ]
 }
 ```
-`active_tasks`, `overdue_tasks`, `on_review_tasks` — состояние на текущий момент. `completed_tasks`, `created_tasks` — за период. `workload` отсортирован по `load_points` по убыванию, до 20 строк (параметр `workload_limit`, максимум 100). `recent_activity` — последние 20 событий: TaskHistory (`created`, `assigned`, `status_changed`, `deadline_changed`) по видимым задачам и загрузки документов по видимым документам. Значение `event` — `TaskHistoryEvent` или `document_uploaded`.
+`active_tasks`, `overdue_tasks`, `on_review_tasks` — состояние на текущий момент. `completed_tasks`, `created_tasks` — за период. В режиме `organization` `totals`, `departments` и `workload` считаются **по отделам** из `visible_department_ids` (с учётом фильтра `department`), а не по всем видимым задачам: задачи других отделов, где пользователь просто участник, сюда не входят. `workload` — только активные сотрудники, отсортирован по `load_points` по убыванию, до 20 строк (параметр `workload_limit`, максимум 100); полная таблица с сортировками — `/reports/employees/`. `recent_activity` — последние 20 событий: TaskHistory (`created`, `assigned`, `status_changed`, `deadline_changed`) по видимым задачам и загрузки документов по видимым документам; формат `old_value`/`new_value` — как в 6.13. Значение `event` — `TaskHistoryEvent` или `document_uploaded`. Обновление в реальном времени — WS `dashboard.invalidate` (§14).
 
 ### 11.2 `GET /reports/overview/`
 Auth: perm `reports.view`.
@@ -967,15 +1039,9 @@ Auth: perm `reports.view`. Без пагинации (≤ 100 строк). До�
 ] }
 ```
 
-### 11.5 `GET /reports/employees/{id}/` — отчёт по сотруднику
-Auth: perm `reports.view` и сотрудник в области видимости. Ответ — строка из 11.4 плюс:
-```json
-{
-  "trend": [ { "date": "2026-12-01", "completed": 1, "became_overdue": 0 } ],
-  "by_priority_completed": { "low": 2, "medium": 6, "high": 3, "critical": 1 },
-  "recent_activity": [ /* как items из 5.11, до 50 записей */ ]
-}
-```
+Строки — только активные сотрудники и сотрудники, у которых есть события в периоде (уволенный в середине месяца попадает в отчёт за этот месяц). Завершённая задача засчитывается тому, кто был исполнителем в момент завершения (ARCHITECTURE §10).
+
+### 11.5 *(удалён: `GET /reports/employees/{id}/` — используйте `GET /users/{id}/stats/` (5.10) и `GET /users/{id}/activity/` (5.11))*
 
 ### 11.6 `GET /reports/{report}/export/` — экспорт
 Auth: perm `reports.export`. `report` ∈ `overview`, `departments`, `employees`. Параметры — как у соответствующего отчёта, плюс обязательный `format` ∈ `xlsx`, `pdf`, `csv`.
@@ -986,21 +1052,28 @@ Auth: perm `reports.export`. `report` ∈ `overview`, `departments`, `employees`
 | pdf | `application/pdf` | `…pdf` |
 | csv | `text/csv; charset=utf-8` (с BOM, разделитель `;`) | `…csv` |
 
-Шапка файла: название отчёта, период, отделы, дата формирования (в поясе организации), кто сформировал. Аудит `report.exported`. Ошибки: `400` (неизвестный `format` или `report`), `403`.
+Шапка файла: название отчёта, период, отделы, дата формирования (в поясе организации), кто сформировал. Строки и их порядок — те же, что в таблице на экране (те же фильтры, `search` и `ordering`). Целевое время ответа — до 10 с; nginx держит соединение до 60 с. Фронт ставит таймаут запроса 60 с и блокирует повторный клик до ответа. Аудит `report.exported`. Ошибки (JSON): `400` (неизвестный `format` или `report`), `403`.
 
 ---
 
 ## 12. Аудит
 
 ### 12.1 `GET /audit/`
-Auth: perm `audit.view`. Пагинированный список, сортировка `-created_at` (или `created_at`).
-Фильтры: `actor` (uuid), `action` (через запятую; префикс с `*` — `document.*`), `object_type`, `object_id`, `created_after`, `created_before`, `ip`. Поиск `search` — по `object_repr` и `actor_email`.
+Пагинированный список, сортировка `-created_at` (или `created_at`).
+Фильтры: `actor` (uuid), `target_user` (uuid — действия над пользователем и гранты ему), `action` (AuditAction через запятую; префикс с `*` — `document.*`), `object_type` (AuditObjectType), `object_id`, `created_after`, `created_before`, `ip`. Поиск `search` — по `object_repr` и `actor_email`.
+
+**Auth:**
+- perm `audit.view` — весь журнал с любыми фильтрами;
+- без `audit.view` — только два «среза»: (а) `object_type=document&object_id=<id>` при уровне `manage` на документ (история документа; невидимый документ — `404`); (б) `target_user=<id>` при `users.manage` (с правилом рангов, §5) или `roles.manage` (история прав). Любой другой запрос — `403`.
+
 ```json
 // 200
 { "count": 1203, "next": "...", "previous": null, "results": [
-  { "id": "al1...", "actor": { /* UserShort | null */ }, "actor_email": "director@corp.kg", "action": "document.downloaded", "object_type": "document", "object_id": "d1...", "object_repr": "Договор аренды №5", "changes": { "version": 3 }, "ip": "10.0.0.5", "user_agent": "Mozilla/5.0 ...", "created_at": "2026-12-06T12:00:00Z" }
+  { "id": "al1...", "actor": { /* UserShort | null */ }, "actor_email": "director@corp.kg", "action": "document.downloaded", "object_type": "document", "object_id": "d1...", "object_repr": "Договор аренды №5", "target_user": null, "is_masked": false, "changes": { "version": 3 }, "ip": "10.0.0.5", "user_agent": "Mozilla/5.0 ...", "created_at": "2026-12-06T12:00:00Z" }
 ] }
 ```
+**Маскирование:** записи о конфиденциальных документах (и грантах на них) для пользователя без доступа к документу отдаются с `"object_repr": "Конфиденциальный документ"`, `"changes": {}`, `"is_masked": true` (director видит всё). Так super_admin с `audit.view` видит факт действия, но не название и содержание. Пароли в `changes` не попадают никогда.
+
 Записи неизменяемы: PUT, PATCH и DELETE не существуют (`405`).
 
 ---
@@ -1012,12 +1085,12 @@ Auth: да. Параметры: `q` (не короче 2 символов, ин�
 ```json
 // 200
 {
-  "tasks": [ { "id": "t1...", "number": 42, "title": "Сверка актов", "status": "in_progress", "department": { } } ],
-  "documents": [ { "id": "d1...", "title": "Акт сверки", "category": { "id": "...", "name": "Акты" } } ],
-  "users": [ { /* UserShort */ } ]
+  "tasks": { "total": 12, "items": [ { "id": "t1...", "number": 42, "title": "Сверка актов", "status": "in_progress", "department": { } } ] },
+  "documents": { "total": 3, "items": [ { "id": "d1...", "title": "Акт сверки", "category": { "id": "...", "name": "Акты" } } ] },
+  "users": { "total": 1, "items": [ { /* UserShort */ } ] }
 }
 ```
-Группа `users` возвращается только при наличии `users.view`.
+Группа `users` возвращается только при наличии `users.view` (иначе `null`). `total` — сколько всего найдено в группе; ссылка «Показать все» ведёт на `/tasks/all?search=`, `/documents?search=`, `/employees?search=`. Поиск задач работает как `search` в 6.1 (в том числе `T-42` и число — по `number`).
 
 ### 13.2 `GET /health/`
 Auth: нет. `200` → `{ "status": "ok", "db": "ok", "redis": "ok" }`. Если что-то недоступно — `503` с `"status": "degraded"` и `"error"` по сломанному компоненту. Используется в healthcheck и nginx.
@@ -1026,141 +1099,137 @@ Auth: нет. `200` → `{ "status": "ok", "db": "ok", "redis": "ok" }`. Есл�
 
 ## 14. WebSocket
 
+Один канал на вкладку — `/ws/notifications/`. Пути `/ws/tasks/{task_id}/` и `/ws/dashboard/` из ТЗ §7 заменены событиями `task.changed` и `dashboard.invalidate` в этом канале (причины — ARCHITECTURE §9).
+
 ### 14.1 Подключение
-1. `POST /api/v1/auth/ws-ticket/` → `{ticket}`.
-2. `new WebSocket("wss://<host>/ws/<канал>/?ticket=<ticket>")` (в dev — `ws://localhost:5173/ws/...` через прокси Vite).
-3. Коды закрытия от сервера: `4401` — тикет невалиден или истёк (получить новый и переподключиться); `4403` — нет прав на канал; `4404` — объект не найден или невидим (не переподключаться); `4408` — нет ping дольше 30 с; `4409` — сессия отозвана (`session.revoked`; разлогинить пользователя).
-4. Клиент шлёт `{"type": "ping"}` каждые 20 с, сервер отвечает `{"type": "pong", "ts": "..."}`. Других сообщений от клиента сервер не принимает: неизвестный тип игнорируется.
+1. `POST /api/v1/auth/ws-ticket/` → `{ticket, expires_in: 60}`.
+2. `new WebSocket("wss://<host>/ws/notifications/?ticket=<ticket>")` (в dev — `ws://localhost:5173/ws/notifications/...` через прокси Vite). Один тикет — одно подключение; на каждое переподключение — новый тикет.
+3. Коды закрытия от сервера:
+
+| Код | Причина | Действие фронта |
+|---|---|---|
+| `4401` | тикет невалиден, истёк или пользователь неактивен | получить новый тикет и переподключиться (если `ws-ticket` ответил 401 — обычный сценарий refresh/logout) |
+| `4403` | Origin не разрешён | не переподключаться, ошибка в консоль |
+| `4408` | от клиента ничего не приходило 90 с | переподключиться |
+| `4409` | сессия отозвана (`session.revoked`) | разлогинить |
+| `4411` | права пользователя изменились (после `me.changed`) | перезапросить `/auth/me/`, новый тикет, переподключиться |
+
+4. Клиент шлёт `{"type": "ping"}` каждые 25 с, сервер отвечает `{"type": "pong", "ts": "..."}`. Сервер закрывает соединение (`4408`), только если от клиента ничего не было 90 с (фоновые вкладки браузер троттлит). Других сообщений от клиента сервер не принимает: неизвестный тип игнорируется.
+5. Переподключение — экспоненциальная задержка 1 → 30 с с джиттером. **После любого переподключения** фронт полностью инвалидирует `["tasks"]`, `["task"]`, `["notifications"]`, `["dashboard"]`: пропущенные за время обрыва события сервер не реплеит.
 
 ### 14.2 Конверт сообщения (сервер → клиент)
 ```json
 { "type": "notification.created", "ts": "2026-12-06T12:00:00Z", "data": { } }
 ```
 
-### 14.3 `/ws/notifications/` — персональный канал (любой аутентифицированный)
-| type | data | Действие фронта |
-|---|---|---|
-| `notification.created` | Notification (как в §10) | тост, `unread_count += 1`, инвалидировать `["notifications"]` |
-| `notification.read` | `{ "ids": ["n1..."] }` или `{ "all": true }` | синхронизация между вкладками |
-| `unread_count` | `{ "count": 7 }` | отправляется сразу после подключения |
-| `task.changed` | `{ "task_id", "change": "assigned" \| "status_changed" \| "updated" \| "deleted" }` | для задач, где пользователь — участник: инвалидировать `["tasks"]` (списки, «Мои задачи», Kanban) |
-| `session.revoked` | `{}` | разлогинить (после этого сервер закрывает соединение с кодом 4409) |
+### 14.3 События
+| type | data | Кто получает | Действие фронта |
+|---|---|---|---|
+| `unread_count` | `{ "count": 7 }` | сам пользователь, сразу после подключения | установить счётчик колокольчика |
+| `notification.created` | Notification (как в §10) | получатель | тост, `unread_count += 1`, инвалидировать `["notifications"]` |
+| `notification.read` | `{ "ids": ["n1..."] }` или `{ "all": true }`, плюс `"unread_count"` | все вкладки пользователя | синхронизация между вкладками |
+| `task.changed` | `{ "task_id", "department_id", "change": TaskChange }` | текущие участники задачи **и** пользователи, у которых отдел задачи в `visible_department_ids` | инвалидировать `["tasks"]` (списки, «Мои задачи», Kanban, бейджи); если открыта эта задача — `["task", id]` и по `change`: `comment` → `["task", id, "comments"]`, иначе ещё `["task", id, "history"]`; `deleted` при открытой задаче — показать «Задача удалена» и уйти на список. Инвалидацию дебаунсить (300 мс) |
+| `dashboard.invalidate` | `{ "department_ids": ["a1..."] }` | только пользователи, у которых эти отделы в `visible_department_ids` | если открыт dashboard или отчёт и отдел пересекается с фильтром — перезапросить (не чаще раза в 5 с) |
+| `me.changed` | `{}` | пользователь, у которого изменились роль, область, отдел или матрица его роли | перезапросить `/auth/me/` (после этого сервер закрывает соединение `4411`) |
+| `session.revoked` | `{}` | деактивированный пользователь | разлогинить (после этого сервер закрывает соединение `4409`) |
 
-### 14.4 `/ws/tasks/{task_id}/` — канал открытой задачи
-При подключении проверяется видимость задачи (иначе `4404`).
-| type | data | Действие фронта |
-|---|---|---|
-| `task.updated` | `{ "task_id", "fields": ["deadline", "priority"] }` | инвалидировать `["task", id]` и `["task", id, "history"]` |
-| `task.status_changed` | `{ "task_id", "from": "in_progress", "to": "on_review", "actor": UserShort }` | инвалидировать задачу и историю |
-| `task.assigned` | `{ "task_id", "assignee": UserShort \| null }` | инвалидировать задачу |
-| `comment.created` | `{ "task_id", "comment_id", "author": UserShort }` | инвалидировать `["task", id, "comments"]` |
-| `comment.updated` / `comment.deleted` | `{ "task_id", "comment_id" }` | инвалидировать комментарии |
-| `attachment.added` / `attachment.removed` | `{ "task_id", "attachment_id" }` | инвалидировать вложения |
-| `task.deleted` | `{ "task_id" }` | показать «Задача удалена», уйти на список |
+`TaskChange`: `created`, `updated` (поля, дедлайн), `assigned`, `status_changed`, `deleted`, `comment` (создан или удалён), `attachment` (добавлено или удалено), `members` (соисполнители, наблюдатели), `documents` (привязка).
 
-### 14.5 `/ws/dashboard/` — только для `dashboard.org` (иначе `4403`)
-| type | data | Действие фронта |
-|---|---|---|
-| `dashboard.invalidate` | `{ "department_ids": ["a1..."] }` | если отдел пересекается с текущим фильтром — перезапросить `/dashboard/` (не чаще раза в 5 с, debounce) |
+Права в WS не дублируются: события содержат только id. Данные фронт всегда получает через REST, где работает видимость. Получатели `task.changed` вычисляются в момент отправки, поэтому удалённый наблюдатель событий по задаче больше не получает (если отдел задачи не входит в его видимость).
 
-Права в WS не дублируются: события содержат только id. Данные фронт всегда получает через REST, где работает видимость.
+### 14.4 *(удалён: канал `/ws/tasks/{task_id}/` — события задачи приходят как `task.changed`, 14.3)*
+
+### 14.5 *(удалён: канал `/ws/dashboard/` — см. `dashboard.invalidate`, 14.3)*
 
 ---
 
 ## 15. Сводка эндпоинтов
 
-| # | Метод | Путь | Auth / perm |
-|---|---|---|---|
-| 1 | POST | /auth/login/ | нет |
-| 2 | POST | /auth/refresh/ | cookie + CSRF |
-| 3 | POST | /auth/logout/ | cookie + CSRF |
-| 4 | GET | /auth/me/ | да |
-| 5 | PATCH | /auth/me/ | да |
-| 6 | POST | /auth/change-password/ | да |
-| 7 | POST | /auth/ws-ticket/ | да |
-| 8 | GET | /organization/ | да |
-| 9 | PATCH | /organization/ | org.manage |
-| 10 | GET | /organization/holidays/ | да |
-| 11 | POST | /organization/holidays/ | org.manage |
-| 12 | DELETE | /organization/holidays/{id}/ | org.manage |
-| 13 | GET | /roles/ | users.view |
-| 14 | GET | /permissions/ | roles.manage |
-| 15 | PUT | /roles/{code}/permissions/ | roles.manage |
-| 16 | GET | /departments/ | да |
-| 17 | POST | /departments/ | departments.manage |
-| 18 | GET | /departments/{id}/ | да |
-| 19 | PATCH | /departments/{id}/ | departments.manage |
-| 20 | GET | /users/ | users.view |
-| 21 | POST | /users/ | users.manage |
-| 22 | GET | /users/{id}/ | users.view |
-| 23 | PATCH | /users/{id}/ | users.manage |
-| 24 | POST | /users/{id}/deactivate/ | users.manage |
-| 25 | POST | /users/{id}/activate/ | users.manage |
-| 26 | POST | /users/{id}/reset-password/ | users.manage |
-| 27 | PUT | /users/{id}/access/ | roles.manage |
-| 28 | GET | /users/{id}/access-history/ | users.manage / roles.manage |
-| 29 | GET | /users/{id}/stats/ | сам / менеджер / users.manage |
-| 30 | GET | /users/{id}/activity/ | сам / менеджер / users.manage |
-| 31 | POST | /users/{id}/avatar/ | сам / users.manage |
-| 32 | GET | /users/{id}/avatar/ | нет |
-| 33 | DELETE | /users/{id}/avatar/ | сам / users.manage |
-| 34 | GET | /tasks/ | да (видимость) |
-| 35 | GET | /tasks/board/ | да (видимость) |
-| 36 | POST | /tasks/ | tasks.create |
-| 37 | GET | /tasks/{id}/ | видимость |
-| 38 | PATCH | /tasks/{id}/ | can_edit |
-| 39 | DELETE | /tasks/{id}/ | менеджер |
-| 40 | POST | /tasks/{id}/assign/ | менеджер |
-| 41 | POST | /tasks/{id}/transition/ | по state machine |
-| 42 | GET | /tasks/{id}/comments/ | видимость |
-| 43 | POST | /tasks/{id}/comments/ | can_comment |
-| 44 | PATCH | /tasks/{id}/comments/{cid}/ | автор |
-| 45 | DELETE | /tasks/{id}/comments/{cid}/ | автор / менеджер |
-| 46 | GET | /tasks/{id}/history/ | видимость |
-| 47 | GET | /tasks/{id}/attachments/ | видимость |
-| 48 | POST | /tasks/{id}/attachments/ | can_attach |
-| 49 | GET | /tasks/{id}/attachments/{aid}/download/ | видимость |
-| 50 | DELETE | /tasks/{id}/attachments/{aid}/ | загрузивший / менеджер |
-| 51 | POST | /tasks/{id}/watchers/ | can_manage_watchers / сам |
-| 52 | DELETE | /tasks/{id}/watchers/{uid}/ | менеджер / постановщик / сам |
-| 53 | POST | /tasks/{id}/documents/ | can_link_documents + edit на документ |
-| 54 | DELETE | /tasks/{id}/documents/{did}/ | как 53 |
-| 55 | GET | /document-categories/ | да |
-| 56 | POST | /document-categories/ | documents.manage_categories |
-| 57 | PATCH | /document-categories/{id}/ | documents.manage_categories |
-| 58 | GET | /document-categories/{id}/access/ | manage_categories / roles.manage |
-| 59 | PUT | /document-categories/{id}/access/ | manage_categories / roles.manage |
-| 60 | GET | /documents/ | да (видимость) |
-| 61 | POST | /documents/upload/ | documents.upload |
-| 62 | GET | /documents/{id}/ | view |
-| 63 | PATCH | /documents/{id}/ | edit |
-| 64 | DELETE | /documents/{id}/ | manage |
-| 65 | GET | /documents/{id}/versions/ | view |
-| 66 | POST | /documents/{id}/versions/ | edit |
-| 67 | GET | /documents/{id}/download/ | download |
-| 68 | GET | /documents/{id}/preview/ | view |
-| 69 | GET | /documents/{id}/access/ | manage |
-| 70 | PUT | /documents/{id}/access/ | manage |
-| 71 | POST | /documents/{id}/archive/ | manage |
-| 72 | POST | /documents/{id}/unarchive/ | manage |
-| 73 | GET | /documents/{id}/history/ | manage / audit.view |
-| 74 | GET | /calendar/events/ | да (видимость) |
-| 75 | POST | /calendar/events/ | calendar.create_events |
-| 76 | GET | /calendar/events/{id}/ | видимость |
-| 77 | PATCH | /calendar/events/{id}/ | организатор / менеджер |
-| 78 | DELETE | /calendar/events/{id}/ | организатор / менеджер |
-| 79 | GET | /notifications/ | да |
-| 80 | GET | /notifications/unread-count/ | да |
-| 81 | POST | /notifications/{id}/read/ | владелец |
-| 82 | POST | /notifications/read-all/ | да |
-| 83 | GET | /dashboard/ | да |
-| 84 | GET | /reports/overview/ | reports.view |
-| 85 | GET | /reports/departments/ | reports.view |
-| 86 | GET | /reports/employees/ | reports.view |
-| 87 | GET | /reports/employees/{id}/ | reports.view |
-| 88 | GET | /reports/{report}/export/ | reports.export |
-| 89 | GET | /audit/ | audit.view |
-| 90 | GET | /search/ | да |
-| 91 | GET | /health/ | нет |
+Итого **79** REST-эндпоинтов (было 91; удалены 16, добавлены 4 — см. `docs/discussion.md`, раунд 1) и 1 WebSocket-канал.
 
-WebSocket: `/ws/notifications/`, `/ws/tasks/{task_id}/`, `/ws/dashboard/`.
+| # | Метод | Путь | Auth / perm | § |
+|---|---|---|---|---|
+| 1 | POST | /auth/login/ | нет | 1.1 |
+| 2 | POST | /auth/refresh/ | cookie + CSRF | 1.2 |
+| 3 | POST | /auth/logout/ | cookie + CSRF | 1.3 |
+| 4 | GET | /auth/me/ | да | 1.4 |
+| 5 | PATCH | /auth/me/ | да | 1.5 |
+| 6 | POST | /auth/change-password/ | да | 1.6 |
+| 7 | POST | /auth/ws-ticket/ | да | 1.7 |
+| 8 | GET | /organization/ | да | 2.1 |
+| 9 | PATCH | /organization/ | org.manage | 2.2 |
+| 10 | GET | /organization/holidays/ | да | 2.3 |
+| 11 | PUT | /organization/holidays/ | org.manage | 2.4 |
+| 12 | GET | /roles/ | users.view | 3.1 |
+| 13 | PUT | /roles/{code}/permissions/ | roles.manage | 3.3 |
+| 14 | GET | /departments/ | да | 4.1 |
+| 15 | POST | /departments/ | departments.manage | 4.2 |
+| 16 | GET | /departments/{id}/ | да | 4.3 |
+| 17 | PATCH | /departments/{id}/ | departments.manage | 4.4 |
+| 18 | GET | /users/ | users.view | 5.1 |
+| 19 | GET | /users/lookup/ | да | 5.1a |
+| 20 | POST | /users/ | users.manage (+ roles.manage для ролей ≥ head) | 5.2 |
+| 21 | GET | /users/{id}/ | users.view / сам | 5.3 |
+| 22 | PATCH | /users/{id}/ | users.manage + ранг | 5.4 |
+| 23 | POST | /users/{id}/set-active/ | users.manage + ранг | 5.5 |
+| 24 | POST | /users/{id}/reset-password/ | users.manage + ранг | 5.7 |
+| 25 | PUT | /users/{id}/access/ | roles.manage + ранг | 5.8 |
+| 26 | GET | /users/{id}/stats/ | сам / менеджер / users.manage / reports.view | 5.10 |
+| 27 | GET | /users/{id}/activity/ | как 26 | 5.11 |
+| 28 | POST | /users/{id}/avatar/ | сам / users.manage + ранг | 5.12 |
+| 29 | GET | /users/{id}/avatar/ | нет (throttle) | 5.13 |
+| 30 | DELETE | /users/{id}/avatar/ | сам / users.manage + ранг | 5.14 |
+| 31 | GET | /tasks/ | да (видимость) | 6.1 |
+| 32 | GET | /tasks/board/ | да (видимость) | 6.2 |
+| 33 | POST | /tasks/ | tasks.create | 6.3 |
+| 34 | GET | /tasks/{id}/ | видимость | 6.4 |
+| 35 | PATCH | /tasks/{id}/ | can_edit | 6.5 |
+| 36 | DELETE | /tasks/{id}/ | менеджер | 6.6 |
+| 37 | POST | /tasks/{id}/assign/ | менеджер | 6.7 |
+| 38 | POST | /tasks/{id}/transition/ | по state machine | 6.8 |
+| 39 | GET | /tasks/{id}/comments/ | видимость | 6.9 |
+| 40 | POST | /tasks/{id}/comments/ | can_comment | 6.10 |
+| 41 | DELETE | /tasks/{id}/comments/{cid}/ | автор / менеджер | 6.12 |
+| 42 | GET | /tasks/{id}/history/ | видимость | 6.13 |
+| 43 | POST | /tasks/{id}/attachments/ | can_attach | 6.15 |
+| 44 | GET | /tasks/{id}/attachments/{aid}/download/ | видимость | 6.16 |
+| 45 | DELETE | /tasks/{id}/attachments/{aid}/ | загрузивший / менеджер | 6.17 |
+| 46 | POST | /tasks/{id}/watchers/ | can_manage_watchers / сам | 6.18 |
+| 47 | DELETE | /tasks/{id}/watchers/{uid}/ | менеджер / постановщик / сам | 6.19 |
+| 48 | POST | /tasks/{id}/documents/ | can_link_documents + edit на документ | 6.20 |
+| 49 | DELETE | /tasks/{id}/documents/{did}/ | как 48 | 6.21 |
+| 50 | GET | /document-categories/ | да | 7.1 |
+| 51 | POST | /document-categories/ | documents.manage_categories | 7.2 |
+| 52 | PATCH | /document-categories/{id}/ | documents.manage_categories | 7.3 |
+| 53 | GET | /document-categories/{id}/access/ | manage_categories / roles.manage | 7.4 |
+| 54 | PUT | /document-categories/{id}/access/ | manage_categories / roles.manage | 7.5 |
+| 55 | GET | /documents/ | да (видимость) | 8.1 |
+| 56 | POST | /documents/upload/ | documents.upload | 8.2 |
+| 57 | GET | /documents/{id}/ | view | 8.3 |
+| 58 | PATCH | /documents/{id}/ | edit | 8.4 |
+| 59 | DELETE | /documents/{id}/ | manage | 8.5 |
+| 60 | POST | /documents/{id}/versions/ | edit | 8.7 |
+| 61 | GET | /documents/{id}/download/ | download (`inline=true` — view) | 8.8 |
+| 62 | GET | /documents/{id}/access/ | manage | 8.10 |
+| 63 | PUT | /documents/{id}/access/ | manage (+ правила confidential) | 8.11 |
+| 64 | POST | /documents/{id}/archive/ | manage | 8.12 |
+| 65 | GET | /calendar/events/ | да (видимость) | 9.1 |
+| 66 | POST | /calendar/events/ | calendar.create_events | 9.2 |
+| 67 | GET | /calendar/events/{id}/ | видимость | 9.3 |
+| 68 | PATCH | /calendar/events/{id}/ | организатор / менеджер | 9.4 |
+| 69 | DELETE | /calendar/events/{id}/ | организатор / менеджер | 9.5 |
+| 70 | GET | /notifications/ | да | 10.1 |
+| 71 | POST | /notifications/read/ | да | 10.3 |
+| 72 | GET | /dashboard/ | да | 11.1 |
+| 73 | GET | /reports/overview/ | reports.view | 11.2 |
+| 74 | GET | /reports/departments/ | reports.view | 11.3 |
+| 75 | GET | /reports/employees/ | reports.view | 11.4 |
+| 76 | GET | /reports/{report}/export/ | reports.export | 11.6 |
+| 77 | GET | /audit/ | audit.view / срезы (12.1) | 12.1 |
+| 78 | GET | /search/ | да | 13.1 |
+| 79 | GET | /health/ | нет | 13.2 |
+
+WebSocket: `/ws/notifications/` (§14).
+
+**Удалены в раунде 1 (16):** `GET /permissions/` → 3.1; `DELETE /organization/holidays/{id}/` и `POST /organization/holidays/` → `PUT` 2.4; `POST /users/{id}/deactivate/` и `/activate/` → `set-active` 5.5; `GET /users/{id}/access-history/` → `/audit/?target_user=`; `GET /reports/employees/{id}/` → 5.10; `PATCH /tasks/{id}/comments/{cid}/` → вне MVP; `GET /tasks/{id}/attachments/` → `TaskDetail.attachments`; `GET /documents/{id}/versions/` → `DocumentDetail.versions`; `GET /documents/{id}/preview/` → 8.8 `inline=true`; `POST /documents/{id}/unarchive/` → 8.12; `GET /documents/{id}/history/` → `/audit/?object_type=document&object_id=`; `GET /notifications/unread-count/` → 10.1; `POST /notifications/{id}/read/` и `/read-all/` → 10.3.
+**Добавлены (4):** `GET /users/lookup/` (5.1a), `PUT /organization/holidays/` (2.4), `POST /users/{id}/set-active/` (5.5), `POST /notifications/read/` (10.3).
