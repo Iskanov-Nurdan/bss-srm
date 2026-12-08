@@ -1,0 +1,146 @@
+@import "tailwindcss";
+@import "@fontsource-variable/onest";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: oklch(0.982 0.005 95);
+  --foreground: oklch(0.23 0.02 255);
+  --card: oklch(1 0 0);
+  --muted: oklch(0.955 0.006 95);
+  --muted-foreground: oklch(0.5 0.02 255);
+  --border: oklch(0.91 0.007 95);
+  --input: oklch(0.86 0.008 95);
+  --primary: oklch(0.44 0.095 188);
+  --primary-foreground: oklch(0.99 0.005 95);
+  --primary-soft: oklch(0.94 0.035 188);
+  --destructive: oklch(0.55 0.2 27);
+  --warning: oklch(0.72 0.15 65);
+  --success: oklch(0.56 0.13 152);
+  --info: oklch(0.55 0.13 250);
+  --sidebar: oklch(0.2 0.025 225);
+  --sidebar-foreground: oklch(0.9 0.01 225);
+  --sidebar-muted: oklch(0.68 0.02 225);
+  --sidebar-active: oklch(0.3 0.04 205);
+  --ring: oklch(0.55 0.11 188);
+}
+
+.dark {
+  --background: oklch(0.18 0.014 250);
+  --foreground: oklch(0.93 0.008 250);
+  --card: oklch(0.22 0.016 250);
+  --muted: oklch(0.26 0.016 250);
+  --muted-foreground: oklch(0.7 0.02 250);
+  --border: oklch(0.3 0.018 250);
+  --input: oklch(0.36 0.02 250);
+  --primary: oklch(0.72 0.11 185);
+  --primary-foreground: oklch(0.16 0.02 200);
+  --primary-soft: oklch(0.29 0.045 195);
+  --destructive: oklch(0.68 0.19 25);
+  --warning: oklch(0.8 0.14 70);
+  --success: oklch(0.72 0.14 152);
+  --info: oklch(0.72 0.12 250);
+  --sidebar: oklch(0.15 0.016 250);
+  --sidebar-foreground: oklch(0.9 0.008 250);
+  --sidebar-muted: oklch(0.66 0.02 250);
+  --sidebar-active: oklch(0.26 0.03 215);
+  --ring: oklch(0.72 0.11 185);
+}
+
+@theme inline {
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 1, "cv11" 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* FullCalendar под тему */
+.fc {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--card);
+  --fc-neutral-bg-color: var(--muted);
+  --fc-list-event-hover-bg-color: var(--muted);
+  --fc-today-bg-color: var(--primary-soft);
+  --fc-button-bg-color: var(--card);
+  --fc-button-border-color: var(--input);
+  --fc-button-text-color: var(--foreground);
+  --fc-button-hover-bg-color: var(--muted);
+  --fc-button-hover-border-color: var(--input);
+  --fc-button-active-bg-color: var(--primary);
+  --fc-button-active-border-color: var(--primary);
+  font-size: 0.875rem;
+}
+.fc .fc-button-primary:not(:disabled).fc-button-active,
+.fc .fc-button-primary:not(:disabled):active {
+  color: var(--primary-foreground);
+}
+.fc .fc-toolbar-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.fc .fc-event {
+  cursor: pointer;
+}
+.fc .fc-list-event-title a,
+.fc a {
+  color: inherit;
+}
+.fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+.fc {
+  max-width: 100%;
+  position: relative;
+  overflow: hidden;
+}

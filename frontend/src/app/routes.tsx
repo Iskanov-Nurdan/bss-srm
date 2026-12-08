@@ -1,0 +1,57 @@
+import { lazy, Suspense } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { RequireAuth, RequirePermission } from "./guards";
+import { NotFoundPage } from "./ErrorPages";
+import { PageLoader } from "@/components/ui/misc";
+import { LoginPage } from "@/features/auth/LoginPage";
+
+const DashboardPage = lazy(() => import("@/features/dashboard/DashboardPage"));
+const TasksAllPage = lazy(() => import("@/features/tasks/TasksAllPage"));
+const MyTasksPage = lazy(() => import("@/features/tasks/MyTasksPage"));
+const KanbanPage = lazy(() => import("@/features/tasks/KanbanPage"));
+const TaskDetailPage = lazy(() => import("@/features/tasks/TaskDetailPage"));
+const DepartmentsPage = lazy(() => import("@/features/departments/DepartmentsPage"));
+const DepartmentDetailPage = lazy(() => import("@/features/departments/DepartmentDetailPage"));
+const EmployeesPage = lazy(() => import("@/features/employees/EmployeesPage"));
+const EmployeeDetailPage = lazy(() => import("@/features/employees/EmployeeDetailPage"));
+const DocumentsPage = lazy(() => import("@/features/documents/DocumentsPage"));
+const CategoriesPage = lazy(() => import("@/features/documents/CategoriesPage"));
+const DocumentDetailPage = lazy(() => import("@/features/documents/DocumentDetailPage"));
+const CalendarPage = lazy(() => import("@/features/calendar/CalendarPage"));
+const ReportsPage = lazy(() => import("@/features/reports/ReportsPage"));
+const NotificationsPage = lazy(() => import("@/features/notifications/NotificationsPage"));
+const AuditPage = lazy(() => import("@/features/audit/AuditPage"));
+const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
+
+export function AppRoutes() {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<RequireAuth />}>
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/tasks" element={<Navigate to="/tasks/all" replace />} />
+          <Route path="/tasks/all" element={<TasksAllPage />} />
+          <Route path="/tasks/my-tasks" element={<MyTasksPage />} />
+          <Route path="/tasks/kanban" element={<KanbanPage />} />
+          <Route path="/tasks/task/:id" element={<TaskDetailPage />} />
+          <Route path="/departments" element={<DepartmentsPage />} />
+          <Route path="/departments/department/:id" element={<DepartmentDetailPage />} />
+          <Route path="/employees" element={<RequirePermission perm="users.view"><EmployeesPage /></RequirePermission>} />
+          <Route path="/employees/employee/:id" element={<EmployeeDetailPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/documents/categories" element={<CategoriesPage />} />
+          <Route path="/documents/document/:id" element={<DocumentDetailPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
+          <Route path="/reports" element={<RequirePermission perm="reports.view"><ReportsPage /></RequirePermission>} />
+          <Route path="/notifications" element={<NotificationsPage />} />
+          <Route path="/audit" element={<RequirePermission perm="audit.view"><AuditPage /></RequirePermission>} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    </Suspense>
+  );
+}

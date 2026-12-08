@@ -1,0 +1,306 @@
+"""Бизнес-логика пользователей и сессий."""
+
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+
+from apps.audit import services as audit
+from apps.common.exceptions import ApiError, conflict, permission_denied, validation_error
+from apps.employees.models import EmployeeProfile
+from apps.notifications import ws
+from apps.organizations.models import Department
+
+from .catalog import DIRECTOR, SUPER_ADMIN
+from .models import Role, User, UserDepartmentScope
+from .scopes import can_act_on_user, get_access_context, invalidate_user
+
+HEAD_RANK = 40
+
+
+def check_password_strength(password, user=None, field="password"):
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as e:
+        raise validation_error({field: list(e.messages)})
+
+
+def revoke_user_tokens(user, except_jti=None):
+    qs = OutstandingToken.objects.filter(user=user)
+    if except_jti:
+        qs = qs.exclude(jti=except_jti)
+    for tok in qs:
+        BlacklistedToken.objects.get_or_create(token=tok)
+
+
+def notify_me_changed(user_id):
+    transaction.on_commit(lambda: ws.send_to_user(user_id, "me.changed", {}))
+
+
+def clear_head_if_invalid(user):
+    """Снимает Department.head, если пользователь больше не подходит. Возвращает список warnings."""
+    cleared = False
+    profile = getattr(user, "profile", None)
+    for dept in Department.objects.filter(head=user):
+        valid = (
+            user.is_active
+            and user.role.code == "department_head"
+            and profile is not None
+            and profile.department_id == dept.pk
+        )
+        if not valid:
+            dept.head = None
+            dept.save(update_fields=["head", "updated_at"])
+            cleared = True
+    return ["department_head_cleared"] if cleared else []
+
+
+def _count_active_super_admins(exclude=None):
+    qs = User.objects.filter(is_active=True, role__code=SUPER_ADMIN)
+    if exclude is not None:
+        qs = qs.exclude(pk=exclude.pk)
+    return qs.count()
+
+
+def _resolve_departments(ids, field):
+    ids = list(dict.fromkeys(ids or []))
+    depts = list(Department.objects.filter(pk__in=ids))
+    if len(depts) != len(ids):
+        raise validation_error({field: ["Отдел не найден."]})
+    return depts
+
+
+def create_user(actor, data):
+    ctx = get_access_context(actor)
+    role = Role.objects.filter(code=data["role"]).first()
+    if role is None:
+        raise validation_error({"role": ["Неизвестная роль."]})
+    supervised = data.get("supervised_department_ids") or []
+    if role.rank >= HEAD_RANK or supervised:
+        if not ctx.has_perm("roles.manage"):
+            raise permission_denied("Назначать эту роль или область видимости может только Super Admin.")
+        if actor.role.code != SUPER_ADMIN and not role.rank < ctx.rank:
+            raise permission_denied()
+    elif role.rank >= ctx.rank and actor.role.code != SUPER_ADMIN:
+        raise permission_denied()
+    department = None
+    if data.get("department_id"):
+        department = Department.objects.filter(pk=data["department_id"]).first()
+        if department is None:
+            raise validation_error({"department_id": ["Отдел не найден."]})
+    if role.code in ("employee", "department_head") and department is None:
+        raise validation_error({"department_id": ["Для этой роли требуется отдел."]})
+    if not ctx.is_org_wide and (department is None or department.pk not in ctx.managed):
+        raise permission_denied("Отдел вне вашей области управления.")
+    scope_depts = _resolve_departments(supervised, "supervised_department_ids")
+    manager = None
+    if data.get("manager_id"):
+        manager = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+        if manager is None:
+            raise validation_error({"manager_id": ["Руководитель не найден."]})
+    check_password_strength(data["password"], field="password")
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                email=data["email"],
+                password=data["password"],
+                role=role,
+                first_name=data["first_name"],
+                last_name=data["last_name"],
+                middle_name=data.get("middle_name") or "",
+                must_change_password=True,
+                department=department,
+                position=data.get("position") or "",
+                phone=data.get("phone") or "",
+                hire_date=data.get("hire_date"),
+                manager=manager,
+            )
+            for d in scope_depts:
+                UserDepartmentScope.objects.create(user=user, department=d, granted_by=actor)
+            audit.log(
+                "user.created",
+                user,
+                actor,
+                {
+                    "email": user.email,
+                    "role": role.code,
+                    "department": department.code if department else None,
+                },
+                target_user=user,
+            )
+    except IntegrityError:
+        raise conflict("Пользователь с таким email уже существует.")
+    return user
+
+
+def update_user(actor, target, data):
+    """PATCH /users/{id}/ (без роли и области). Возвращает warnings."""
+    warnings = []
+    with transaction.atomic():
+        target = (
+            User.objects.select_for_update(of=("self",)).select_related("role", "profile").get(pk=target.pk)
+        )
+        profile = target.profile
+        changes = {}
+        for f in ("first_name", "last_name", "middle_name"):
+            if f in data and (data[f] or "") != getattr(target, f):
+                changes[f] = [getattr(target, f), data[f] or ""]
+                setattr(target, f, data[f] or "")
+        if "email" in data:
+            new_email = data["email"].strip().lower()
+            if new_email != target.email:
+                if User.objects.filter(email__iexact=new_email).exclude(pk=target.pk).exists():
+                    raise conflict("Пользователь с таким email уже существует.")
+                changes["email"] = [target.email, new_email]
+                target.email = new_email
+        dept_changed = False
+        for f in ("position", "phone"):
+            if f in data and (data[f] or "") != getattr(profile, f):
+                changes[f] = [getattr(profile, f), data[f] or ""]
+                setattr(profile, f, data[f] or "")
+        if "hire_date" in data and data["hire_date"] != profile.hire_date:
+            changes["hire_date"] = [profile.hire_date, data["hire_date"]]
+            profile.hire_date = data["hire_date"]
+        if "department_id" in data and data["department_id"] != profile.department_id:
+            new_dept = None
+            if data["department_id"]:
+                new_dept = Department.objects.filter(pk=data["department_id"]).first()
+                if new_dept is None:
+                    raise validation_error({"department_id": ["Отдел не найден."]})
+            ctx = get_access_context(actor)
+            if not ctx.is_org_wide and (new_dept is None or new_dept.pk not in ctx.managed):
+                raise permission_denied("Отдел вне вашей области управления.")
+            changes["department_id"] = [profile.department_id, data["department_id"]]
+            profile.department = new_dept
+            dept_changed = True
+        if "manager_id" in data and data["manager_id"] != profile.manager_id:
+            mgr = None
+            if data["manager_id"]:
+                mgr = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+                if mgr is None:
+                    raise validation_error({"manager_id": ["Руководитель не найден."]})
+            changes["manager_id"] = [profile.manager_id, data["manager_id"]]
+            profile.manager = mgr
+        target.save()
+        profile.save()
+        if dept_changed:
+            warnings += clear_head_if_invalid(target)
+            invalidate_user(target.pk)
+            notify_me_changed(target.pk)
+        if changes:
+            audit.log("user.updated", target, actor, changes, target_user=target)
+    return target, warnings
+
+
+def set_active(actor, target, is_active, reason=""):
+    """Возвращает (user, warnings, open_tasks_count|None)."""
+    if target.pk == actor.pk and not is_active:
+        raise conflict("Нельзя деактивировать самого себя.")
+    with transaction.atomic():
+        target = (
+            User.objects.select_for_update(of=("self",)).select_related("role", "profile").get(pk=target.pk)
+        )
+        if target.is_active == is_active:
+            return target, [], None
+        if (
+            not is_active
+            and target.role.code == SUPER_ADMIN
+            and _count_active_super_admins(exclude=target) == 0
+        ):
+            raise conflict("Нельзя деактивировать последнего активного super_admin.")
+        target.is_active = is_active
+        target.deactivated_at = None if is_active else timezone.now()
+        target.deactivated_by = None if is_active else actor
+        target.save(update_fields=["is_active", "deactivated_at", "deactivated_by"])
+        warnings = []
+        open_tasks = None
+        if not is_active:
+            from apps.tasks.models import ACTIVE_STATUSES, Task
+
+            revoke_user_tokens(target)
+            warnings = clear_head_if_invalid(target)
+            open_tasks = Task.objects.filter(assignee=target, status__in=ACTIVE_STATUSES).count()
+            uid = target.pk
+            transaction.on_commit(lambda: ws.send_to_user(uid, "session.revoked", {}))
+        invalidate_user(target.pk)
+        audit.log(
+            "user.activated" if is_active else "user.deactivated",
+            target,
+            actor,
+            {"reason": reason} if reason else {},
+            target_user=target,
+        )
+    return target, warnings, open_tasks
+
+
+def reset_password(actor, target, new_password):
+    check_password_strength(new_password, target, field="new_password")
+    with transaction.atomic():
+        target.set_password(new_password)
+        target.must_change_password = True
+        target.save(update_fields=["password", "must_change_password"])
+        revoke_user_tokens(target)
+        audit.log("auth.password_reset_by_admin", target, actor, {}, target_user=target)
+
+
+def change_access(actor, target, role_code, supervised_ids):
+    """PUT /users/{id}/access/."""
+    role = Role.objects.filter(code=role_code).first()
+    if role is None:
+        raise validation_error({"role": ["Неизвестная роль."]})
+    a = get_access_context(actor)
+    if actor.role.code != SUPER_ADMIN and not role.rank < a.rank:
+        raise permission_denied("Нельзя назначить роль не ниже вашей.")
+    depts = _resolve_departments(supervised_ids, "supervised_department_ids")
+    with transaction.atomic():
+        target = (
+            User.objects.select_for_update(of=("self",)).select_related("role", "profile").get(pk=target.pk)
+        )
+        if (
+            target.role.code == SUPER_ADMIN
+            and role.code != SUPER_ADMIN
+            and target.is_active
+            and _count_active_super_admins(exclude=target) == 0
+        ):
+            raise conflict("Нельзя снять роль у последнего активного super_admin.")
+        old_role = target.role
+        old_scope = sorted(str(i) for i in target.scopes.values_list("department_id", flat=True))
+        new_scope = sorted(str(d.pk) for d in depts)
+        warnings = []
+        if old_role.pk != role.pk:
+            target.role = role
+            target.save(update_fields=["role"])
+            audit.log(
+                "user.role_changed", target, actor, {"role": [old_role.code, role.code]}, target_user=target
+            )
+        if old_scope != new_scope:
+            target.scopes.exclude(department__in=depts).delete()
+            existing = set(target.scopes.values_list("department_id", flat=True))
+            for d in depts:
+                if d.pk not in existing:
+                    UserDepartmentScope.objects.create(user=target, department=d, granted_by=actor)
+            audit.log(
+                "user.scope_changed",
+                target,
+                actor,
+                {"departments": [old_scope, new_scope]},
+                target_user=target,
+            )
+        target = User.objects.select_related("role", "profile__department").get(pk=target.pk)
+        warnings += clear_head_if_invalid(target)
+        invalidate_user(target.pk)
+        notify_me_changed(target.pk)
+    return target, warnings
+
+
+def ensure_can_act(actor, target):
+    if not can_act_on_user(actor, target):
+        raise permission_denied()
+
+
+def ensure_profile(user):
+    EmployeeProfile.objects.get_or_create(user=user)
+
+
+__all__ = ["DIRECTOR", "ApiError"]

@@ -79,4 +79,30 @@ docker compose -f docker-compose.prod.yml config       # проверка про
 - Строки UI — в `src/i18n/ru.ts`.
 
 ## Деплой
-Раздел заполняет deployer (см. `docs/tasks/infra.md`, I5).
+Файлы: `docker-compose.yml` (dev/проверка полного стека), `docker-compose.prod.yml`, `deploy/nginx/` (Dockerfile, `nginx.conf`, шаблоны, snippets), `deploy/minio/`, `deploy/backup/`, `deploy/deploy.sh`, `deploy/backup_db.sh`, `deploy/restore.sh`, `.env.example`, `.env.deploy.example`. Реальный деплой выполняется только после явного подтверждения пользователя.
+
+**Локальный стек (dev).** `docker compose up -d --build` -> http://localhost:8088 (порт `NGINX_HTTP_PORT`; 8080 занят другим проектом). Проект compose называется `crm-dev`. Наружу открыт только nginx; backend :8000, asgi :8001, MinIO console :9001, Mailpit :8025 слушают только 127.0.0.1. Затем `docker compose exec backend python manage.py seed_demo` (миграции выполняются при старте backend). Остановка: `docker compose down` (с `-v` удалит данные). Фронт с HMR: `docker compose --profile ui up -d frontend` -> http://localhost:5173.
+
+**Первичная установка на VPS** (Ubuntu 22.04+, Docker + compose plugin, открыты 80/443):
+1. `git clone <repo> /opt/crm && cd /opt/crm && cp .env.example .env`, заполнить `.env` (секреты: `openssl rand -hex 32`). Обязательные: `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL`, `SERVER_NAME`, `POSTGRES_PASSWORD`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, SMTP (`EMAIL_*`), `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`. Пока нет сертификата: `SECURE_SSL_REDIRECT=false`.
+2. `docker compose -f docker-compose.prod.yml up -d --build` (backend сам делает `migrate` и `collectstatic`; bucket создаёт `minio-init`).
+3. Сертификат (DNS домена уже указывает на VPS; nginx работает в HTTP-режиме и отдаёт ACME-challenge):
+   `docker compose -f docker-compose.prod.yml run --rm certbot certonly --webroot -w /var/www/certbot -d $SERVER_NAME --email $CERTBOT_EMAIL --agree-tos --no-eff-email`
+   затем `SECURE_SSL_REDIRECT=true` в `.env` и `docker compose -f docker-compose.prod.yml up -d` (пересоздать backend) и `docker compose -f docker-compose.prod.yml restart nginx` - nginx при старте видит сертификат и включает HTTPS и редирект 80 -> 443. Продление: контейнер `certbot` проверяет дважды в сутки, nginx делает reload раз в 6 часов.
+4. Суперпользователь: `docker compose -f docker-compose.prod.yml exec backend python manage.py createsuperuser`. `seed_demo` на проде не запускать.
+5. Проверка: `curl https://$SERVER_NAME/api/v1/health/` -> `{"status":"ok",...}`.
+
+**Обновление.** С рабочей машины: `cp .env.deploy.example .env.deploy` (DEPLOY_HOST/USER/PATH), затем `deploy/deploy.sh --backup` (бэкап, git pull, `up -d --build`, ожидание healthcheck всех сервисов, проверка `/api/v1/health/`, при ошибке - логи). `deploy/deploy.sh --dry-run` печатает команды. Вручную на сервере: `git pull && docker compose -f docker-compose.prod.yml up -d --build`.
+**Откат.** `deploy/deploy.sh --rollback` (checkout на коммит, записанный перед обновлением в `.deploy_prev`, пересборка). Миграции назад автоматически не откатываются: если релиз содержал миграции, восстановите БД из бэкапа, сделанного `--backup`.
+
+**Архитектура nginx.** Единственный публичный сервис. `/` - SPA (кэш ассетов 1 год, `index.html` no-cache), `/api/`, `/admin/` -> backend (gunicorn), `/ws/` -> asgi (uvicorn, Upgrade, таймаут 3600 с), `/static/` - volume с collectstatic. `X-Forwarded-For` перезаписывается (`$remote_addr`). `client_max_body_size` = `FILE_MAX_SIZE_MB + 5`. 413/429/502/503/504, сгенерированные самим nginx, отдаются JSON по контракту §0.2. Логин ограничен 10 запросов/мин на IP (burst 5). Access-лог `/ws/` без query string; uvicorn запущен с `--no-access-log` по той же причине. Медиа-каталога нет: все файлы идут через backend из MinIO.
+
+**Бэкапы.** Контейнер `backup` (cron): 02:00 ежедневно `backup_db.sh` - `pg_dump -Fc`, проверка восстановления дампа во временную БД (счётчики `accounts_user`, `tasks_task`, `documents_document`), копия bucket MinIO, шифрование `age` (публичный ключ `BACKUP_AGE_RECIPIENT`), выгрузка в внешнее S3 (`BACKUP_S3_*`, rclone), ротация 14 daily + 8 weekly (воскресные копии). По воскресеньям 03:30 `backup_db.sh --verify-only` (restore-check, код возврата != 0 при ошибке). Приватный ключ age хранится ВНЕ сервера. Ключ: `age-keygen -o age-key.txt` (публичный ключ - в `.env`).
+- Ручной бэкап: `docker compose -f docker-compose.prod.yml exec backup /scripts/backup_db.sh`
+- Список копий: `docker compose -f docker-compose.prod.yml run --rm backup /scripts/restore.sh --list [--source remote]`
+- Восстановление (остановите `backend asgi worker beat`): `docker compose -f docker-compose.prod.yml run --rm -v "$PWD/age-key.txt:/age-key.txt:ro" backup /scripts/restore.sh --identity /age-key.txt --source remote --backup latest --yes`. Для проверки без вреда: `--target-db crm_restored --target-bucket crm-files-restored` (`--yes` не нужен). Затем запустить сервисы.
+- Копии на сервере лежат в volume `backups`; полноценной защитой считается только копия во внешнем S3.
+
+**Мониторинг.** Логи контейнеров ротируются (json-file 10m x 5). Все сервисы с healthcheck: `docker compose -f docker-compose.prod.yml ps`. Для внешнего uptime-монитора (UptimeRobot, cron+curl) - `GET https://<домен>/api/v1/health/` (200, иначе 503). Для бэкапов можно задать `BACKUP_PING_URL` (healthchecks.io).
+
+**Особенности.** Официальные образы MinIO недоступны (Docker Hub/quay), поэтому `deploy/minio/Dockerfile` берёт бинарник из `cgr.dev/chainguard/minio` и кладёт в alpine. CSP SPA дополнена `style-src 'self' 'unsafe-inline'` (библиотеки вставляют стили). Переменные `JWT_*`/`ORG_TIMEZONE` из infra.md backend не читает (значения заданы в коде).

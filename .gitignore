@@ -24,3 +24,9 @@ coverage/
 .DS_Store
 .idea/
 .vscode/
+.ruff_cache/
+# Backups / keys
+age-key*.txt
+*.age
+backups/
+!.env.deploy.example

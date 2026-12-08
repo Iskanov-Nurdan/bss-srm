@@ -1,0 +1,11 @@
+# Режим HTTP: сертификата ещё нет (первичная установка) или HTTPS_ENABLED=false (локальная проверка).
+# Приложение отдаётся прямо на :80, /.well-known/acme-challenge/ - для выпуска сертификата certbot.
+server {
+  listen 80;
+  server_name ${SERVER_NAME};
+
+  location = /nginx-health { access_log off; default_type text/plain; return 200 'ok'; }
+  location /.well-known/acme-challenge/ { root /var/www/certbot; }
+
+  include /etc/nginx/snippets/app_locations.inc;
+}

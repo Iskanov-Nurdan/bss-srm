@@ -1,0 +1,19 @@
+# Выполняется entrypoint-ом nginx через source (файл без бита исполнения).
+# 1) считает CLIENT_MAX_BODY_SIZE = FILE_MAX_SIZE_MB + 5 МБ;
+# 2) выбирает http- или https-шаблон: https - если выпущен сертификат и HTTPS_ENABLED != false.
+# Работает с копией шаблонов и чистит conf.d, поэтому корректен и при `docker restart`.
+FILE_MAX_SIZE_MB="${FILE_MAX_SIZE_MB:-50}"
+export CLIENT_MAX_BODY_SIZE="$((FILE_MAX_SIZE_MB + 5))m"
+export SERVER_NAME="${SERVER_NAME:-_}"
+
+rm -rf /tmp/tpl && cp -r /etc/nginx/templates /tmp/tpl
+rm -f /etc/nginx/conf.d/*.conf
+export NGINX_ENVSUBST_TEMPLATE_DIR=/tmp/tpl
+
+if [ "${HTTPS_ENABLED:-true}" != "false" ] && [ -f "/etc/letsencrypt/live/${SERVER_NAME}/fullchain.pem" ]; then
+  echo "19-select-mode: HTTPS mode (cert found for ${SERVER_NAME}), client_max_body_size=${CLIENT_MAX_BODY_SIZE}"
+  rm -f /tmp/tpl/10-app-http.conf.template
+else
+  echo "19-select-mode: HTTP mode (no cert or HTTPS_ENABLED=false), client_max_body_size=${CLIENT_MAX_BODY_SIZE}"
+  rm -f /tmp/tpl/10-app-https.conf.template
+fi

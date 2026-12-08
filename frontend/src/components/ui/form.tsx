@@ -1,0 +1,70 @@
+import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+
+const control =
+  "block w-full rounded-lg border border-input bg-card px-3 text-sm placeholder:text-muted-foreground/70 transition focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:border-destructive";
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
+  { className, ...props },
+  ref,
+) {
+  return <input ref={ref} className={cn(control, "h-10", className)} {...props} />;
+});
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
+  { className, ...props },
+  ref,
+) {
+  return <textarea ref={ref} className={cn(control, "min-h-24 py-2", className)} {...props} />;
+});
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
+  { className, children, ...props },
+  ref,
+) {
+  return (
+    <select ref={ref} className={cn(control, "h-10 pr-8", className)} {...props}>
+      {children}
+    </select>
+  );
+});
+
+export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Checkbox(
+  { className, ...props },
+  ref,
+) {
+  return <input ref={ref} type="checkbox" className={cn("size-4 rounded border-input accent-[var(--primary)]", className)} {...props} />;
+});
+
+interface FieldProps {
+  label: string;
+  error?: string;
+  hint?: ReactNode;
+  required?: boolean;
+  className?: string;
+  children: (props: { id: string; "aria-invalid": boolean; "aria-describedby"?: string }) => ReactNode;
+}
+
+/** Подпись + контрол + ошибка; id связывает label и поле. */
+export function Field({ label, error, hint, required, className, children }: FieldProps) {
+  const id = useId();
+  const descId = error || hint ? `${id}-desc` : undefined;
+  return (
+    <div className={cn("space-y-1.5", className)}>
+      <label htmlFor={id} className="block text-sm font-medium">
+        {label}
+        {required && <span className="ml-0.5 text-destructive" aria-hidden>*</span>}
+      </label>
+      {children({ id, "aria-invalid": !!error, "aria-describedby": descId })}
+      {error ? (
+        <p id={descId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={descId} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}

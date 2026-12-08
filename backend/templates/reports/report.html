@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4 landscape; margin: 14mm; }
+  body { font-family: "DejaVu Sans", sans-serif; font-size: 9pt; color: #111; }
+  h1 { font-size: 15pt; margin: 0 0 6pt 0; }
+  p.meta { margin: 0 0 2pt 0; color: #444; }
+  table { border-collapse: collapse; width: 100%; margin-top: 10pt; }
+  th, td { border: 0.5pt solid #999; padding: 3pt 4pt; text-align: left; }
+  th { background: #eee; }
+</style>
+</head>
+<body>
+{% for line in header %}{% if forloop.first %}<h1>{{ line }}</h1>{% else %}<p class="meta">{{ line }}</p>{% endif %}{% endfor %}
+<table>
+  <thead><tr>{% for c in columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for r in rows %}<tr>{% for v in r %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+</table>
+</body>
+</html>

@@ -1,0 +1,59 @@
+"""Каталог ролей и разрешений (ARCHITECTURE §5.2, §7.2). Источник для data-миграции и тестов."""
+
+SUPER_ADMIN = "super_admin"
+DIRECTOR = "director"
+DEPUTY = "deputy_director"
+HEAD = "department_head"
+EMPLOYEE = "employee"
+OBSERVER = "observer"
+
+ROLES = [
+    (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
+    (DIRECTOR, "Директор", "Вся организация", 80),
+    (DEPUTY, "Заместитель директора", "Свои отделы (область видимости)", 60),
+    (HEAD, "Начальник отдела", "Управление своим отделом", 40),
+    (EMPLOYEE, "Сотрудник", "Свои задачи и доступные документы", 20),
+    (OBSERVER, "Наблюдатель", "Чтение в своей области видимости", 10),
+]
+ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
+ROLE_NAME = {code: name for code, name, _, _ in ROLES}
+
+ALL_ROLES = [r[0] for r in ROLES]
+
+PERMISSIONS = [
+    ("org.manage", "Настройки организации", "Настройки организации и праздники"),
+    ("users.view", "Просмотр сотрудников", "Список сотрудников"),
+    ("users.manage", "Управление пользователями", "Создание, редактирование, деактивация"),
+    ("roles.manage", "Управление ролями", "Роль, область видимости, матрица разрешений"),
+    ("departments.manage", "Управление отделами", "Создание и редактирование отделов"),
+    ("tasks.create", "Создание задач", "Создание задач и поручений"),
+    ("tasks.manage", "Управление задачами", "Назначение и смена статусов задач в управляемых отделах"),
+    ("documents.upload", "Загрузка документов", "Загрузка документов и версий"),
+    ("documents.manage_categories", "Управление категориями документов", "Категории и права на них"),
+    ("calendar.create_events", "Создание событий", "Создание событий календаря"),
+    ("calendar.org_events", "События организации", "События с видимостью для всей организации"),
+    ("reports.view", "Просмотр отчётов", "Отчёты по области видимости"),
+    ("reports.export", "Экспорт отчётов", "Экспорт XLSX/PDF/CSV"),
+    ("audit.view", "Просмотр аудита", "Журнал действий"),
+    ("dashboard.org", "Dashboard организации", "Dashboard по организации или отделу"),
+]
+PERMISSION_CODES = [p[0] for p in PERMISSIONS]
+
+_ALL = ALL_ROLES
+DEFAULT_MATRIX = {
+    "org.manage": [SUPER_ADMIN, DIRECTOR],
+    "users.view": _ALL,
+    "users.manage": [SUPER_ADMIN, DIRECTOR],
+    "roles.manage": [SUPER_ADMIN],
+    "departments.manage": [SUPER_ADMIN, DIRECTOR],
+    "tasks.create": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
+    "tasks.manage": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD],
+    "documents.upload": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
+    "documents.manage_categories": [SUPER_ADMIN, DIRECTOR],
+    "calendar.create_events": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
+    "calendar.org_events": [SUPER_ADMIN, DIRECTOR, DEPUTY],
+    "reports.view": [DIRECTOR, DEPUTY, HEAD],
+    "reports.export": [DIRECTOR, DEPUTY, HEAD],
+    "audit.view": [SUPER_ADMIN, DIRECTOR],
+    "dashboard.org": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, OBSERVER],
+}
