@@ -93,3 +93,8 @@
 - [x] Topbar: поиск-пилюля, заметная кнопка «+ Задача».
 - [x] Kanban: колонки с мягкой подложкой, белые карточки с тенью и hover-подъёмом, приоритет-пилюля, аватар исполнителя.
 - [x] Страница входа в том же стиле (демо-аккаунты сохранены), тёмная тема и 375px проверены, скриншоты в `docs/screenshots/redesign/`.
+
+## Исправления по TEST_REPORT
+
+- [x] BUG-2: `EventDialog` шлёт `location: ""` вместо `null`; в `calendar.event.test.tsx` снят `it.fails`.
+- [x] BUG-3: inline-скрипт темы вынесен в `public/theme-init.js` (синхронно в `<head>`); CSP не менялся. Дополнительно `src/zodConfig.ts` (`z.config({ jitless: true })`) убирает CSP-нарушение `eval` от zod 4.

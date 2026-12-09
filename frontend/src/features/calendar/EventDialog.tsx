@@ -109,7 +109,7 @@ function Form({ event, draft, onClose }: { event?: EventDetail; draft?: EventDra
       all_day: v.all_day,
       start_at: v.all_day ? v.start : (fromInputDateTime(v.start, tz) as string),
       end_at: v.all_day ? plusDay(v.end, 1) : (fromInputDateTime(v.end, tz) as string),
-      location: v.location.trim() || null,
+      location: v.location.trim(),
       department_id: v.visibility === "department" ? v.department_id : v.department_id || null,
       visibility: v.visibility as EventVisibility,
       participant_ids: v.participant_ids,

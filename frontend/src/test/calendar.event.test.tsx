@@ -34,10 +34,9 @@ describe("EventDialog (QA)", () => {
     expect(body.visibility).toBe("participants");
   });
 
-  // ДЕФЕКТ (TEST_REPORT.md, BUG-1): при пустом «Месте» фронт шлёт location: null, а backend отвечает
+  // Регрессия BUG-2 (TEST_REPORT.md): при пустом «Месте» фронт шлёт location: null, а backend отвечает
   // 400 «Это поле не может быть пустым». Тест фиксирует правильное поведение (пустая строка или отсутствие поля)
-  // и помечен it.fails, пока дефект не исправлен; после исправления уберите .fails.
-  it.fails("пустое «Место» не отправляется как null (backend отклоняет null)", async () => {
+  it("пустое «Место» не отправляется как null (backend отклоняет null)", async () => {
     const body = await submitEmptyLocation();
     expect(body.location).not.toBeNull();
   });

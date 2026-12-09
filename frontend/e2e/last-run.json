@@ -1,113 +1,110 @@
 {
-  "at": "2026-12-09T08:15:09.537Z",
+  "at": "2026-12-09T08:34:04.739Z",
   "results": [
     {
       "name": "login:director",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2259
+      "ms": 3540
     },
     {
       "name": "login:head",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2036
+      "ms": 2703
     },
     {
       "name": "login:emp",
       "ok": true,
-      "note": "меню: Главная,ЗАДАЧИ,Мои задачи,1,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь",
-      "ms": 2051
+      "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
+      "ms": 2682
     },
     {
       "name": "login:observer",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2050
+      "ms": 2761
     },
     {
       "name": "login:wrong-password-and-route-guard",
       "ok": true,
       "note": "",
-      "ms": 3099
+      "ms": 4080
     },
     {
       "name": "task:create-assign-start-review-return-complete",
       "ok": true,
       "note": "done; история содержит причину возврата",
-      "ms": 44033
+      "ms": 36538
     },
     {
       "name": "task:comment-and-ws-notification",
       "ok": true,
       "note": "WS-уведомление получено",
-      "ms": 7063
+      "ms": 7116
     },
     {
       "name": "kanban:drag-assigned-to-in_progress",
       "ok": true,
       "note": "drag → in_progress",
-      "ms": 2693
+      "ms": 2738
     },
     {
       "name": "documents:upload-version-preview-download",
       "ok": true,
-      "note": "doc baac304b-bc54-45aa-8eb7-54576161d40a, версии 1+2, скачивание v2 ок",
-      "ms": 4670
+      "note": "doc 61a7312a-a5a9-4cb6-8735-a52e28dfc1d6, версии 1+2, скачивание v2 ок",
+      "ms": 4577
     },
     {
       "name": "documents:image-preview",
       "ok": true,
       "note": "картинка отображается",
-      "ms": 1804
+      "ms": 2198
     },
     {
       "name": "documents:idor-confidential-hidden-from-it-employee",
       "ok": true,
       "note": "скрыто 2 конфиденциальных документов (GET/download/inline/access/version, UI)",
-      "ms": 5208
+      "ms": 5344
     },
     {
       "name": "calendar:create-event-and-view",
       "ok": true,
       "note": "событие создано и показано",
-      "ms": 3584
+      "ms": 3536
     },
     {
       "name": "calendar:create-event-without-location(BUG)",
-      "ok": false,
-      "note": "событие без места не создано (UI: 400 «Это поле не может быть пустым»)",
-      "ms": 7702
+      "ok": true,
+      "note": "",
+      "ms": 1982
     },
     {
       "name": "reports:view-and-export-xlsx-pdf-csv",
       "ok": true,
-      "note": "размеры: {\"XLSX\":5600,\"PDF\":16105,\"CSV\":791}",
-      "ms": 5863
+      "note": "размеры: {\"XLSX\":5600,\"PDF\":16103,\"CSV\":790}",
+      "ms": 5689
     },
     {
       "name": "audit:director-sees-log-and-employee-cannot",
       "ok": true,
       "note": "",
-      "ms": 2331
+      "ms": 2288
     },
     {
       "name": "observer:read-only",
       "ok": true,
       "note": "кнопка «Задача» у наблюдателя: 0",
-      "ms": 1645
+      "ms": 1655
     },
     {
       "name": "mobile:375-key-pages",
       "ok": true,
       "note": "горизонтального переполнения нет",
-      "ms": 14752
+      "ms": 15534
     }
   ],
   "consoleErrors": {
-    "head.it@corp.kg": [
-      "console: Failed to load resource: the server responded with a status of 400 (Bad Request)"
-    ],
     "emp1.it@corp.kg": [
       "console: Failed to load resource: the server responded with a status of 404 (Not Found)",
       "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
