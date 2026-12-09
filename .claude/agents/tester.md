@@ -11,6 +11,7 @@ model: sonnet
 - Сценарии, которые стоит закрепить, оформи как Playwright-тесты в `frontend/e2e/` (скиллы `browser-test:author` → `browser-test:compiler`).
 
 Что делать:
+0. Всегда прогоняй UI QA по разделу «UI Quality Assurance» в `CLAUDE.md` (`frontend/e2e/ui-qa.mjs`, все ширины, открытые Select/Dropdown) и заноси визуальные дефекты в отчёт как `[FRONTEND]`.
 1. Прогони существующие тесты backend (pytest) и frontend (vitest), сборку фронта.
 2. Сверь каждый пункт ТЗ и каждый эндпоинт контракта: есть ли реализация и тест. Допиши недостающие тесты (в `backend/**/tests/` и `frontend/src/**/*.test.tsx`), особенно на права доступа, граничные случаи и ошибки.
 3. Подними `docker compose up -d --build`, проверь что все контейнеры healthy, сделай smoke-запросы curl к ключевым эндпоинтам через nginx и что фронт отдаётся. После — `docker compose down`.

@@ -604,3 +604,41 @@ def test_make_user_helper_inactive_cannot_login(world):
         "/api/v1/auth/login/", {"email": u.email, "password": "Str0ng-Pass-123"}, format="json"
     )
     assert r.status_code in (401, 403)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "not-a-uuid",
+        "12345678",
+        "a" * 40,
+        "6ba7b810-9dad-11d1-80b4-00c04fd430c8",  # UUID v1
+        "6ba7b811-9dad-31d1-80b4-00c04fd430c8",  # UUID v3
+        "00000000-0000-0000-0000-000000000000",
+        "f47ac10b58cc4372a5670e02b2c3d479",  # без дефисов
+    ],
+)
+def test_idempotency_key_must_be_uuid_v4(world, bad):
+    body = {"title": "UUID", "department_id": str(world.it.pk)}
+    r = client_for(world.head_it).post(T, body, format="json", HTTP_IDEMPOTENCY_KEY=bad)
+    assert r.status_code == 400
+    err = r.json()["error"]
+    assert err["code"] == "validation_error" and "Idempotency-Key" in err["details"]
+    assert not Task.objects.filter(title="UUID").exists()
+
+
+@pytest.mark.django_db
+def test_idempotency_key_valid_uuid_v4_accepted_and_uppercase(world):
+    body = {"title": "UUID ok", "department_id": str(world.it.pk)}
+    c = client_for(world.head_it)
+    r = c.post(T, body, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert r.status_code == 201
+    r = c.post(T, {**body, "title": "UUID up"}, format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()).upper())
+    assert r.status_code == 201
+
+
+@pytest.mark.django_db
+def test_idempotency_key_missing_where_required(world):
+    r = client_for(world.head_it).post(T, {"title": "x", "department_id": str(world.it.pk)}, format="json")
+    assert r.status_code == 400 and r.json()["error"]["code"] == "idempotency_key_required"

@@ -179,3 +179,15 @@ def test_event_reminders_idempotent(world, api):
     assert send_event_reminders() == 0
     assert Notification.objects.filter(type="event_reminder").count() == 2
     assert EventReminder.objects.filter(event_id=eid).count() == 2
+
+
+@pytest.mark.django_db
+def test_null_location_and_description_tolerated(world, api):
+    c = api(world.head_it)
+    r = c.post(E, ev_body(world, location=None, description=None), format="json", **idem())
+    assert r.status_code == 201, r.json()
+    assert r.json()["location"] == "" and r.json()["description"] == ""
+    r2 = c.patch(f"{E}{r.json()['id']}/", {"location": "Каб. 1"}, format="json")
+    assert r2.status_code == 200 and r2.json()["location"] == "Каб. 1"
+    r3 = c.patch(f"{E}{r.json()['id']}/", {"location": None, "description": None}, format="json")
+    assert r3.status_code == 200 and r3.json()["location"] == "" and r3.json()["description"] == ""

@@ -32,12 +32,12 @@ class FlexDateTimeField(serializers.Field):
 
 class EventWriteSerializer(serializers.Serializer):
     title = serializers.CharField(min_length=1, max_length=255)
-    description = serializers.CharField(required=False, allow_blank=True)
+    description = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     event_type = serializers.ChoiceField(choices=EventType.values, required=False)
     start_at = FlexDateTimeField()
     end_at = FlexDateTimeField()
     all_day = serializers.BooleanField(required=False)
-    location = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    location = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
     visibility = serializers.ChoiceField(choices=EventVisibility.values, required=False)
     participant_ids = serializers.ListField(child=serializers.UUIDField(), required=False)

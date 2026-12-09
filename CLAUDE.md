@@ -38,6 +38,9 @@ docker compose exec backend python manage.py seed_demo # демо-данные (
 docker compose exec backend python manage.py createsuperuser
 docker compose exec backend pytest                     # тесты backend
 docker compose exec backend pytest --cov=apps
+# В изолированном контейнере (crm-backend:dev) обязательно: DJANGO_SETTINGS_MODULE=config.settings.test
+# (образ задаёт prod-настройки и перекрывает pyproject), PostgreSQL + Redis + MinIO с бакетом crm-files
+# (без MinIO ~75 тестов падают с botocore; без test-настроек запросы получают 301 из-за SECURE_SSL_REDIRECT).
 docker compose exec backend ruff check . && docker compose exec backend ruff format --check .
 docker compose exec backend python manage.py makemigrations --check
 docker compose logs -f backend asgi worker beat
@@ -86,6 +89,15 @@ docker compose -f docker-compose.prod.yml config       # проверка про
 - Учитывать высоту нижней панели, Safe Area (`env(safe-area-inset-bottom)`) и расположение FAB; контент не перекрывается.
 - Каждую новую/изменённую страницу проверять на 320, 375, 768, 1024, 1440px: без горизонтальной прокрутки, touch-цели ≥ 44px.
 - Полосы прокрутки в приложении визуально скрыты глобально (index.css), прокрутка при этом работает.
+
+## UI Quality Assurance (обязательно, постоянно)
+Правило заказчика (2026-12-09): визуальная целостность проверяется и исправляется САМОСТОЯТЕЛЬНО при каждом изменении — новой странице, правке страницы, новом компоненте, CSS, адаптивной вёрстке, формах и фильтрах. Не ждать замечаний заказчика.
+- Что проверять: Select/Dropdown и их стрелки, Date Picker, Input/Textarea, Checkbox/Radio, кнопки и иконки, модальные окна, таблицы, карточки, навигацию, выпадающие меню, Tooltip/Popover, панели фильтров — в закрытом И открытом состоянии.
+- Выравнивание: стрелки Select строго по центру по вертикали; иконки не смещены относительно текста; текст не пересекается со стрелками/иконками; согласованная высота элементов одной группы; одинаковые логичные отступы; dropdown правильно позиционирован относительно поля и не обрезается контейнером/экраном; нет горизонтального смещения.
+- Ширины: 320, 375, 390, 430, 768, 1024, 1280, 1440, 1920px. На мобильных особенно — открытые Dropdown/Select не выходят за экран, не обрезают текст, не теряют стрелки/иконки.
+- Инструмент: Playwright — `frontend/e2e/ui-qa.mjs` (открыть страницу → ширина → все интерактивные элементы → открыть выпадающие → проверить стрелки/иконки/границы/переполнение → скриншоты `docs/screenshots/ui-qa/` → исправить → повторить).
+- Исправлять первопричину (общий компонент/токен), а не маскировать случайными отступами.
+- Готово, только когда: нет смещённых стрелок/иконок, пересекающегося или обрезанного текста, некорректных отступов, сломанной адаптивности; все Dropdown/Select работают; все интерактивные элементы доступны и функциональны.
 
 ## Деплой
 Файлы: `docker-compose.yml` (dev/проверка полного стека), `docker-compose.prod.yml`, `deploy/nginx/` (Dockerfile, `nginx.conf`, шаблоны, snippets), `deploy/minio/`, `deploy/backup/`, `deploy/deploy.sh`, `deploy/backup_db.sh`, `deploy/restore.sh`, `.env.example`, `.env.deploy.example`. Реальный деплой выполняется только после явного подтверждения пользователя.

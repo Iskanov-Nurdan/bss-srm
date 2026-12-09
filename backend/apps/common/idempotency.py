@@ -7,6 +7,7 @@
 import hashlib
 import json
 import re
+import uuid
 
 from django.db import IntegrityError, OperationalError, connection, transaction
 from rest_framework.renderers import JSONRenderer
@@ -16,7 +17,17 @@ from .exceptions import ApiError
 from .files import get_sha256
 from .models import IdempotencyKey
 
-KEY_RE = re.compile(r"^[A-Za-z0-9\-_]{8,64}$")
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.IGNORECASE)
+
+
+def is_valid_key(key):
+    """Контракт §0.5: Idempotency-Key - UUID v4 (канонический вид с дефисами)."""
+    if not _UUID_RE.fullmatch(key):
+        return False
+    try:
+        return uuid.UUID(key).version == 4
+    except ValueError:
+        return False
 
 
 def hash_request(request):
@@ -54,9 +65,12 @@ def run_idempotent(request, endpoint, handler, *, required=False):
         if required:
             raise ApiError(400, "idempotency_key_required", "Требуется заголовок Idempotency-Key.")
         return handler()
-    if not KEY_RE.match(key):
+    if not is_valid_key(key):
         raise ApiError(
-            400, "validation_error", "Проверьте введённые данные", {"Idempotency-Key": ["Некорректный ключ."]}
+            400,
+            "validation_error",
+            "Проверьте введённые данные",
+            {"Idempotency-Key": ["Ключ должен быть UUID v4."]},
         )
 
     user = request.user

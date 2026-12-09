@@ -20,6 +20,7 @@ model: sonnet
 - Vite + React + TS, React Router, TanStack Query, axios-клиент в `src/api/` с типами строго по контракту.
 - Базовый URL API через `VITE_API_URL` (по умолчанию `/api`), JWT с автообновлением.
 - Обрабатывай loading / empty / error состояния, формы с валидацией, адаптивная вёрстка.
+- После ЛЮБОЙ правки UI выполняй UI QA из раздела «UI Quality Assurance» в `CLAUDE.md`: прогон `frontend/e2e/ui-qa.mjs` на всех ширинах, открытые Select/Dropdown, стрелки и иконки, переполнение; дефекты исправляй в первопричине и прогоняй повторно. Работа не считается готовой без чистого прогона.
 - Тесты: Vitest + React Testing Library на ключевые компоненты и api-слой.
 - `frontend/Dockerfile`: multi-stage (node:20-alpine build → nginx:alpine отдаёт dist).
 - Отмечай выполненное в `docs/tasks/frontend.md`. Чужие файлы задач не трогай.
