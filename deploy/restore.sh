@@ -66,14 +66,15 @@ fetch() { # fetch <name> -> путь к расшифрованному файл�
   local n="$1" out="$WORK/$1"
   if [ -f "$WORK/src/$n.age" ]; then
     [ -n "$IDENTITY" ] || die "backup is encrypted: pass --identity <age key file>"
-    age -d -i "$IDENTITY" -o "$out" "$WORK/src/$n.age"
+    [ -r "$IDENTITY" ] || die "age identity file not readable: $IDENTITY"
+    age -d -i "$IDENTITY" -o "$out" "$WORK/src/$n.age" || die "decryption of $n.age failed (wrong --identity key?)"
   else cp "$WORK/src/$n" "$out"; fi
   echo "$out"
 }
 
 if [ "$DO_DB" = 1 ]; then
-  DUMP="$(fetch db.dump)"
-  psql -X -At -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$TARGET_DB'" | grep -q 1 || createdb -d postgres "$TARGET_DB"
+  DUMP="$(fetch db.dump)" || exit 1
+  psql -X -At -d postgres -c "SELECT 1 FROM pg_database WHERE datname='$TARGET_DB'" | grep -q 1 || createdb --maintenance-db=postgres "$TARGET_DB"
   log "pg_restore -> $TARGET_DB"
   # --clean --if-exists: перезаписывает существующие объекты; ошибки не глушим
   pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error -d "$TARGET_DB" "$DUMP"
@@ -81,7 +82,7 @@ if [ "$DO_DB" = 1 ]; then
 fi
 
 if [ "$DO_FILES" = 1 ]; then
-  TAR="$(fetch files.tar)"
+  TAR="$(fetch files.tar)" || exit 1
   mkdir -p "$WORK/x" && tar -C "$WORK/x" -xf "$TAR"
   rclone mkdir "SRC:${TARGET_BUCKET}"
   rclone copy "$WORK/x/files" "SRC:${TARGET_BUCKET}" --transfers 8 --quiet

@@ -48,7 +48,7 @@ pg_count() { # pg_count <db> <table>
 restore_check() {
   local dump="$1" tmpdb="crm_restore_check_$$" rc=0 t n live
   pg_restore --list "$dump" >/dev/null || { log "restore-check: pg_restore --list failed"; return 1; }
-  createdb -d postgres "$tmpdb" || return 1
+  createdb --maintenance-db=postgres "$tmpdb" || return 1
   if ! pg_restore --no-owner --no-privileges --exit-on-error -d "$tmpdb" "$dump" 2>/tmp/restore_check.err; then
     log "restore-check: pg_restore failed: $(tail -5 /tmp/restore_check.err)"; rc=1
   else
@@ -59,7 +59,7 @@ restore_check() {
       else log "restore-check: $t restored=$n live=$live"; fi
     done
   fi
-  dropdb -d postgres --if-exists "$tmpdb" || true
+  dropdb --maintenance-db=postgres --if-exists "$tmpdb" || true
   return $rc
 }
 
