@@ -76,7 +76,7 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-primary-soft p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
+      <aside className="relative m-3 hidden overflow-hidden rounded-[2.5rem] bg-primary-soft p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
         <div
           aria-hidden
           className="absolute inset-0"
@@ -91,25 +91,25 @@ export function LoginPage() {
           style={{ backgroundImage: "linear-gradient(currentColor 1px, transparent 1px), linear-gradient(90deg, currentColor 1px, transparent 1px)", backgroundSize: "48px 48px" }}
         />
         <div className="relative flex items-center gap-3">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+          <span className="flex size-11 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_18px_-6px_var(--primary)]">
             <ClipboardList className="size-5" aria-hidden />
           </span>
           <span className="text-lg font-semibold tracking-tight">{t("app.name")}</span>
         </div>
         <div className="relative max-w-md">
-          <p className="text-4xl leading-tight font-semibold tracking-tight">{t("auth.hero_title")}</p>
+          <p className="text-5xl leading-tight font-semibold tracking-tight">{t("auth.hero_title")}</p>
           <p className="mt-4 text-base text-sidebar-muted">{t("auth.hero_text")}</p>
         </div>
         <p className="relative text-sm text-sidebar-muted">{t("auth.hero_footer")}</p>
       </aside>
-      <main className="flex items-center justify-center px-5 py-10">
-        <form onSubmit={handleSubmit(onSubmit)} noValidate className="w-full max-w-sm space-y-5">
+      <main className="flex items-center justify-center px-4 py-10">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="w-full max-w-md space-y-5 rounded-panel border border-border/50 bg-card p-8 shadow-lift sm:p-10">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{t("auth.login_title")}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">{t("auth.login_subtitle")}</p>
+            <h1 className="text-3xl font-semibold tracking-tight">{t("auth.login_title")}</h1>
+            <p className="mt-1.5 text-[15px] text-muted-foreground">{t("auth.login_subtitle")}</p>
           </div>
           {formError && (
-            <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+            <div role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {formError}
             </div>
           )}
@@ -123,8 +123,8 @@ export function LoginPage() {
             {t("auth.sign_in")}
           </Button>
           {DEMO_ENABLED && (
-            <div className="rounded-xl border border-border bg-primary-soft/60 p-3">
-              <p className="mb-2 text-xs font-medium text-muted-foreground">Демо-аккаунты (нажмите, чтобы подставить)</p>
+            <div className="rounded-3xl bg-primary-soft/70 p-4">
+              <p className="mb-2.5 text-xs font-medium text-muted-foreground">Демо-аккаунты (нажмите, чтобы подставить)</p>
               <div className="flex flex-wrap gap-1.5">
                 {DEMO_ACCOUNTS.map((a) => (
                   <button
@@ -135,7 +135,7 @@ export function LoginPage() {
                       setValue("email", a.email, { shouldValidate: true });
                       setValue("password", DEMO_PASSWORD, { shouldValidate: true });
                     }}
-                    className="rounded-md border border-border bg-card px-2 py-1 text-xs text-foreground transition hover:border-primary hover:text-primary"
+                    className="rounded-full bg-card px-3 py-1.5 text-xs text-foreground shadow-soft transition hover:-translate-y-px hover:text-primary"
                   >
                     {a.label}
                   </button>

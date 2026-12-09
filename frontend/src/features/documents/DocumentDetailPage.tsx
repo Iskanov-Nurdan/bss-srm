@@ -148,7 +148,7 @@ export default function DocumentDetailPage() {
         <Card className="p-5">
           <Tabs label={t("docs.sections")} items={tabs} value={tab} onChange={(v) => url.set({ tab: v })} className="mb-4" />
           {tab === "versions" && (
-            <ul className="divide-y rounded-lg border">
+            <ul className="divide-y divide-border/50 rounded-control border">
               {doc.versions.map((v) => {
                 const vPreview = v.can_preview && v.size <= previewLimit;
                 return (

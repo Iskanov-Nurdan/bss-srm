@@ -58,7 +58,7 @@ export function FileDropzone({
           handle(e.dataTransfer.files[0]);
         }}
         className={cn(
-          "flex w-full flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-4 py-6 text-center transition",
+          "flex w-full flex-col items-center gap-1.5 rounded-card border-2 border-dashed px-4 py-6 text-center transition",
           over ? "border-primary bg-primary-soft" : "border-input hover:bg-muted",
           disabled && "opacity-60",
         )}

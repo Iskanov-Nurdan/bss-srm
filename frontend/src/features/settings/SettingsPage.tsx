@@ -93,7 +93,7 @@ function ProfileTab() {
                 role="radio"
                 aria-checked={theme === m}
                 onClick={() => setTheme(m)}
-                className={cn("flex-1 rounded-lg border px-3 py-2 text-sm font-medium", theme === m ? "border-primary bg-primary-soft text-primary" : "hover:bg-muted")}
+                className={cn("flex-1 rounded-control border px-3 py-2 text-sm font-medium", theme === m ? "border-primary bg-primary-soft text-primary" : "hover:bg-muted")}
               >
                 {t(`theme.${m}`)}
               </button>
@@ -293,7 +293,7 @@ function RolesTab() {
     <Card className="relative overflow-x-auto">
       <p className="p-5 pb-2 text-sm text-muted-foreground">{canEdit ? t("settings.roles_edit_hint") : t("settings.roles_view_hint")}</p>
       <table className="w-full text-sm">
-        <thead className="border-y bg-muted/40">
+        <thead>
           <tr>
             <th scope="col" className="px-4 py-2.5 text-left text-xs font-medium text-muted-foreground uppercase">
               {t("settings.permission")}
@@ -305,7 +305,7 @@ function RolesTab() {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y">
+        <tbody>
           {permissions.map((p) => (
             <tr key={p.codename}>
               <th scope="row" className="px-4 py-2.5 text-left font-normal">

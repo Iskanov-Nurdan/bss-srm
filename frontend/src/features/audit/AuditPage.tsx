@@ -99,7 +99,7 @@ export default function AuditPage() {
           <>
             <TableWrap>
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40">
+                <thead>
                   <tr>
                     <th className={thCls} />
                     <th className={thCls}>{t("audit.time")}</th>
@@ -109,7 +109,7 @@ export default function AuditPage() {
                     <th className={thCls}>IP</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {q.data.results.map((a) => {
                     const expanded = open === a.id;
                     return (

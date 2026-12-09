@@ -136,7 +136,7 @@ export default function TasksAllPage() {
             )}
           </div>
           {showFilters && (
-            <div className="grid gap-3 rounded-lg bg-muted/40 p-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 rounded-control bg-muted/40 p-3 md:grid-cols-2 xl:grid-cols-3">
               <fieldset>
                 <legend className="mb-1.5 text-xs font-medium text-muted-foreground">{t("task.status")}</legend>
                 <div className="flex flex-wrap gap-1.5">

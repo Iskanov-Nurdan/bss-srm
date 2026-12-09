@@ -43,7 +43,7 @@ function TaskSearch({ value, onChange }: { value: string; onChange: (id: string)
     <div className="space-y-1.5">
       <Input type="search" aria-label={t("docs.task_search")} placeholder={t("docs.task_search")} value={text} onChange={(e) => setText(e.target.value)} />
       {list.data && list.data.results.length > 0 && (
-        <ul className="rounded-lg border">
+        <ul className="rounded-control border">
           {list.data.results.map((x) => (
             <li key={x.id}>
               <button type="button" aria-pressed={value === x.id} onClick={() => onChange(value === x.id ? "" : x.id)} className={`w-full px-3 py-1.5 text-left text-sm hover:bg-muted ${value === x.id ? "bg-primary-soft text-primary" : ""}`}>
@@ -110,7 +110,7 @@ function Form({ onClose, taskId }: { onClose: () => void; taskId?: string }) {
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
       <div>
         {file ? (
-          <div className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
+          <div className="flex items-center justify-between rounded-control border px-3 py-2 text-sm">
             <span className="truncate">
               {file.name} · {formatBytes(file.size)}
             </span>

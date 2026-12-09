@@ -86,7 +86,7 @@ export default function EmployeesPage() {
           <>
             <TableWrap>
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40">
+                <thead>
                   <tr>
                     <th className={thCls}>{t("emp.name")}</th>
                     <th className={thCls}>{t("emp.position")}</th>
@@ -95,7 +95,7 @@ export default function EmployeesPage() {
                     <th className={thCls}>{t("emp.manager")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {q.data.results.map((u) => (
                     <tr key={u.id} className="hover:bg-muted/40">
                       <td className={tdCls}>

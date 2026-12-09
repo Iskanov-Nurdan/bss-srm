@@ -195,7 +195,7 @@ export default function EmployeeDetailPage() {
         )}
       </Card>
       {openTasks != null && (
-        <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+        <div role="alert" className="rounded-control border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
           {t("emp.open_tasks_warning", { count: openTasks })}{" "}
           <Link className="font-medium text-primary hover:underline" to={`/tasks/all?assignee=${u.id}`}>
             {t("emp.open_tasks_link")}

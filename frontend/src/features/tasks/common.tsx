@@ -131,7 +131,7 @@ export function TransitionDialog({
 export function TasksTable({ tasks, showDepartment = true }: { tasks: TaskListItem[] | TaskDetail[]; showDepartment?: boolean }) {
   return (
     <>
-      <ul className="divide-y md:hidden">
+      <ul className="divide-y divide-border/50 md:hidden">
         {tasks.map((x) => (
           <li key={x.id}>
             <Link to={`/tasks/task/${x.id}`} className="block space-y-2 px-4 py-3 hover:bg-muted/50">
@@ -151,7 +151,7 @@ export function TasksTable({ tasks, showDepartment = true }: { tasks: TaskListIt
       </ul>
       <TableWrap>
         <table className="hidden w-full text-sm md:table">
-          <thead className="border-b bg-muted/40">
+          <thead>
             <tr>
               <th className={thCls}>№</th>
               <th className={thCls}>{t("task.title")}</th>
@@ -162,10 +162,10 @@ export function TasksTable({ tasks, showDepartment = true }: { tasks: TaskListIt
               <th className={thCls}>{t("task.deadline")}</th>
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody>
             {tasks.map((x) => (
               <tr key={x.id} className="hover:bg-muted/40">
-                <td className={`${tdCls} font-mono text-xs text-muted-foreground`}>{taskNumber(x.number)}</td>
+                <td className={`${tdCls} font-mono text-xs whitespace-nowrap text-muted-foreground`}>{taskNumber(x.number)}</td>
                 <td className={`${tdCls} max-w-[22rem]`}>
                   <Link to={`/tasks/task/${x.id}`} className="font-medium hover:text-primary hover:underline">
                     {x.title}

@@ -6,7 +6,7 @@ export function Pagination({ page, pageSize, count, onPage }: { page: number; pa
   const pages = Math.max(1, Math.ceil(count / pageSize));
   if (count === 0) return null;
   return (
-    <nav aria-label={t("common.pagination")} className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2.5 text-sm">
+    <nav aria-label={t("common.pagination")} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
       <span className="text-muted-foreground">
         {t("common.page_of", { page, pages })} · {t("common.total", { count })}
       </span>

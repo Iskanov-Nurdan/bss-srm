@@ -48,7 +48,7 @@ export const ru = {
   // ---- навигация ----
   "nav.main": "Главное меню",
   "nav.skip": "Перейти к содержимому",
-  "nav.dashboard": "Dashboard",
+  "nav.dashboard": "Главная",
   "nav.group_tasks": "Задачи",
   "nav.group_org": "Организация",
   "nav.group_control": "Контроль",
@@ -308,6 +308,14 @@ export const ru = {
   "kanban.done_window": "Завершённые за последние 14 дней",
 
   // ---- dashboard ----
+  "dash.greet_night": "Доброй ночи, {name}",
+  "dash.greet_morning": "Доброе утро, {name}",
+  "dash.greet_day": "Добрый день, {name}",
+  "dash.greet_evening": "Добрый вечер, {name}",
+  "dash.empty_chart": "Пока нечего показывать",
+  "dash.empty_chart_hint": "Когда в отделах появятся задачи, здесь будет график активности.",
+  "dash.empty_workload_hint": "Здесь появится загрузка сотрудников за выбранный период.",
+  "dash.empty_recent_hint": "Новые события по задачам и документам будут появляться здесь.",
   "dash.period": "Период: {from} — {to}",
   "dash.personal_hint": "Ваши задачи, {name}",
   "dash.quick_create": "Быстрое создание",

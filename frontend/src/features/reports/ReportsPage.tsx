@@ -192,7 +192,7 @@ export default function ReportsPage() {
           {depts.data && depts.data.results.length > 0 && (
             <TableWrap>
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40">
+                <thead>
                   <tr>
                     <th className={thCls}>{t("task.department")}</th>
                     <th className={thCls}>{t("dept.employees")}</th>
@@ -206,7 +206,7 @@ export default function ReportsPage() {
                     <th className={thCls}>{t("emp.avg_hours")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {depts.data.results.map((r) => (
                     <tr key={r.department.id} className="hover:bg-muted/40">
                       <td className={`${tdCls} font-medium`}>
@@ -243,7 +243,7 @@ export default function ReportsPage() {
           {emps.data && emps.data.results.length > 0 && (
             <TableWrap>
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40">
+                <thead>
                   <tr>
                     <SortTh label={t("dash.employee")} field="full_name" ordering={ordering} onSort={(v) => url.set({ ordering: v })} />
                     <SortTh label={t("emp.completed")} field="completed_count" ordering={ordering} onSort={(v) => url.set({ ordering: v })} />
@@ -255,7 +255,7 @@ export default function ReportsPage() {
                     <th className={thCls}>{t("emp.avg_hours")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {emps.data.results.map((r) => (
                     <tr key={r.user.id} className="hover:bg-muted/40">
                       <td className={tdCls}>

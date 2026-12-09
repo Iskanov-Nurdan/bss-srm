@@ -75,7 +75,7 @@ export default function NotificationsPage() {
         {q.data && q.data.results.length === 0 && <EmptyState title={t("notif.empty")} />}
         {q.data && q.data.results.length > 0 && (
           <>
-            <ul className="divide-y">
+            <ul className="divide-y divide-border/50">
               {q.data.results.map((n) => {
                 const link = notificationLink(n);
                 return (

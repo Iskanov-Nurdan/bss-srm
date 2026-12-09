@@ -47,28 +47,28 @@ function KanbanCard({
       }}
       onDragEnd={onDragEnd}
       data-testid={`card-${card.id}`}
-      className={cn("group rounded-lg border bg-card p-3 shadow-[0_1px_2px_rgb(0_0_0/0.05)] transition hover:shadow-md", draggable && "cursor-grab active:cursor-grabbing")}
+      className={cn("lift group rounded-2xl border border-border/40 bg-card p-3.5 shadow-soft", draggable && "cursor-grab active:cursor-grabbing")}
     >
       <div className="flex items-start gap-1.5">
-        {draggable && <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground/50" aria-hidden />}
+        {draggable && <GripVertical className="mt-0.5 size-4 shrink-0 text-muted-foreground/60" aria-hidden />}
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="font-mono">{taskNumber(card.number)}</span>
             <PriorityBadge priority={card.priority} />
             {card.is_request && <Repeat className="size-3 text-info" aria-label={t("task.request")} />}
           </div>
-          <Link to={`/tasks/task/${card.id}`} className="block text-sm leading-snug font-medium hover:text-primary hover:underline">
+          <Link to={`/tasks/task/${card.id}`} className="block text-[15px] leading-snug font-medium hover:text-primary">
             {card.title}
           </Link>
-          <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="mt-3 flex items-center justify-between gap-2">
             <DeadlineIndicator deadline={card.deadline} isOverdue={card.is_overdue} status={card.status} className="text-xs" />
-            {card.assignee && <UserAvatar name={card.assignee.full_name} src={card.assignee.avatar_url} size={22} />}
+            {card.assignee && <UserAvatar name={card.assignee.full_name} src={card.assignee.avatar_url} size={26} className="ring-2 ring-card" />}
           </div>
         </div>
         {hasTransitions(card) && card.allowed_transitions.length > 0 && (
           <DropdownMenu>
             <DropdownTrigger asChild>
-              <button className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label={t("kanban.actions", { title: card.title })}>
+              <button className="rounded-full p-1.5 text-muted-foreground transition hover:bg-primary-soft hover:text-primary" aria-label={t("kanban.actions", { title: card.title })}>
                 <MoreHorizontal className="size-4" aria-hidden />
               </button>
             </DropdownTrigger>
@@ -168,7 +168,7 @@ export default function KanbanPage() {
   return (
     <div>
       <PageHeader title={t("nav.kanban")} description={t("kanban.hint")} />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-5 flex flex-wrap items-center gap-2.5">
         <Input
           type="search"
           aria-label={t("common.search")}
@@ -219,18 +219,18 @@ export default function KanbanPage() {
                   onDrop(col.status);
                 }}
                 className={cn(
-                  "flex w-[17rem] shrink-0 snap-start flex-col rounded-xl bg-muted/60 p-2 transition md:w-0 md:min-w-[15rem] md:flex-1",
-                  dragging && allowed && "bg-primary-soft ring-2 ring-primary",
+                  "flex w-[17rem] shrink-0 snap-start flex-col rounded-panel bg-primary-soft/50 p-3 transition md:w-0 md:min-w-[16.5rem] md:flex-1",
+                  dragging && allowed && "bg-primary-soft ring-2 ring-primary/60",
                   dragging && !allowed && "opacity-45",
                 )}
               >
-                <header className="mb-2 flex items-center justify-between px-1.5 pt-1">
-                  <h2 className="text-sm font-semibold">{t(`status.${col.status}`)}</h2>
-                  <span className="rounded-full bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground" title={t("kanban.shown_of", { shown, count: col.count })}>
+                <header className="mb-3 flex items-center justify-between px-2 pt-1">
+                  <h2 className="text-[15px] font-semibold">{t(`status.${col.status}`)}</h2>
+                  <span className="rounded-full bg-card px-2.5 py-0.5 text-xs font-semibold text-primary shadow-soft" title={t("kanban.shown_of", { shown, count: col.count })}>
                     {col.count}
                   </span>
                 </header>
-                <div className="flex min-h-24 flex-1 flex-col gap-2">
+                <div className="flex min-h-24 flex-1 flex-col gap-3">
                   {cards.length === 0 && <p className="px-2 py-6 text-center text-xs text-muted-foreground">{t("kanban.empty_column")}</p>}
                   {cards.map((c) => (
                     <KanbanCard key={c.id} card={c} onDragStart={setDragging} onDragEnd={() => setDragging(null)} onAction={run} />

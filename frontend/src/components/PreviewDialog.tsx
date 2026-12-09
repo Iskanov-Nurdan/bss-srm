@@ -61,8 +61,8 @@ export function PreviewDialog({
         {(q.isLoading || org.isLoading) && <Spinner label={t("common.loading")} />}
         {q.isError && <ErrorState message={errorMessage(q.error)} />}
         {blocked && <ErrorState message={t("preview.unsupported")} />}
-        {url && mime === "application/pdf" && <iframe src={url} title={title} className="h-full min-h-[70vh] w-full rounded-lg border" />}
-        {url && IMAGE_MIMES.includes(mime) && <img src={url} alt={title} className="max-h-[75vh] max-w-full rounded-lg object-contain" />}
+        {url && mime === "application/pdf" && <iframe src={url} title={title} className="h-full min-h-[70vh] w-full rounded-control border" />}
+        {url && IMAGE_MIMES.includes(mime) && <img src={url} alt={title} className="max-h-[75vh] max-w-full rounded-control object-contain" />}
       </div>
     </Dialog>
   );

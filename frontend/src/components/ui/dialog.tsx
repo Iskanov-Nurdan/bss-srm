@@ -20,32 +20,32 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px]" />
+        <D.Overlay className="fixed inset-0 z-50 bg-[oklch(0.25_0.05_250/0.35)] backdrop-blur-sm" />
         <D.Content
           aria-describedby={description ? undefined : undefined}
           className={cn(
-            "fixed z-50 flex flex-col bg-card shadow-2xl outline-none",
+            "fixed z-50 flex flex-col bg-card shadow-pop outline-none",
             side
-              ? "inset-y-0 right-0 w-full max-w-xl border-l"
-              : "top-1/2 left-1/2 max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-xl border",
+              ? "inset-y-0 right-0 w-full max-w-xl rounded-l-dialog"
+              : "top-1/2 left-1/2 max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-dialog",
             className,
           )}
         >
-          <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
+          <div className="flex items-start justify-between gap-4 px-7 pt-6 pb-3">
             <div className="min-w-0">
-              <D.Title className="text-lg font-semibold">{title}</D.Title>
+              <D.Title className="text-xl font-semibold tracking-tight">{title}</D.Title>
               {description ? (
                 <D.Description className="mt-1 text-sm text-muted-foreground">{description}</D.Description>
               ) : (
                 <D.Description className="sr-only">{title}</D.Description>
               )}
             </div>
-            <D.Close className="rounded-md p-1.5 hover:bg-muted" aria-label={t("common.close")}>
+            <D.Close className="rounded-full bg-muted/70 p-2 text-muted-foreground transition hover:bg-primary-soft hover:text-primary" aria-label={t("common.close")}>
               <X className="size-4" aria-hidden />
             </D.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-          {footer && <div className="flex flex-wrap justify-end gap-2 border-t px-5 py-3">{footer}</div>}
+          <div className="min-h-0 flex-1 overflow-y-auto px-7 py-3">{children}</div>
+          {footer && <div className="flex flex-wrap justify-end gap-2 px-7 pt-3 pb-6">{footer}</div>}
         </D.Content>
       </D.Portal>
     </D.Root>

@@ -171,7 +171,7 @@ function GrantsDialog({ category, open, onOpenChange }: { category: Category; op
         <div className="space-y-3">
           {current.length === 0 && <p className="text-sm text-muted-foreground">{t("cat.no_grants")}</p>}
           {current.map((r) => (
-            <div key={r.key} className="flex flex-wrap items-start gap-2 rounded-lg border p-2.5">
+            <div key={r.key} className="flex flex-wrap items-start gap-2 rounded-control border p-2.5">
               <div className="min-w-48 flex-1">
                 {r.department_id !== undefined ? (
                   <Select aria-label={t("task.department")} value={r.department_id} onChange={(e) => update(r.key, { department_id: e.target.value })}>
@@ -282,7 +282,7 @@ export default function CategoriesPage() {
         {groups.map((g) => (
           <section key={g.name} aria-label={g.name}>
             <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{g.name}</h2>
-            <Card className="divide-y">
+            <Card className="divide-y divide-border/50">
               {g.items.map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                   <div className="min-w-0 flex-1">

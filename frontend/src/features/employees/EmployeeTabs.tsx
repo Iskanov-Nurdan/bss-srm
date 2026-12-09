@@ -169,7 +169,7 @@ export function AccessPanel({ user }: { user: UserDetail }) {
         {history.isLoading && <Skeleton className="h-16" />}
         {history.isError && <p className="text-sm text-muted-foreground">{t("emp.access_history_forbidden")}</p>}
         {history.data && history.data.results.length === 0 && <p className="text-sm text-muted-foreground">{t("history.empty")}</p>}
-        <ul className="divide-y text-sm">
+        <ul className="divide-y divide-border/50 text-sm">
           {history.data?.results.map((a) => (
             <li key={a.id} className="py-2">
               <span className="font-medium">{t(`audit.action.${a.action}`)}</span>

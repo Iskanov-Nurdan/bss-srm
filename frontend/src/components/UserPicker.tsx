@@ -86,7 +86,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
     <div ref={wrap} className="relative">
       <div
         className={cn(
-          "flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-input bg-card px-2 py-1 focus-within:border-ring focus-within:outline-2 focus-within:outline-ring",
+          "flex min-h-11 flex-wrap items-center gap-1.5 rounded-control bg-muted/70 shadow-[inset_0_0_0_1px_var(--border)] px-3 py-1.5 focus-within:bg-card focus-within:outline-2 focus-within:outline-ring",
           aria["aria-invalid"] && "border-destructive",
           disabled && "opacity-60",
         )}
@@ -133,7 +133,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
         <ul
           id={listId}
           role="listbox"
-          className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-card p-1 shadow-lg"
+          className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-2xl border border-border/60 bg-card p-1.5 shadow-pop"
         >
           {!canSearch && <li className="px-3 py-2 text-sm text-muted-foreground">{t("picker.min_chars")}</li>}
           {canSearch && isFetching && <li className="px-3 py-2 text-sm text-muted-foreground">{t("common.loading")}</li>}
@@ -148,7 +148,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(u)}
               onMouseEnter={() => setActive(i)}
-              className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm", i === active && "bg-muted")}
+              className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm", i === active && "bg-muted")}
             >
               <UserAvatar name={u.full_name} src={u.avatar_url} size={24} />
               <span className="min-w-0">

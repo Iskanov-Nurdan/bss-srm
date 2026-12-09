@@ -106,18 +106,39 @@ function useBadges() {
   return { my: my.data ?? 0, overdue: overdue.data ?? 0 };
 }
 
+function NavIcon({ children, active }: { children: ReactNode; active?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-full transition-colors",
+        active ? "bg-primary text-primary-foreground shadow-[0_4px_10px_-4px_var(--primary)]" : "bg-card text-sidebar-foreground shadow-soft group-hover:text-primary",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+const navCls = (isActive: boolean, collapsed: boolean) =>
+  cn(
+    "group relative flex items-center gap-3 rounded-full p-1.5 pr-3 text-sm font-medium text-sidebar-muted transition-colors duration-200 hover:bg-sidebar-active/70 hover:text-sidebar-foreground",
+    isActive && "bg-sidebar-active text-sidebar-foreground shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--primary)_14%,transparent)]",
+    collapsed && "justify-center pr-1.5",
+  );
+
 function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const me = useAuthStore((s) => s.me)!;
   const badges = useBadges();
   return (
-    <nav aria-label={t("nav.main")} className="flex-1 space-y-5 overflow-y-auto px-2.5 py-3">
+    <nav aria-label={t("nav.main")} className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
       {NAV.map((group, gi) => {
         const items = group.items.filter((i) => !i.perm || me.permissions.includes(i.perm));
         if (!items.length) return null;
         return (
-          <div key={gi} className="space-y-0.5">
+          <div key={gi} className="space-y-1">
             {group.title && !collapsed && (
-              <p className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-sidebar-muted uppercase">{group.title}</p>
+              <p className="px-3 pb-1.5 text-xs font-semibold tracking-wider text-sidebar-muted uppercase">{group.title}</p>
             )}
             {items.map((item) => (
               <NavLink
@@ -126,20 +147,18 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
                 end={item.end}
                 onClick={onNavigate}
                 title={collapsed ? item.label : undefined}
-                className={({ isActive }) =>
-                  cn(
-                    "group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-sidebar-muted transition hover:bg-sidebar-active/60 hover:text-sidebar-foreground",
-                    isActive && "bg-sidebar-active text-sidebar-foreground",
-                    collapsed && "justify-center",
-                  )
-                }
+                className={({ isActive }) => navCls(isActive, collapsed)}
               >
-                {item.icon}
-                <span className={cn("flex-1 truncate", collapsed && "sr-only")}>{item.label}</span>
-                {item.badge === "my" && badges.my > 0 && (
-                  <span className={cn("rounded-full bg-primary/90 px-1.5 text-[11px] font-semibold text-primary-foreground", collapsed && "absolute top-0.5 right-0.5 px-1")}>
-                    {badges.my}
-                  </span>
+                {({ isActive }) => (
+                  <>
+                    <NavIcon active={isActive}>{item.icon}</NavIcon>
+                    <span className={cn("flex-1 truncate", collapsed && "sr-only")}>{item.label}</span>
+                    {item.badge === "my" && badges.my > 0 && (
+                      <span className={cn("rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground", collapsed && "absolute top-0 right-0 px-1.5 py-0 text-[10px]")}>
+                        {badges.my}
+                      </span>
+                    )}
+                  </>
                 )}
               </NavLink>
             ))}
@@ -148,15 +167,16 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
                 to="/tasks/my-tasks?bucket=overdue"
                 onClick={onNavigate}
                 title={collapsed ? t("nav.overdue") : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium text-sidebar-muted transition hover:bg-sidebar-active/60 hover:text-sidebar-foreground",
-                  collapsed && "justify-center",
-                )}
+                className={navCls(false, collapsed)}
               >
-                <AlarmClock className="size-[18px]" aria-hidden />
+                <NavIcon>
+                  <AlarmClock className="size-[18px]" aria-hidden />
+                </NavIcon>
                 <span className={cn("flex-1 truncate", collapsed && "sr-only")}>{t("nav.overdue")}</span>
                 {badges.overdue > 0 && (
-                  <span className="rounded-full bg-destructive px-1.5 text-[11px] font-semibold text-white">{badges.overdue}</span>
+                  <span className={cn("rounded-full bg-destructive px-2 py-0.5 text-xs font-semibold text-white", collapsed && "absolute top-0 right-0 px-1.5 py-0 text-[10px]")}>
+                    {badges.overdue}
+                  </span>
                 )}
               </NavLink>
             )}
@@ -169,11 +189,46 @@ function SidebarNav({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
   return (
-    <div className={cn("flex h-14 items-center gap-2.5 px-4", collapsed && "justify-center px-0")}>
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <ClipboardList className="size-[18px]" aria-hidden />
-      </span>
-      {!collapsed && <span className="text-[15px] font-semibold tracking-tight text-sidebar-foreground">{t("app.name")}</span>}
+    <div className={cn("px-4 pt-5 pb-1", collapsed && "px-2.5")}>
+      <div className={cn("flex items-center gap-2.5 rounded-full bg-card p-1.5 pr-4 shadow-soft", collapsed && "justify-center p-1.5 pr-1.5")}>
+        <span className="flex size-9 items-center justify-center rounded-full bg-gradient-to-br from-primary to-[oklch(0.7_0.12_225)] text-primary-foreground">
+          <ClipboardList className="size-[18px]" aria-hidden />
+        </span>
+        {!collapsed && <span className="text-[15px] font-semibold tracking-tight text-sidebar-foreground">{t("app.name")}</span>}
+      </div>
+    </div>
+  );
+}
+
+function SidebarProfile({ collapsed }: { collapsed: boolean }) {
+  const me = useAuthStore((s) => s.me)!;
+  const navigate = useNavigate();
+  const logout = useLogout();
+  return (
+    <div className={cn("mx-3 mb-2 flex items-center gap-2.5 rounded-3xl bg-card p-2 shadow-soft", collapsed && "mx-2 flex-col rounded-full p-1.5")}>
+      <button
+        type="button"
+        onClick={() => navigate("/settings")}
+        aria-label={t("nav.settings")}
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-full text-left"
+      >
+        <UserAvatar name={me.full_name} src={me.avatar_url} size={36} />
+        {!collapsed && (
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-foreground">{me.full_name}</span>
+            <span className="block truncate text-xs text-muted-foreground">{me.role.name}</span>
+          </span>
+        )}
+      </button>
+      <button
+        type="button"
+        onClick={() => void logout()}
+        aria-label={t("auth.logout")}
+        title={t("auth.logout")}
+        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition hover:bg-primary-soft hover:text-primary"
+      >
+        <LogOut className="size-4" aria-hidden />
+      </button>
     </div>
   );
 }
@@ -231,7 +286,7 @@ function ProfileMenu() {
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <button className="flex items-center gap-2 rounded-full p-0.5 hover:bg-muted" aria-label={t("nav.profile_menu")}>
+        <button className="flex items-center gap-2 rounded-full p-0.5 transition hover:bg-primary-soft hover:ring-4 hover:ring-primary-soft" aria-label={t("nav.profile_menu")}>
           <UserAvatar name={me.full_name} src={me.avatar_url} size={32} />
         </button>
       </DropdownTrigger>
@@ -297,52 +352,54 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:shadow"
       >
         {t("nav.skip")}
       </a>
       <aside
         className={cn(
-          "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-border bg-sidebar transition-[width] md:flex",
-          collapsed ? "w-[68px]" : "w-64",
+          "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col rounded-r-[2rem] bg-sidebar transition-[width] md:flex",
+          collapsed ? "w-[84px]" : "w-72",
         )}
       >
         <Brand collapsed={collapsed} />
         <SidebarNav collapsed={collapsed} />
+        <SidebarProfile collapsed={collapsed} />
         <button
           onClick={toggleSidebar}
           aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
           aria-pressed={collapsed}
-          className="m-2.5 flex items-center justify-center gap-2 rounded-lg px-2.5 py-2 text-sm text-sidebar-muted hover:bg-sidebar-active/60 hover:text-sidebar-foreground"
+          className="mx-3 mb-4 flex items-center justify-center gap-2 rounded-full px-3 py-2 text-sm text-sidebar-muted transition-colors hover:bg-sidebar-active/70 hover:text-sidebar-foreground"
         >
           <ChevronsLeft className={cn("size-[18px] transition", collapsed && "rotate-180")} aria-hidden />
           {!collapsed && t("nav.collapse")}
         </button>
       </aside>
 
-      <Dialog open={mobileOpen} onOpenChange={setMobileNav} title={t("nav.main")} className="max-w-72 !bg-sidebar !text-sidebar-foreground md:hidden [&>div]:border-sidebar-active [&_h2]:text-sidebar-foreground [&_button]:text-sidebar-foreground" side>
-        <div className="-mx-5 -my-4 flex h-full flex-col">
+      <Dialog open={mobileOpen} onOpenChange={setMobileNav} title={t("nav.main")} className="max-w-72 !bg-sidebar !text-sidebar-foreground md:hidden [&_h2]:text-sidebar-foreground" side>
+        <div className="-mx-7 -my-3 flex h-full flex-col">
           <SidebarNav collapsed={false} onNavigate={() => setMobileNav(false)} />
+          <SidebarProfile collapsed={false} />
         </div>
       </Dialog>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-3 backdrop-blur md:px-6">
+        <header className="sticky top-0 z-20 flex h-[4.5rem] items-center gap-3 bg-background/80 px-3 backdrop-blur-md md:px-8">
           <Button variant="ghost" size="icon" className="md:hidden" aria-label={t("nav.open_menu")} onClick={() => setMobileNav(true)}>
             <Menu className="size-5" aria-hidden />
           </Button>
           <button
             onClick={() => setSearchOpen(true)}
-            className="flex h-9 min-w-0 max-w-md flex-1 items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground hover:bg-muted"
+            className="flex h-11 min-w-0 max-w-xl flex-1 items-center gap-2.5 rounded-full bg-card px-4 text-sm text-muted-foreground shadow-soft transition hover:shadow-lift"
             aria-label={t("search.open")}
           >
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="flex-1 truncate text-left">{t("search.placeholder")}</span>
-            <kbd className="hidden rounded border bg-muted px-1.5 font-mono text-[11px] sm:block">Ctrl K</kbd>
+            <kbd className="hidden rounded-full bg-muted px-2 py-0.5 font-mono text-xs sm:block">Ctrl K</kbd>
           </button>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-1.5">
             {canCreate && (
-              <Button size="sm" className="mr-1 hidden sm:inline-flex" onClick={() => setTaskDialog(true)}>
+              <Button className="mr-1 hidden sm:inline-flex" onClick={() => setTaskDialog(true)}>
                 <Plus className="size-4" aria-hidden />
                 {t("task.create_short")}
               </Button>
@@ -352,7 +409,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ProfileMenu />
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] flex-1 px-3 py-5 outline-none md:px-6 md:py-7">
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] flex-1 px-3 pt-3 pb-10 outline-none md:px-8 md:pt-4">
           {children}
         </main>
       </div>

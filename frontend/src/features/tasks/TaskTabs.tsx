@@ -60,7 +60,7 @@ export function CommentsTab({ task }: { task: TaskDetail }) {
       <ul className="space-y-4">
         {q.data?.results.map((c) =>
           c.is_deleted ? (
-            <li key={c.id} className="rounded-lg bg-muted/50 px-3 py-2 text-sm text-muted-foreground italic">
+            <li key={c.id} className="rounded-control bg-muted/50 px-3 py-2 text-sm text-muted-foreground italic">
               {t("comment.deleted")}
             </li>
           ) : (
@@ -176,7 +176,7 @@ export function AttachmentsTab({ task }: { task: TaskDetail }) {
   return (
     <div className="space-y-4">
       {task.attachments.length === 0 && <EmptyState title={t("attach.empty")} />}
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y divide-border/50 rounded-control border">
         {task.attachments.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
             <FileText className="size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -204,7 +204,7 @@ export function AttachmentsTab({ task }: { task: TaskDetail }) {
       </ul>
       {task.permissions.can_attach && (
         <div className="space-y-2">
-          <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t("attach.warning")}</p>
+          <p className="rounded-control border border-warning/40 bg-warning/10 px-3 py-2 text-sm">{t("attach.warning")}</p>
           <FileDropzone org={org.data} onFile={(f) => upload.mutate(f)} disabled={upload.isPending} progress={progress} />
         </div>
       )}
@@ -241,7 +241,7 @@ function LinkDocumentDialog({ task, open, onOpenChange }: { task: TaskDetail; op
         {list.isLoading && <Skeleton className="h-20" />}
         {list.isError && <ErrorState onRetry={() => list.refetch()} />}
         {list.data && list.data.results.length === 0 && <EmptyState title={t("docs.nothing_to_link")} />}
-        <ul className="divide-y rounded-lg border">
+        <ul className="divide-y divide-border/50 rounded-control border">
           {list.data?.results.map((d) => (
             <li key={d.id} className="flex items-center gap-2 px-3 py-2">
               <span className="min-w-0 flex-1">
@@ -276,7 +276,7 @@ export function DocumentsTab({ task }: { task: TaskDetail }) {
         </Button>
       )}
       {task.linked_documents.length === 0 && <EmptyState title={t("docs.none_linked")} />}
-      <ul className="divide-y rounded-lg border">
+      <ul className="divide-y divide-border/50 rounded-control border">
         {task.linked_documents.map((d) => (
           <li key={d.id} className="flex items-center gap-3 px-3 py-2.5">
             <FileText className="size-5 text-muted-foreground" aria-hidden />

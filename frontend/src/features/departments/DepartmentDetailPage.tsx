@@ -81,7 +81,7 @@ export default function DepartmentDetailPage() {
             {d.members.map((m) => (
               <li key={m.id}>
                 {canUsers ? (
-                  <Link to={`/employees/employee/${m.id}`} className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted/50">
+                  <Link to={`/employees/employee/${m.id}`} className="flex items-center gap-3 rounded-control border p-3 hover:bg-muted/50">
                     <UserAvatar name={m.full_name} src={m.avatar_url} size={36} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">{m.full_name}</span>
@@ -89,7 +89,7 @@ export default function DepartmentDetailPage() {
                     </span>
                   </Link>
                 ) : (
-                  <div className="rounded-lg border p-3">
+                  <div className="rounded-control border p-3">
                     <UserChip user={m} size={32} />
                   </div>
                 )}

@@ -229,7 +229,7 @@ export function AccessTab({ doc }: { doc: DocumentDetail }) {
         {q.data && q.data.inherited.length === 0 ? (
           <p className="text-sm text-muted-foreground">—</p>
         ) : (
-          <ul className="divide-y rounded-lg border text-sm">
+          <ul className="divide-y divide-border/50 rounded-control border text-sm">
             {q.data?.inherited.map((i, idx) => (
               <li key={idx} className="flex flex-wrap items-center gap-2 px-3 py-2">
                 <Badge>{t(`inherited.${i.source}`)}</Badge>
@@ -254,7 +254,7 @@ export function DocumentHistoryTab({ doc }: { doc: DocumentDetail }) {
   if (q.isError) return <ErrorState onRetry={() => q.refetch()} />;
   if (!q.data?.results.length) return <EmptyState title={t("history.empty")} />;
   return (
-    <ul className="divide-y text-sm">
+    <ul className="divide-y divide-border/50 text-sm">
       {q.data.results.map((a) => (
         <li key={a.id} className="flex flex-wrap items-center gap-2 py-2.5">
           <span className="font-medium">{t(`audit.action.${a.action}`)}</span>

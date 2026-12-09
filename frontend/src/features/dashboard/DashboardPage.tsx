@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, CheckCircle2, ClipboardCheck, Plus, Users, Zap } from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, CheckCircle2, ClipboardCheck, Plus, Users, UsersRound, Zap } from "lucide-react";
 import { dashboardApi } from "@/api/endpoints";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton, TableWrap, tdCls, thCls } from "@/components/ui/misc";
@@ -9,6 +9,8 @@ import { HistoryEntry } from "@/components/HistoryEntry";
 import { PeriodFilter, usePeriodState } from "@/components/PeriodFilter";
 import { UserChip } from "@/components/UserAvatar";
 import { formatDateTime, useOrgTz } from "@/lib/dates";
+import { formatInTimeZone } from "date-fns-tz";
+import { ru } from "date-fns/locale";
 import { useCan, useDocumentTitle, useMe, useUrlState } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/ui";
@@ -16,27 +18,34 @@ import { t } from "@/i18n";
 
 const DEFAULTS = { preset: "month", date_from: "", date_to: "", department: "" };
 
-function Stat({ label, value, icon, tone, hint }: { label: string; value: number | string; icon: React.ReactNode; tone?: "danger" | "warn" | "ok"; hint?: string }) {
+const TONES = {
+  primary: { card: "from-primary-soft to-card", icon: "bg-primary text-primary-foreground shadow-[0_8px_18px_-6px_var(--primary)]" },
+  danger: { card: "from-destructive/12 to-card", icon: "bg-destructive text-white shadow-[0_8px_18px_-6px_var(--destructive)]" },
+  warn: { card: "from-warning/18 to-card", icon: "bg-warning text-[oklch(0.25_0.05_70)] shadow-[0_8px_18px_-6px_var(--warning)]" },
+  ok: { card: "from-success/15 to-card", icon: "bg-success text-white shadow-[0_8px_18px_-6px_var(--success)]" },
+} as const;
+
+function Stat({ label, value, icon, tone = "primary", hint }: { label: string; value: number | string; icon: React.ReactNode; tone?: keyof typeof TONES; hint?: string }) {
   return (
-    <Card className="flex items-start gap-3 p-4">
-      <span
-        className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary",
-          tone === "danger" && "bg-destructive/10 text-destructive",
-          tone === "warn" && "bg-warning/15 text-[color-mix(in_oklch,var(--warning)_65%,var(--foreground))]",
-          tone === "ok" && "bg-success/12 text-success",
-        )}
-        aria-hidden
-      >
+    <Card className={cn("lift flex flex-col gap-3 bg-gradient-to-br p-4 sm:gap-4 sm:p-6", TONES[tone].card)}>
+      <span className={cn("flex size-12 shrink-0 items-center justify-center rounded-full", TONES[tone].icon)} aria-hidden>
         {icon}
       </span>
       <div className="min-w-0">
-        <p className="text-sm text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        <p className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl">{value}</p>
+        <p className="mt-1 text-sm font-medium text-muted-foreground">{label}</p>
+        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
     </Card>
   );
+}
+
+function greetingKey(tz: string): "dash.greet_night" | "dash.greet_morning" | "dash.greet_day" | "dash.greet_evening" {
+  const h = Number(formatInTimeZone(new Date(), tz, "H"));
+  if (h < 5) return "dash.greet_night";
+  if (h < 12) return "dash.greet_morning";
+  if (h < 18) return "dash.greet_day";
+  return "dash.greet_evening";
 }
 
 export default function DashboardPage() {
@@ -57,8 +66,8 @@ export default function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title={t("nav.dashboard")}
-        description={personal || !isOrg ? t("dash.personal_hint", { name: me.first_name }) : d ? t("dash.period", { from: d.period.date_from.split("-").reverse().join("."), to: d.period.date_to.split("-").reverse().join(".") }) : undefined}
+        title={t(greetingKey(tz), { name: me.first_name })}
+        description={<span className="first-letter:uppercase">{formatInTimeZone(new Date(), tz, "EEEE, d MMMM yyyy", { locale: ru })}</span>}
         actions={
           canCreate && (
             <Button onClick={() => setTaskDialog(true)}>
@@ -68,7 +77,7 @@ export default function DashboardPage() {
           )
         }
       />
-      <div className="mb-5">
+      <div className="mb-6">
         <PeriodFilter
           value={period}
           showDepartment={isOrg}
@@ -77,9 +86,9 @@ export default function DashboardPage() {
       </div>
 
       {q.isLoading && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
           {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-24" />
+            <Skeleton key={i} className="h-40 !rounded-card" />
           ))}
         </div>
       )}
@@ -89,32 +98,32 @@ export default function DashboardPage() {
         </Card>
       )}
       {d && (
-        <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
             {!personal && <Stat label={t("dash.employees")} value={d.totals.employees} icon={<Users className="size-5" />} />}
             <Stat label={t("dash.active")} value={d.totals.active_tasks} icon={<Zap className="size-5" />} />
-            <Stat label={t("dash.overdue")} value={d.totals.overdue_tasks} tone={d.totals.overdue_tasks ? "danger" : undefined} icon={<AlertTriangle className="size-5" />} />
+            <Stat label={t("dash.overdue")} value={d.totals.overdue_tasks} tone={d.totals.overdue_tasks ? "danger" : "primary"} icon={<AlertTriangle className="size-5" />} />
             <Stat label={t("dash.on_review")} value={d.totals.on_review_tasks} tone="warn" icon={<ClipboardCheck className="size-5" />} />
             <Stat label={t("dash.completed")} value={d.totals.completed_tasks} tone="ok" hint={t("dash.created_in_period", { count: d.totals.created_tasks })} icon={<CheckCircle2 className="size-5" />} />
           </div>
 
           {!personal && (
-            <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold">{t("dash.departments")}</h2>
+            <Card className="p-7">
+              <h2 className="mb-5 text-lg font-semibold">{t("dash.departments")}</h2>
               {d.departments.length === 0 ? (
-                <EmptyState title={t("common.no_data")} />
+                <EmptyState icon={<BarChart3 className="size-7" aria-hidden />} title={t("dash.empty_chart")} description={t("dash.empty_chart_hint")} />
               ) : (
                 <div className="h-72" role="img" aria-label={t("dash.departments_chart")}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={d.departments.map((x) => ({ name: x.department.name, active: x.active_tasks, overdue: x.overdue_tasks, completed: x.completed_tasks }))} margin={{ left: -16 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                      <CartesianGrid strokeDasharray="4 6" vertical={false} stroke="var(--border)" />
                       <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
                       <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
-                      <Tooltip cursor={{ fill: "var(--muted)" }} contentStyle={{ background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8 }} />
-                      <Legend />
-                      <Bar dataKey="active" name={t("dash.active")} fill="var(--info)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="overdue" name={t("dash.overdue")} fill="var(--destructive)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="completed" name={t("dash.completed")} fill="var(--success)" radius={[4, 4, 0, 0]} />
+                      <Tooltip cursor={{ fill: "var(--primary-soft)", radius: 12 }} contentStyle={{ background: "var(--card)", border: "none", borderRadius: 16, boxShadow: "var(--shadow-lift)" }} />
+                      <Legend iconType="circle" />
+                      <Bar dataKey="active" name={t("dash.active")} fill="var(--info)" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="overdue" name={t("dash.overdue")} fill="var(--destructive)" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="completed" name={t("dash.completed")} fill="var(--success)" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -122,10 +131,10 @@ export default function DashboardPage() {
             </Card>
           )}
 
-          <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+          <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
             <Card className="overflow-hidden">
-              <div className="flex items-center justify-between p-5 pb-3">
-                <h2 className="text-base font-semibold">{t("dash.workload")}</h2>
+              <div className="flex items-center justify-between p-7 pb-3">
+                <h2 className="text-lg font-semibold">{t("dash.workload")}</h2>
                 {!personal && me.permissions.includes("reports.view") && (
                   <Link to="/reports?tab=employees" className="text-sm text-primary hover:underline">
                     {t("dash.all_employees")}
@@ -133,11 +142,11 @@ export default function DashboardPage() {
                 )}
               </div>
               {d.workload.length === 0 ? (
-                <EmptyState title={t("common.no_data")} />
+                <EmptyState icon={<UsersRound className="size-7" aria-hidden />} title={t("common.no_data")} description={t("dash.empty_workload_hint")} />
               ) : (
                 <TableWrap>
                   <table className="w-full text-sm">
-                    <thead className="border-y bg-muted/40">
+                    <thead>
                       <tr>
                         <th className={thCls}>{t("dash.employee")}</th>
                         <th className={thCls}>{t("dash.active")}</th>
@@ -147,7 +156,7 @@ export default function DashboardPage() {
                         <th className={thCls}>{t("dash.nearest")}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y">
+                    <tbody>
                       {d.workload.map((w) => (
                         <tr key={w.user.id} className={cn(w.overdue_tasks > 0 && "bg-destructive/5")}>
                           <td className={tdCls}>
@@ -169,10 +178,10 @@ export default function DashboardPage() {
                 </TableWrap>
               )}
             </Card>
-            <Card className="p-5">
-              <h2 className="mb-4 text-base font-semibold">{t("dash.recent")}</h2>
+            <Card className="p-7">
+              <h2 className="mb-5 text-lg font-semibold">{t("dash.recent")}</h2>
               {d.recent_activity.length === 0 ? (
-                <EmptyState title={t("history.empty")} />
+                <EmptyState icon={<Activity className="size-7" aria-hidden />} title={t("history.empty")} description={t("dash.empty_recent_hint")} />
               ) : (
                 <ul className="space-y-4">
                   {d.recent_activity.map((a) => (

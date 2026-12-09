@@ -168,7 +168,7 @@ function Form({ onClose }: { onClose: () => void }) {
           )}
         </Field>
       )}
-      {hint && <p className="rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary">{hint}</p>}
+      {hint && <p className="rounded-control bg-primary-soft px-3 py-2 text-sm text-primary">{hint}</p>}
 
       <Field label={t("task.deadline")} error={errors.deadline?.message} hint={t("task.deadline_tz", { tz })}>
         {(p) => <Input {...p} type="datetime-local" {...register("deadline")} />}

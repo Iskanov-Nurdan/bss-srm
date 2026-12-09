@@ -109,7 +109,7 @@ export default function DocumentsPage() {
           <>
             <TableWrap>
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40">
+                <thead>
                   <tr>
                     <th className={thCls}>{t("docs.title")}</th>
                     <th className={thCls}>{t("docs.category")}</th>
@@ -119,7 +119,7 @@ export default function DocumentsPage() {
                     <th className={thCls}>{t("docs.updated")}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {q.data.results.map((d) => (
                     <tr key={d.id} className="hover:bg-muted/40">
                       <td className={`${tdCls} max-w-[22rem]`}>

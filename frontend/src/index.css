@@ -19,11 +19,14 @@
   --warning: oklch(0.75 0.14 70);
   --success: oklch(0.66 0.11 165);
   --info: oklch(0.72 0.1 235);
-  --sidebar: oklch(1 0 0);
+  --sidebar: oklch(0.968 0.016 240);
   --sidebar-foreground: oklch(0.42 0.12 250);
   --sidebar-muted: oklch(0.5 0.03 250);
   --sidebar-active: oklch(0.94 0.035 240);
   --ring: oklch(0.68 0.12 245);
+  --shadow-tint: oklch(0.55 0.1 245);
+  --shadow-a: 0.1;
+  --surface-soft: oklch(0.975 0.012 240);
 }
 
 .dark {
@@ -46,6 +49,9 @@
   --sidebar-muted: oklch(0.68 0.02 245);
   --sidebar-active: oklch(0.28 0.045 245);
   --ring: oklch(0.74 0.11 240);
+  --shadow-tint: oklch(0.05 0.02 250);
+  --shadow-a: 0.45;
+  --surface-soft: oklch(0.25 0.022 250);
 }
 
 @theme inline {
@@ -70,6 +76,18 @@
   --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-active: var(--sidebar-active);
   --color-ring: var(--ring);
+  --color-surface-soft: var(--surface-soft);
+
+  --radius-control: 0.875rem;
+  --radius-card: 1.5rem;
+  --radius-panel: 1.75rem;
+  --radius-dialog: 2rem;
+
+  --shadow-soft: 0 1px 2px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.5)),
+    0 10px 28px -12px oklch(from var(--shadow-tint) l c h / var(--shadow-a));
+  --shadow-lift: 0 2px 4px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.6)),
+    0 18px 36px -14px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 1.8));
+  --shadow-pop: 0 24px 60px -16px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 3));
 }
 
 @layer base {
@@ -101,20 +119,66 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+  .lift:hover {
+    transform: none !important;
+  }
+}
+
+/* Мягкий подъём карточек при наведении */
+.lift {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+.lift:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Таблицы: без вертикальных линий, спокойные заголовки, мягкий hover */
+@layer components {
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  thead th {
+    background: transparent;
+  }
+  tbody tr {
+    transition: background-color 0.15s ease;
+  }
+  tbody tr > td {
+    border-top: 1px solid color-mix(in oklch, var(--border) 55%, transparent);
+  }
+  tbody tr:first-child > td {
+    border-top-color: transparent;
+  }
+  tbody tr:hover {
+    background: color-mix(in oklch, var(--primary-soft) 55%, transparent);
+  }
+  tbody tr:hover > td:first-child {
+    border-top-left-radius: 0.875rem;
+    border-bottom-left-radius: 0.875rem;
+  }
+  tbody tr:hover > td:last-child {
+    border-top-right-radius: 0.875rem;
+    border-bottom-right-radius: 0.875rem;
+  }
 }
 
 /* FullCalendar под тему */
 .fc {
-  --fc-border-color: var(--border);
+  --fc-border-color: color-mix(in oklch, var(--border) 60%, transparent);
   --fc-page-bg-color: var(--card);
   --fc-neutral-bg-color: var(--muted);
   --fc-list-event-hover-bg-color: var(--muted);
   --fc-today-bg-color: var(--primary-soft);
-  --fc-button-bg-color: var(--card);
-  --fc-button-border-color: var(--input);
-  --fc-button-text-color: var(--foreground);
-  --fc-button-hover-bg-color: var(--muted);
-  --fc-button-hover-border-color: var(--input);
+  --fc-button-bg-color: var(--primary-soft);
+  --fc-button-border-color: transparent;
+  --fc-button-text-color: var(--primary);
+  --fc-button-hover-bg-color: color-mix(in oklch, var(--primary-soft) 80%, var(--primary));
+  --fc-button-hover-border-color: transparent;
   --fc-button-active-bg-color: var(--primary);
   --fc-button-active-border-color: var(--primary);
   font-size: 0.875rem;
@@ -129,6 +193,26 @@
 }
 .fc .fc-event {
   cursor: pointer;
+  border-radius: 0.5rem;
+  padding: 1px 4px;
+}
+.fc .fc-button {
+  border-radius: 9999px;
+  padding: 0.4rem 0.9rem;
+  font-weight: 500;
+}
+.fc .fc-button-group > .fc-button {
+  border-radius: 0;
+}
+.fc .fc-button-group > .fc-button:first-child {
+  border-radius: 9999px 0 0 9999px;
+}
+.fc .fc-button-group > .fc-button:last-child {
+  border-radius: 0 9999px 9999px 0;
+}
+.fc .fc-scrollgrid {
+  border-radius: 1rem;
+  border-color: transparent;
 }
 .fc .fc-list-event-title a,
 .fc a {

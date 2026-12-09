@@ -6,16 +6,16 @@ type Variant = "default" | "secondary" | "outline" | "ghost" | "destructive";
 type Size = "sm" | "md" | "icon";
 
 const variants: Record<Variant, string> = {
-  default: "bg-primary text-primary-foreground hover:brightness-110 shadow-sm",
+  default: "bg-primary text-primary-foreground shadow-[0_6px_16px_-6px_var(--primary)] hover:-translate-y-px hover:brightness-110 active:translate-y-0",
   secondary: "bg-primary-soft text-primary hover:brightness-95",
-  outline: "border border-input bg-card hover:bg-muted",
-  ghost: "hover:bg-muted",
-  destructive: "bg-destructive text-white hover:brightness-110 shadow-sm",
+  outline: "border border-border bg-card shadow-soft hover:bg-primary-soft/60",
+  ghost: "hover:bg-primary-soft/70",
+  destructive: "bg-destructive text-white shadow-[0_6px_16px_-6px_var(--destructive)] hover:brightness-110",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-8 px-3 text-sm gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
-  icon: "h-9 w-9",
+  sm: "h-9 px-4 text-sm gap-1.5",
+  md: "h-11 px-5 text-sm gap-2",
+  icon: "size-10",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -35,7 +35,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex shrink-0 items-center justify-center rounded-full font-medium whitespace-nowrap transition duration-200 disabled:pointer-events-none disabled:opacity-50",
         variants[variant],
         sizes[size],
         className,

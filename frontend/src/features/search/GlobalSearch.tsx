@@ -116,7 +116,7 @@ export function GlobalSearch() {
     <D.Root open={open} onOpenChange={setOpen}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <D.Content className="fixed top-[8vh] left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-xl border bg-card shadow-2xl outline-none">
+        <D.Content className="fixed top-[8vh] left-1/2 z-50 w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-dialog bg-card shadow-pop outline-none">
           <D.Title className="sr-only">{t("search.open")}</D.Title>
           <D.Description className="sr-only">{t("search.hint")}</D.Description>
           <div className="flex items-center gap-2 border-b px-3">
@@ -166,7 +166,7 @@ export function GlobalSearch() {
                           aria-selected={idx === active}
                           onMouseEnter={() => setActive(idx)}
                           onClick={() => go(r.to)}
-                          className={cn("flex cursor-pointer items-center rounded-lg px-3 py-2 text-sm", idx === active && "bg-muted")}
+                          className={cn("flex cursor-pointer items-center rounded-control px-3 py-2 text-sm", idx === active && "bg-primary-soft")}
                         >
                           {r.node}
                         </div>

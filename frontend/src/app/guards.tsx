@@ -32,7 +32,7 @@ export function Splash() {
   return (
     <div className="flex min-h-dvh items-center justify-center" role="status" aria-label={t("common.loading")}>
       <div className="flex flex-col items-center gap-3">
-        <div className="flex size-12 animate-pulse items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <div className="flex size-12 animate-pulse items-center justify-center rounded-card bg-primary text-primary-foreground">
           <svg viewBox="0 0 32 32" className="size-7" aria-hidden>
             <path d="M9 16.5l4.5 4.5L23 11" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </svg>

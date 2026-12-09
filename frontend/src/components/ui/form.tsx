@@ -2,20 +2,20 @@ import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type Selec
 import { cn } from "@/lib/utils";
 
 const control =
-  "block w-full rounded-lg border border-input bg-card px-3 text-sm placeholder:text-muted-foreground/70 transition focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:border-destructive";
+  "block w-full rounded-control border border-transparent bg-muted/70 px-4 text-sm shadow-[inset_0_0_0_1px_var(--border)] hover:bg-muted placeholder:text-muted-foreground/70 transition focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--destructive)]";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} className={cn(control, "h-10", className)} {...props} />;
+  return <input ref={ref} className={cn(control, "h-11", className)} {...props} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
   { className, ...props },
   ref,
 ) {
-  return <textarea ref={ref} className={cn(control, "min-h-24 py-2", className)} {...props} />;
+  return <textarea ref={ref} className={cn(control, "min-h-24 py-3", className)} {...props} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
@@ -23,7 +23,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select ref={ref} className={cn(control, "h-10 pr-8", className)} {...props}>
+    <select ref={ref} className={cn(control, "h-11 pr-8", className)} {...props}>
       {children}
     </select>
   );
@@ -33,7 +33,7 @@ export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} type="checkbox" className={cn("size-4 rounded border-input accent-[var(--primary)]", className)} {...props} />;
+  return <input ref={ref} type="checkbox" className={cn("size-4 rounded-md border-input accent-[var(--primary)]", className)} {...props} />;
 });
 
 interface FieldProps {
@@ -51,7 +51,7 @@ export function Field({ label, error, hint, required, className, children }: Fie
   const descId = error || hint ? `${id}-desc` : undefined;
   return (
     <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-sm font-medium text-foreground/90">
         {label}
         {required && <span className="ml-0.5 text-destructive" aria-hidden>*</span>}
       </label>
