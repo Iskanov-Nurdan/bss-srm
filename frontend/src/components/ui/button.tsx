@@ -13,9 +13,9 @@ const variants: Record<Variant, string> = {
   destructive: "bg-destructive text-white shadow-[0_6px_16px_-6px_var(--destructive)] hover:brightness-110",
 };
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-4 text-sm gap-1.5",
+  sm: "h-9 max-md:h-11 px-4 text-sm gap-1.5",
   md: "h-11 px-5 text-sm gap-2",
-  icon: "size-10",
+  icon: "size-10 max-md:size-11",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

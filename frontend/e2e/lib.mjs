@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const BASE = process.env.E2E_BASE || "http://localhost:8088";
+export const BASE = process.env.E2E_BASE || "http://localhost:5173";
 export const PASS = process.env.E2E_PASSWORD || "Demo-Pass-12345";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SHOTS = path.resolve(here, "../../docs/screenshots/test");

@@ -21,7 +21,7 @@ export function DropdownContent({ className, align = "end", ...props }: M.Dropdo
 export function DropdownItem({ className, children, ...props }: M.DropdownMenuItemProps & { children: ReactNode }) {
   return (
     <M.Item
-      className={cn("flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm outline-none transition data-[highlighted]:bg-primary-soft", className)}
+      className={cn("flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm max-md:min-h-11 outline-none transition data-[highlighted]:bg-primary-soft", className)}
       {...props}
     >
       {children}

@@ -146,7 +146,7 @@ export default function DocumentDetailPage() {
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Card className="p-5">
           <Tabs label={t("docs.sections")} items={tabs} value={tab} onChange={(v) => url.set({ tab: v })} className="mb-4" />
           {tab === "versions" && (

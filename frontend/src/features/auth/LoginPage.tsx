@@ -75,7 +75,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid min-h-dvh grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <aside className="relative m-3 hidden overflow-hidden rounded-[2.5rem] bg-primary-soft p-12 text-sidebar-foreground lg:flex lg:flex-col lg:justify-between">
         <div
           aria-hidden
@@ -135,7 +135,7 @@ export function LoginPage() {
                       setValue("email", a.email, { shouldValidate: true });
                       setValue("password", DEMO_PASSWORD, { shouldValidate: true });
                     }}
-                    className="rounded-full bg-card px-3 py-1.5 text-xs text-foreground shadow-soft transition hover:-translate-y-px hover:text-primary"
+                    className="rounded-full bg-card px-3 py-1.5 text-xs max-md:min-h-11 text-foreground shadow-soft transition hover:-translate-y-px hover:text-primary"
                   >
                     {a.label}
                   </button>

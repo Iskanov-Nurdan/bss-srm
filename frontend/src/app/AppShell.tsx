@@ -175,7 +175,7 @@ function ProfileMenu() {
   return (
     <DropdownMenu>
       <DropdownTrigger asChild>
-        <button className="flex items-center gap-2 rounded-full p-0.5 transition hover:bg-primary-soft hover:ring-4 hover:ring-primary-soft" aria-label={t("nav.profile_menu")}>
+        <button className="flex items-center gap-2 rounded-full p-0.5 max-md:p-1.5 transition hover:bg-primary-soft hover:ring-4 hover:ring-primary-soft" aria-label={t("nav.profile_menu")}>
           <UserAvatar name={me.full_name} src={me.avatar_url} size={32} />
         </button>
       </DropdownTrigger>

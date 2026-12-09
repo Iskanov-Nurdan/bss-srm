@@ -68,7 +68,7 @@ function KanbanCard({
         {hasTransitions(card) && card.allowed_transitions.length > 0 && (
           <DropdownMenu>
             <DropdownTrigger asChild>
-              <button className="rounded-full p-1.5 text-muted-foreground transition hover:bg-primary-soft hover:text-primary" aria-label={t("kanban.actions", { title: card.title })}>
+              <button className="rounded-full p-1.5 max-md:p-3.5 text-muted-foreground transition hover:bg-primary-soft hover:text-primary" aria-label={t("kanban.actions", { title: card.title })}>
                 <MoreHorizontal className="size-4" aria-hidden />
               </button>
             </DropdownTrigger>

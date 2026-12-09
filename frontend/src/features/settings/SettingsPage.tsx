@@ -93,7 +93,7 @@ function ProfileTab() {
                 role="radio"
                 aria-checked={theme === m}
                 onClick={() => setTheme(m)}
-                className={cn("flex-1 rounded-control border px-3 py-2 text-sm font-medium", theme === m ? "border-primary bg-primary-soft text-primary" : "hover:bg-muted")}
+                className={cn("flex-1 rounded-control border px-3 py-2 text-sm font-medium max-md:min-h-11", theme === m ? "border-primary bg-primary-soft text-primary" : "hover:bg-muted")}
               >
                 {t(`theme.${m}`)}
               </button>
@@ -316,7 +316,7 @@ function RolesTab() {
                 const checked = perms(r).includes(p.codename);
                 const locked = r.code === "super_admin" && p.codename === "roles.manage";
                 return (
-                  <td key={r.code} className="px-3 py-2.5 text-center">
+                  <td key={r.code} className="px-3 py-2.5 max-md:py-3.5 text-center">
                     <Checkbox
                       aria-label={`${r.name}: ${p.name}`}
                       checked={checked}

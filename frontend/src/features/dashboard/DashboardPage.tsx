@@ -131,7 +131,7 @@ export default function DashboardPage() {
             </Card>
           )}
 
-          <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <Card className="overflow-hidden">
               <div className="flex items-center justify-between p-7 pb-3">
                 <h2 className="text-lg font-semibold">{t("dash.workload")}</h2>

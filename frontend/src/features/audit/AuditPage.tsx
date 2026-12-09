@@ -116,7 +116,7 @@ export default function AuditPage() {
                       <Fragment key={a.id}>
                         <tr className="hover:bg-muted/40">
                           <td className={tdCls}>
-                            <button aria-expanded={expanded} aria-label={t("audit.toggle")} className="rounded p-1 hover:bg-muted" onClick={() => setOpen(expanded ? null : a.id)}>
+                            <button aria-expanded={expanded} aria-label={t("audit.toggle")} className="rounded p-1 hover:bg-muted max-md:p-3.5" onClick={() => setOpen(expanded ? null : a.id)}>
                               {expanded ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
                             </button>
                           </td>

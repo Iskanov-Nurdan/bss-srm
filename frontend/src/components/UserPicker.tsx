@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { usersApi } from "@/api/endpoints";
@@ -37,6 +38,8 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
   const [active, setActive] = useState(0);
   const listId = useId();
   const wrap = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const [pos, setPos] = useState<{ host: HTMLElement | null; style: CSSProperties }>({ host: null, style: {} });
   const q = useDebounced(text.trim());
   const canSearch = q.length >= 2 || !!department;
 
@@ -49,11 +52,50 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
-      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+      const n = e.target as Node;
+      if (wrap.current && !wrap.current.contains(n) && !list.current?.contains(n)) setOpen(false);
     };
     document.addEventListener("mousedown", onDoc);
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
+
+  // Позиционирование списка: внутри диалога рендерим в сам диалог (не обрезается его прокруткой),
+  // flip вверх, если снизу мало места, max-height ограничен видимой областью.
+  const place = useCallback(() => {
+    const w = wrap.current;
+    if (!w) return;
+    const r = w.getBoundingClientRect();
+    const host = w.closest<HTMLElement>('[role="dialog"]');
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const up = below < 180 && above > below;
+    const maxHeight = Math.max(96, Math.min(240, up ? above : below));
+    if (!host) {
+      setPos({ host: null, style: { maxHeight, ...(up ? { bottom: "100%", marginBottom: 4 } : { top: "100%", marginTop: 4 }) } });
+      return;
+    }
+    const h = host.getBoundingClientRect();
+    setPos({
+      host,
+      style: {
+        position: "absolute",
+        left: r.left - h.left,
+        width: r.width,
+        maxHeight,
+        ...(up ? { bottom: h.bottom - r.top + 4 } : { top: r.bottom - h.top + 4 }),
+      },
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) return;
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open, place, value.length, text]);
 
   const selectedIds = new Set(value.map((u) => u.id));
   const options = data.filter((u) => !selectedIds.has(u.id) && !exclude.includes(u.id));
@@ -81,6 +123,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
   };
 
   const single = !multiple && value[0];
+  const wrapList = (ul: React.ReactElement) => (pos.host ? createPortal(ul, pos.host) : ul);
 
   return (
     <div ref={wrap} className="relative">
@@ -99,7 +142,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
               <button
                 type="button"
                 aria-label={t("common.remove_item", { name: u.full_name })}
-                className="rounded-full p-0.5 hover:bg-border"
+                data-touch-ok="expanded hit area" className="relative rounded-full p-0.5 hover:bg-border after:absolute after:-inset-3.5 after:content-['']"
                 onClick={() => onChange(value.filter((x) => x.id !== u.id))}
               >
                 <X className="size-3" aria-hidden />
@@ -129,11 +172,13 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
           />
         )}
       </div>
-      {open && !disabled && (
+      {open && !disabled && wrapList(
         <ul
+          ref={list}
           id={listId}
           role="listbox"
-          className="absolute z-40 mt-1 max-h-60 w-full overflow-auto rounded-2xl border border-border/60 bg-card p-1.5 shadow-pop"
+          style={pos.style}
+          className={cn("z-[60] overflow-auto rounded-2xl border border-border/60 bg-card p-1.5 shadow-pop", !pos.host && "absolute w-full")}
         >
           {!canSearch && <li className="px-3 py-2 text-sm text-muted-foreground">{t("picker.min_chars")}</li>}
           {canSearch && isFetching && <li className="px-3 py-2 text-sm text-muted-foreground">{t("common.loading")}</li>}
@@ -148,7 +193,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(u)}
               onMouseEnter={() => setActive(i)}
-              className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm", i === active && "bg-muted")}
+              className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm max-md:min-h-11", i === active && "bg-muted")}
             >
               <UserAvatar name={u.full_name} src={u.avatar_url} size={24} />
               <span className="min-w-0">
@@ -159,7 +204,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
               </span>
             </li>
           ))}
-        </ul>
+        </ul>,
       )}
     </div>
   );

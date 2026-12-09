@@ -261,3 +261,48 @@
 .fab-in {
   animation: fab-in 0.25s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
+
+/* Touch-зоны на мобильных: строка с чекбоксом/радио кликабельна целиком и не ниже 44px */
+@media (max-width: 767.98px) {
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 2.75rem;
+  }
+}
+
+/* Date/time inputs: единая высота с Input, иконка календаря по центру */
+input[type="date"],
+input[type="datetime-local"],
+input[type="time"],
+input[type="month"] {
+  min-height: 2.75rem;
+  line-height: 1.25rem;
+}
+input[type="date"]::-webkit-calendar-picker-indicator,
+input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+input[type="time"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0.25rem;
+  cursor: pointer;
+  opacity: 0.65;
+}
+input[type="date"]::-webkit-datetime-edit,
+input[type="datetime-local"]::-webkit-datetime-edit {
+  padding: 0;
+}
+
+/* FullCalendar: тулбар на узких экранах и touch-кнопки */
+@media (max-width: 767.98px) {
+  .fc .fc-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .fc .fc-toolbar-chunk {
+    display: flex;
+    justify-content: center;
+  }
+  .fc .fc-button {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}

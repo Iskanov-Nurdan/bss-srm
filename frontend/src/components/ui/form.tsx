@@ -1,4 +1,5 @@
 import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const control =
@@ -18,14 +19,25 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
   return <textarea ref={ref} className={cn(control, "min-h-24 py-3", className)} {...props} />;
 });
 
+/**
+ * Select: нативный <select> (a11y, клавиатура, мобильный picker, RHF register) с appearance:none и собственной
+ * стрелкой ChevronDown, центрированной по вертикали. className (ширина, отступы) применяется к обёртке.
+ */
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
   { className, children, ...props },
   ref,
 ) {
   return (
-    <select ref={ref} className={cn(control, "h-11 pr-8", className)} {...props}>
-      {children}
-    </select>
+    <div className={cn("relative block w-full text-foreground", className)} data-select-wrap>
+      <select ref={ref} className={cn(control, "h-11 cursor-pointer appearance-none truncate py-0 pr-10 text-inherit")} {...props}>
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden
+        data-select-arrow
+        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
   );
 });
 
@@ -33,7 +45,7 @@ export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInp
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} type="checkbox" className={cn("size-4 rounded-md border-input accent-[var(--primary)]", className)} {...props} />;
+  return <input ref={ref} type="checkbox" className={cn("size-4 max-md:size-5 rounded-md border-input accent-[var(--primary)]", className)} {...props} />;
 });
 
 interface FieldProps {

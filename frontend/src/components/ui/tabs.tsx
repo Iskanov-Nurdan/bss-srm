@@ -32,7 +32,7 @@ export function Tabs<T extends string>({
             type="button"
             onClick={() => onChange(it.value)}
             className={cn(
-              "shrink-0 rounded-full px-4 py-2 text-sm font-medium whitespace-nowrap transition",
+              "shrink-0 rounded-full px-4 py-2 text-sm font-medium max-md:min-h-11 whitespace-nowrap transition",
               active ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground",
             )}
           >

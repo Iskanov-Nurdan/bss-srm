@@ -67,7 +67,7 @@ function SortTh({ label, field, ordering, onSort }: { label: string; field: stri
   const desc = ordering === `-${field}`;
   return (
     <th className={thCls} aria-sort={active ? (desc ? "descending" : "ascending") : "none"}>
-      <button className="inline-flex items-center gap-1 uppercase hover:text-foreground" onClick={() => onSort(active && !desc ? `-${field}` : field)}>
+      <button className="inline-flex items-center gap-1 uppercase hover:text-foreground max-md:min-h-11" onClick={() => onSort(active && !desc ? `-${field}` : field)}>
         {label}
         {active && (desc ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />)}
       </button>
