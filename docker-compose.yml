@@ -192,7 +192,10 @@ services:
   # Собранный SPA + проксирование /api, /admin, /ws, /static - единственная публичная точка входа.
   # (для разработки фронта с HMR: docker compose --profile ui up -d frontend -> http://localhost:5173)
   nginx:
-    build: { context: ., dockerfile: deploy/nginx/Dockerfile }
+    build:
+      context: .
+      dockerfile: deploy/nginx/Dockerfile
+      args: { VITE_DEMO_LOGINS: "true", VITE_DEMO_PASSWORD: "${SEED_PASSWORD:-Demo-Pass-12345}" }
     image: crm-nginx:dev
     restart: unless-stopped
     logging: *logging

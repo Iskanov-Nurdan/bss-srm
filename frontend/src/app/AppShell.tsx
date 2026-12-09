@@ -303,7 +303,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       <aside
         className={cn(
-          "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col bg-sidebar transition-[width] md:flex",
+          "sticky top-0 z-30 hidden h-dvh shrink-0 flex-col border-r border-border bg-sidebar transition-[width] md:flex",
           collapsed ? "w-[68px]" : "w-64",
         )}
       >

@@ -11,7 +11,7 @@ function readTheme(): ThemeMode {
   } catch {
     /* ignore */
   }
-  return "system";
+  return "light";
 }
 
 export function applyTheme(mode: ThemeMode) {

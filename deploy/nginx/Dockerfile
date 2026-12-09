@@ -8,6 +8,10 @@ RUN --mount=type=cache,target=/root/.npm npm ci --fetch-retries=8 --fetch-retry-
 COPY frontend/ ./
 ARG VITE_API_URL=/api/v1
 ENV VITE_API_URL=$VITE_API_URL
+# демо-подсказка на странице входа: только dev-compose передаёт true
+ARG VITE_DEMO_LOGINS=false
+ARG VITE_DEMO_PASSWORD=
+ENV VITE_DEMO_LOGINS=$VITE_DEMO_LOGINS VITE_DEMO_PASSWORD=$VITE_DEMO_PASSWORD
 RUN npm run build
 
 FROM nginx:1.27-alpine
