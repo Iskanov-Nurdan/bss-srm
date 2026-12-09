@@ -98,3 +98,11 @@
 
 - [x] BUG-2: `EventDialog` шлёт `location: ""` вместо `null`; в `calendar.event.test.tsx` снят `it.fails`.
 - [x] BUG-3: inline-скрипт темы вынесен в `public/theme-init.js` (синхронно в `<head>`); CSP не менялся. Дополнительно `src/zodConfig.ts` (`z.config({ jitless: true })`) убирает CSP-нарушение `eval` от zod 4.
+
+## Адаптивная навигация
+- [x] Единый источник пунктов `src/app/nav.tsx` (`NAV`, `visibleNav` с учётом прав, `useBadges`); сайдбар и нижняя панель используют одни данные.
+- [x] `src/app/BottomNav.tsx` (< 768px, только в `AppShell`): Главная, Задачи, Документы, Календарь + «Ещё» (bottom sheet со всеми остальными разделами, профиль, выход, тема). Активный пункт по маршруту, `aria-current`, safe-area, touch-цели >= 44px, анимированная «таблетка». Кнопка ☰ и мобильный drawer удалены.
+- [x] FAB (`src/app/Fab.tsx`, `src/app/pageAction.ts`): страница регистрирует действие хуком `usePageAction({ icon, label, onClick })` (`null` — действия нет); по умолчанию «Создать задачу» при `tasks.create`. Документы — загрузка, Календарь — событие, Отделы / Сотрудники — создание (по правам); карточки задачи и документа — без FAB.
+- [x] 768–1024px — компактный сайдбар (иконки, `title`/`aria-label`), >= 1024px — полный сайдбар с ручным сворачиванием; нижний отступ `main` учитывает панель, safe area и FAB.
+- [x] Невидимые scrollbar глобально (`index.css`), прокрутка работает; `viewport-fit=cover`.
+- [x] Тесты `src/test/bottomnav.test.tsx` (BottomNav, FAB); проверка на 320/375/768/1024/1440px — `e2e/responsive.mjs`, скриншоты в `docs/screenshots/responsive/`.

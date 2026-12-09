@@ -84,7 +84,7 @@ export default function TasksAllPage() {
         title={t("nav.all_tasks")}
         actions={
           canCreate && (
-            <Button onClick={() => setTaskDialog(true)}>
+            <Button className="max-md:hidden!" onClick={() => setTaskDialog(true)}>
               <Plus className="size-4" aria-hidden />
               {t("task.create")}
             </Button>

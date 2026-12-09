@@ -19,6 +19,7 @@ import { UserIdPicker } from "@/components/UserPicker";
 import { fromOrgTzToUtc, toOrgTz, useOrgTz } from "@/lib/dates";
 import { toastError } from "@/lib/form";
 import { useCan, useDocumentTitle, useUrlState, useVisibleDepartments } from "@/lib/hooks";
+import { usePageAction } from "@/app/pageAction";
 import { EventDialog, type EventDraft } from "./EventDialog";
 import { t } from "@/i18n";
 
@@ -70,6 +71,7 @@ export default function CalendarPage() {
   const departments = useVisibleDepartments();
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [dialog, setDialog] = useState<{ eventId?: string | null; draft?: EventDraft } | null>(null);
+  usePageAction(canCreate ? { icon: Plus, label: t("cal.create"), onClick: () => setDialog({ draft: { all_day: false, start: "", end: "" } }) } : null);
   const calRef = useRef<FullCalendar>(null);
 
   const kinds = [url.get("events") === "1" ? "event" : "", url.get("deadlines") === "1" ? "task_deadline" : ""].filter(Boolean);
@@ -137,7 +139,7 @@ export default function CalendarPage() {
         title={t("nav.calendar")}
         actions={
           canCreate && (
-            <Button onClick={() => setDialog({ draft: { all_day: false, start: "", end: "" } })}>
+            <Button className="max-md:hidden!" onClick={() => setDialog({ draft: { all_day: false, start: "", end: "" } })}>
               <Plus className="size-4" aria-hidden />
               {t("cal.create")}
             </Button>

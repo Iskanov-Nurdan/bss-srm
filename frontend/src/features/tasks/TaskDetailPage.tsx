@@ -15,6 +15,7 @@ import { UserChip } from "@/components/UserAvatar";
 import { UserPicker } from "@/components/UserPicker";
 import { formatDateTime, useOrgTz } from "@/lib/dates";
 import { toastError } from "@/lib/form";
+import { usePageAction } from "@/app/pageAction";
 import { useDocumentTitle, useMe, useUrlState } from "@/lib/hooks";
 import { needsDialog, taskNumber, TransitionDialog, useTransition } from "./common";
 import { AssignDialog, TaskEditDialog } from "./TaskDialogs";
@@ -48,6 +49,7 @@ export default function TaskDetailPage() {
 
   const q = useQuery({ queryKey: ["task", id], queryFn: () => tasksApi.get(id) });
   const task = q.data;
+  usePageAction(null);
   useDocumentTitle(task ? `${taskNumber(task.number)} ${task.title}` : t("nav.all_tasks"));
   const transition = useTransition();
 

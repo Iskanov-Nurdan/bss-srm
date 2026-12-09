@@ -12,6 +12,7 @@ import { formatDate, useOrgTz } from "@/lib/dates";
 import { useCan, useDebouncedValue, useDocumentTitle, useUrlState, useVisibleDepartments } from "@/lib/hooks";
 import { formatBytes } from "@/lib/utils";
 import { ConfidentialityBadge } from "./common";
+import { usePageAction } from "@/app/pageAction";
 import { UploadDialog } from "./UploadDialog";
 import { t } from "@/i18n";
 
@@ -27,6 +28,7 @@ export default function DocumentsPage() {
   const departments = useVisibleDepartments();
   const cats = useQuery({ queryKey: ["categories"], queryFn: () => categoriesApi.list(), staleTime: 60_000 });
   const [uploading, setUploading] = useState(false);
+  usePageAction(canUpload ? { icon: Upload, label: t("docs.upload"), onClick: () => setUploading(true) } : null);
   const [text, setText] = useState(url.get("search"));
   const debounced = useDebouncedValue(text, 300);
   const urlSearch = url.get("search");
@@ -54,7 +56,7 @@ export default function DocumentsPage() {
               </Link>
             )}
             {canUpload && (
-              <Button onClick={() => setUploading(true)}>
+              <Button className="max-md:hidden!" onClick={() => setUploading(true)}>
                 <Upload className="size-4" aria-hidden />
                 {t("docs.upload")}
               </Button>

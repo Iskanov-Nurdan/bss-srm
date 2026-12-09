@@ -53,7 +53,7 @@ function ProfileTab() {
     }
   };
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
       <Card className="p-5">
         <h2 className="mb-4 text-base font-semibold">{t("settings.profile")}</h2>
         <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">

@@ -13,10 +13,12 @@ interface Props {
   footer?: ReactNode;
   /** side — выезжающая панель (drawer) справа. */
   side?: boolean;
+  /** bottom — bottom sheet (мобильное меню «Ещё»). */
+  bottom?: boolean;
   className?: string;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, side, className }: Props) {
+export function Dialog({ open, onOpenChange, title, description, children, footer, side, bottom, className }: Props) {
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
@@ -25,7 +27,9 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           aria-describedby={description ? undefined : undefined}
           className={cn(
             "fixed z-50 flex flex-col bg-card shadow-pop outline-none",
-            side
+            bottom
+              ? "inset-x-0 bottom-0 max-h-[88dvh] w-full rounded-t-dialog pb-[env(safe-area-inset-bottom)]"
+              : side
               ? "inset-y-0 right-0 w-full max-w-xl rounded-l-dialog"
               : "top-1/2 left-1/2 max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-dialog",
             className,

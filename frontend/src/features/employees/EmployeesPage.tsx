@@ -10,6 +10,7 @@ import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, TableWrap, t
 import { Pagination } from "@/components/ui/pagination";
 import { UserAvatar } from "@/components/UserAvatar";
 import { useCan, useDebouncedValue, useDocumentTitle, useUrlState, useVisibleDepartments } from "@/lib/hooks";
+import { usePageAction } from "@/app/pageAction";
 import { UserFormDialog } from "./UserFormDialog";
 import { t } from "@/i18n";
 
@@ -22,6 +23,7 @@ export default function EmployeesPage() {
   const canManage = useCan("users.manage");
   const departments = useVisibleDepartments();
   const [creating, setCreating] = useState(false);
+  usePageAction(canManage ? { icon: Plus, label: t("emp.create"), onClick: () => setCreating(true) } : null);
   const [text, setText] = useState(url.get("search"));
   const debounced = useDebouncedValue(text, 300);
   const urlSearch = url.get("search");
@@ -41,7 +43,7 @@ export default function EmployeesPage() {
         title={t("nav.employees")}
         actions={
           canManage && (
-            <Button onClick={() => setCreating(true)}>
+            <Button className="max-md:hidden!" onClick={() => setCreating(true)}>
               <Plus className="size-4" aria-hidden />
               {t("emp.create")}
             </Button>

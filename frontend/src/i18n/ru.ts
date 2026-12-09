@@ -67,6 +67,10 @@ export const ru = {
   "nav.collapse": "Свернуть меню",
   "nav.expand": "Развернуть меню",
   "nav.open_menu": "Открыть меню",
+  "nav.tab_tasks": "Задачи",
+  "nav.bottom": "Основная навигация",
+  "nav.more": "Ещё",
+  "nav.more_title": "Все разделы",
   "nav.profile_menu": "Меню профиля",
 
   // ---- тема ----

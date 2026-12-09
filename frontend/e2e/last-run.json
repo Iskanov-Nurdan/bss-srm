@@ -1,107 +1,107 @@
 {
-  "at": "2026-12-09T08:34:04.739Z",
+  "at": "2026-12-09T08:57:19.581Z",
   "results": [
     {
       "name": "login:director",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 3540
+      "ms": 2426
     },
     {
       "name": "login:head",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2703
+      "ms": 1913
     },
     {
       "name": "login:emp",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2682
+      "ms": 2177
     },
     {
       "name": "login:observer",
       "ok": true,
       "note": "меню: Главная,ЗАДАЧИ,Мои задачи,Все задачи,Kanban,Просрочено,ОРГАНИЗАЦИЯ,Отделы,Сотрудники,Документы,Календарь,КОНТРОЛЬ",
-      "ms": 2761
+      "ms": 1919
     },
     {
       "name": "login:wrong-password-and-route-guard",
       "ok": true,
       "note": "",
-      "ms": 4080
+      "ms": 3242
     },
     {
       "name": "task:create-assign-start-review-return-complete",
       "ok": true,
       "note": "done; история содержит причину возврата",
-      "ms": 36538
+      "ms": 8407
     },
     {
       "name": "task:comment-and-ws-notification",
       "ok": true,
       "note": "WS-уведомление получено",
-      "ms": 7116
+      "ms": 7171
     },
     {
       "name": "kanban:drag-assigned-to-in_progress",
       "ok": true,
       "note": "drag → in_progress",
-      "ms": 2738
+      "ms": 2169
     },
     {
       "name": "documents:upload-version-preview-download",
       "ok": true,
-      "note": "doc 61a7312a-a5a9-4cb6-8735-a52e28dfc1d6, версии 1+2, скачивание v2 ок",
-      "ms": 4577
+      "note": "doc 4fd41ed6-bfa2-4c76-bcad-8e4e8a9a953c, версии 1+2, скачивание v2 ок",
+      "ms": 4805
     },
     {
       "name": "documents:image-preview",
       "ok": true,
       "note": "картинка отображается",
-      "ms": 2198
+      "ms": 1605
     },
     {
       "name": "documents:idor-confidential-hidden-from-it-employee",
       "ok": true,
       "note": "скрыто 2 конфиденциальных документов (GET/download/inline/access/version, UI)",
-      "ms": 5344
+      "ms": 5226
     },
     {
       "name": "calendar:create-event-and-view",
       "ok": true,
       "note": "событие создано и показано",
-      "ms": 3536
+      "ms": 3575
     },
     {
       "name": "calendar:create-event-without-location(BUG)",
       "ok": true,
       "note": "",
-      "ms": 1982
+      "ms": 1876
     },
     {
       "name": "reports:view-and-export-xlsx-pdf-csv",
       "ok": true,
-      "note": "размеры: {\"XLSX\":5600,\"PDF\":16103,\"CSV\":790}",
-      "ms": 5689
+      "note": "размеры: {\"XLSX\":5601,\"PDF\":16181,\"CSV\":790}",
+      "ms": 6374
     },
     {
       "name": "audit:director-sees-log-and-employee-cannot",
       "ok": true,
       "note": "",
-      "ms": 2288
+      "ms": 16359
     },
     {
       "name": "observer:read-only",
       "ok": true,
       "note": "кнопка «Задача» у наблюдателя: 0",
-      "ms": 1655
+      "ms": 1648
     },
     {
       "name": "mobile:375-key-pages",
       "ok": true,
       "note": "горизонтального переполнения нет",
-      "ms": 15534
+      "ms": 14782
     }
   ],
   "consoleErrors": {

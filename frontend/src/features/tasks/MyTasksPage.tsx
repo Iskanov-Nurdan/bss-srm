@@ -56,7 +56,7 @@ export default function MyTasksPage() {
                 {t("task.show_all_groups")}
               </Button>
             )}
-            {canCreate && <Button onClick={() => setTaskDialog(true)}>{t("task.create")}</Button>}
+            {canCreate && <Button className="max-md:hidden!" onClick={() => setTaskDialog(true)}>{t("task.create")}</Button>}
           </>
         }
       />

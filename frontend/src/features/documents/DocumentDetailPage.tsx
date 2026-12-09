@@ -16,6 +16,7 @@ import { StatusBadge } from "@/components/badges";
 import { UserChip } from "@/components/UserAvatar";
 import { formatDateTime, useOrgTz } from "@/lib/dates";
 import { toastError } from "@/lib/form";
+import { usePageAction } from "@/app/pageAction";
 import { useDocumentTitle, useOrganization, useUrlState } from "@/lib/hooks";
 import { formatBytes } from "@/lib/utils";
 import { ConfidentialityBadge } from "./common";
@@ -39,6 +40,7 @@ export default function DocumentDetailPage() {
 
   const q = useQuery({ queryKey: ["document", id], queryFn: () => documentsApi.get(id) });
   const doc = q.data;
+  usePageAction(null);
   useDocumentTitle(doc?.title ?? t("nav.documents"));
 
   const archive = useMutation({

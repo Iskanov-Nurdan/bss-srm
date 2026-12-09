@@ -22,13 +22,11 @@ export function applyTheme(mode: ThemeMode) {
 interface UiState {
   theme: ThemeMode;
   sidebarCollapsed: boolean;
-  mobileNavOpen: boolean;
   searchOpen: boolean;
   taskDialogOpen: boolean;
   setTaskDialog: (v: boolean) => void;
   setTheme: (m: ThemeMode) => void;
   toggleSidebar: () => void;
-  setMobileNav: (v: boolean) => void;
   setSearchOpen: (v: boolean) => void;
 }
 
@@ -41,7 +39,6 @@ export const useUiStore = create<UiState>((set, get) => ({
       return false;
     }
   })(),
-  mobileNavOpen: false,
   searchOpen: false,
   taskDialogOpen: false,
   setTaskDialog: (taskDialogOpen) => set({ taskDialogOpen }),
@@ -63,7 +60,6 @@ export const useUiStore = create<UiState>((set, get) => ({
     }
     set({ sidebarCollapsed: v });
   },
-  setMobileNav: (mobileNavOpen) => set({ mobileNavOpen }),
   setSearchOpen: (searchOpen) => set({ searchOpen }),
 }));
 

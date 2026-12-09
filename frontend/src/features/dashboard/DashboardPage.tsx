@@ -70,7 +70,7 @@ export default function DashboardPage() {
         description={<span className="first-letter:uppercase">{formatInTimeZone(new Date(), tz, "EEEE, d MMMM yyyy", { locale: ru })}</span>}
         actions={
           canCreate && (
-            <Button onClick={() => setTaskDialog(true)}>
+            <Button className="max-md:hidden!" onClick={() => setTaskDialog(true)}>
               <Plus className="size-4" aria-hidden />
               {t("dash.quick_create")}
             </Button>

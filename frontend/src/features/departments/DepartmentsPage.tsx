@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { UserChip } from "@/components/UserAvatar";
 import { useCan, useDocumentTitle } from "@/lib/hooks";
+import { usePageAction } from "@/app/pageAction";
 import { DepartmentFormDialog } from "./DepartmentFormDialog";
 import { t } from "@/i18n";
 
@@ -15,6 +16,7 @@ export default function DepartmentsPage() {
   useDocumentTitle(t("nav.departments"));
   const canManage = useCan("departments.manage");
   const [editing, setEditing] = useState<Department | "new" | null>(null);
+  usePageAction(canManage ? { icon: Plus, label: t("dept.create"), onClick: () => setEditing("new") } : null);
   const q = useQuery({ queryKey: ["departments"], queryFn: () => departmentsApi.list() });
 
   return (
@@ -23,7 +25,7 @@ export default function DepartmentsPage() {
         title={t("nav.departments")}
         actions={
           canManage && (
-            <Button onClick={() => setEditing("new")}>
+            <Button className="max-md:hidden!" onClick={() => setEditing("new")}>
               <Plus className="size-4" aria-hidden />
               {t("dept.create")}
             </Button>
