@@ -1,0 +1,7 @@
+{
+  "name": "crm-e2e",
+  "private": true,
+  "type": "module",
+  "description": "E2E на живом стеке (playwright-core + системный Chrome). Запуск: npm i && node run.mjs",
+  "dependencies": { "playwright-core": "^1.49.0" }
+}
