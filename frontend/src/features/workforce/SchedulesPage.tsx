@@ -117,6 +117,7 @@ function ScheduleDialog({
           )}
         </Field>
         <Tabs
+          fill
           label={t("sched.kind")}
           value={v.kind}
           onChange={(k) => set("kind", k)}
@@ -535,7 +536,7 @@ export default function SchedulesPage() {
               <p className="text-sm text-muted-foreground">
                 {t(`sched.kind.${s.kind}`)}: {describe(s)}
               </p>
-              <p className="flex items-center gap-1.5 text-sm tabular-nums">
+              <p className="flex flex-wrap items-center gap-x-1.5 text-sm tabular-nums">
                 {s.start_time}–{s.end_time}
                 {s.overnight && (
                   <Moon className="size-3.5 text-muted-foreground" aria-label={t("sched.overnight")} />
