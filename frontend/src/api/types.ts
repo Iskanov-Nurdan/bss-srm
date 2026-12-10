@@ -90,6 +90,14 @@ export const NOTIFICATION_TYPES = [
   "document_uploaded",
   "event_invited",
   "event_reminder",
+  "shift_assigned",
+  "shift_changed",
+  "swap_requested",
+  "swap_peer_accepted",
+  "swap_decided",
+  "overtime_requested",
+  "overtime_decided",
+  "attendance_missing",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -114,6 +122,13 @@ export const PERMISSION_CODES = [
   "reports.export",
   "audit.view",
   "dashboard.org",
+  "companies.manage",
+  "checkpoints.manage",
+  "checkpoints.display",
+  "schedules.manage",
+  "timesheet.view",
+  "timesheet.manage",
+  "overtime.approve",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
@@ -138,6 +153,15 @@ export const AUDIT_OBJECT_TYPES = [
   "category",
   "report",
   "auth",
+  "company",
+  "branch",
+  "checkpoint",
+  "schedule",
+  "shift",
+  "attendance",
+  "timesheet",
+  "overtime",
+  "swap",
 ] as const;
 export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];
 
@@ -178,6 +202,30 @@ export const AUDIT_ACTIONS = [
   "category.updated",
   "category.access_changed",
   "report.exported",
+  "company.created",
+  "company.updated",
+  "branch.created",
+  "branch.updated",
+  "checkpoint.created",
+  "checkpoint.updated",
+  "checkpoint.secret_rotated",
+  "schedule.created",
+  "schedule.updated",
+  "schedule.assigned",
+  "schedule.unassigned",
+  "shift.created",
+  "shift.updated",
+  "shift.cancelled",
+  "shift.generated",
+  "shift.imported",
+  "shift.exported",
+  "attendance.manual_mark",
+  "timesheet.adjusted",
+  "timesheet.period_closed",
+  "timesheet.period_reopened",
+  "timesheet.exported",
+  "overtime.decided",
+  "swap.decided",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -765,6 +813,11 @@ export interface NotificationPayload {
   version?: number;
   event_id?: UUID;
   start_at?: ISODateTime;
+  shift_id?: UUID;
+  date?: ISODate;
+  swap_id?: UUID;
+  overtime_id?: UUID;
+  status?: string;
 }
 export interface AppNotification {
   id: UUID;

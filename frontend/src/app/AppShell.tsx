@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronsLeft, ClipboardList, LogOut, Plus, Search, Settings } from "lucide-react";
@@ -49,12 +49,37 @@ const navCls = (isActive: boolean, collapsed: boolean) =>
     collapsed && "justify-center pr-1.5",
   );
 
+function NavSearch({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="relative px-3 pt-3">
+      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-6.5 mt-1.5 size-4 -translate-y-1/2 text-sidebar-muted" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && onChange("")}
+        placeholder={t("nav.search")}
+        aria-label={t("nav.search")}
+        className="h-10 w-full rounded-full bg-card pr-3 pl-9 text-sm text-sidebar-foreground shadow-soft placeholder:text-sidebar-muted focus-visible:outline-2 focus-visible:outline-primary"
+      />
+    </div>
+  );
+}
+
 function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const me = useAuthStore((s) => s.me)!;
   const badges = useBadges();
+  const [query, setQuery] = useState("");
+  const q = collapsed ? "" : query.trim().toLowerCase();
+  const groups = visibleNav(me.permissions)
+    .map((g) => ({ ...g, items: q ? g.items.filter((i) => i.label.toLowerCase().includes(q)) : g.items }))
+    .filter((g) => g.items.length);
   return (
+    <>
+    {!collapsed && <NavSearch value={query} onChange={setQuery} />}
     <nav aria-label={t("nav.main")} className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-      {visibleNav(me.permissions).map((group, gi) => (
+      {groups.length === 0 && <p className="px-3 text-sm text-sidebar-muted">{t("nav.search_empty")}</p>}
+      {groups.map((group, gi) => (
         <div key={gi} className="space-y-1">
           {group.title && !collapsed && (
             <p className="px-3 pb-1.5 text-xs font-semibold tracking-wider text-sidebar-muted uppercase">{group.title}</p>
@@ -93,6 +118,7 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
         </div>
       ))}
     </nav>
+    </>
   );
 }
 

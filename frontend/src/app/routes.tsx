@@ -22,6 +22,18 @@ const ReportsPage = lazy(() => import("@/features/reports/ReportsPage"));
 const NotificationsPage = lazy(() => import("@/features/notifications/NotificationsPage"));
 const AuditPage = lazy(() => import("@/features/audit/AuditPage"));
 const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
+const MySchedulePage = lazy(() => import("@/features/workforce/MySchedulePage"));
+const MySwapsPage = lazy(() => import("@/features/workforce/SwapsPage").then((m) => ({ default: m.MySwapsPage })));
+const SwapApprovalsPage = lazy(() => import("@/features/workforce/SwapsPage"));
+const CheckinPage = lazy(() => import("@/features/workforce/CheckinPage"));
+const CompaniesPage = lazy(() => import("@/features/workforce/CompaniesPage"));
+const BranchesPage = lazy(() => import("@/features/workforce/BranchesPage"));
+const ShiftsPage = lazy(() => import("@/features/workforce/ShiftsPage"));
+const TimesheetPage = lazy(() => import("@/features/workforce/TimesheetPage"));
+const SchedulesPage = lazy(() => import("@/features/workforce/SchedulesPage"));
+const QrDisplayPage = lazy(() => import("@/features/workforce/QrDisplayPage"));
+const CheckpointsPage = lazy(() => import("@/features/workforce/CheckpointsPage"));
+const OvertimePage = lazy(() => import("@/features/workforce/OvertimePage"));
 
 export function AppRoutes() {
   return (
@@ -48,6 +60,18 @@ export function AppRoutes() {
           <Route path="/notifications" element={<NotificationsPage />} />
           <Route path="/audit" element={<RequirePermission perm="audit.view"><AuditPage /></RequirePermission>} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/me/schedule" element={<MySchedulePage />} />
+          <Route path="/me/swaps" element={<MySwapsPage />} />
+          <Route path="/checkin" element={<CheckinPage />} />
+          <Route path="/staff/companies" element={<RequirePermission perm="companies.manage"><CompaniesPage /></RequirePermission>} />
+          <Route path="/staff/branches" element={<RequirePermission perm="companies.manage"><BranchesPage /></RequirePermission>} />
+          <Route path="/work/shifts" element={<ShiftsPage />} />
+          <Route path="/work/timesheet" element={<TimesheetPage />} />
+          <Route path="/work/schedules" element={<RequirePermission perm="schedules.manage"><SchedulesPage /></RequirePermission>} />
+          <Route path="/work/qr" element={<RequirePermission perm="checkpoints.display"><QrDisplayPage /></RequirePermission>} />
+          <Route path="/work/checkpoints" element={<RequirePermission perm="checkpoints.manage"><CheckpointsPage /></RequirePermission>} />
+          <Route path="/work/overtime" element={<OvertimePage />} />
+          <Route path="/work/swaps" element={<RequirePermission perm="overtime.approve"><SwapApprovalsPage /></RequirePermission>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
