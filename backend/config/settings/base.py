@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.notifications",
     "apps.reports",
     "apps.audit",
+    "apps.timekeeping",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -180,6 +181,7 @@ THROTTLE_RATES = {
     "login_email_fail": (10, 3600),
     "refresh": (30, 60),
     "avatar": (120, 60),
+    "attendance_scan": (10, 60),
 }
 MAX_CONCURRENT_DOWNLOADS = 3
 
@@ -226,6 +228,11 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(hour=3, minute=10),
     },
     "flush-expired-tokens": {"task": "accounts.flush_expired_tokens", "schedule": crontab(hour=3, minute=20)},
+    "timekeeping-recompute": {"task": "timekeeping.recompute_recent", "schedule": crontab(minute=7)},
+    "timekeeping-missing-marks": {
+        "task": "timekeeping.notify_missing_marks",
+        "schedule": crontab(minute="*/5"),
+    },
     "cleanup-orphan-files": {
         "task": "common.cleanup_orphan_files",
         "schedule": crontab(hour=4, minute=0, day_of_week="sunday"),

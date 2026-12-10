@@ -24,5 +24,6 @@ THROTTLE_RATES = {
     "login_email_fail": (10, 3600),
     "refresh": (100000, 60),
     "avatar": (100000, 60),
+    "attendance_scan": (100000, 60),
 }
 SECURE_SSL_REDIRECT = False

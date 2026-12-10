@@ -36,6 +36,14 @@ PERMISSIONS = [
     ("reports.export", "Экспорт отчётов", "Экспорт XLSX/PDF/CSV"),
     ("audit.view", "Просмотр аудита", "Журнал действий"),
     ("dashboard.org", "Dashboard организации", "Dashboard по организации или отделу"),
+    # Рабочее время (WORKFORCE §3.4)
+    ("companies.manage", "Управление компаниями и филиалами", "Юрлица и филиалы"),
+    ("checkpoints.manage", "Управление точками отметки", "Точки отметки и их QR-секреты"),
+    ("checkpoints.display", "Показ QR у входа", "Экран с QR-кодом для отметки"),
+    ("schedules.manage", "Управление графиками и сменами", "Графики, назначения, смены в своих отделах"),
+    ("timesheet.view", "Просмотр табеля", "Табель по области видимости"),
+    ("timesheet.manage", "Управление табелем", "Корректировки, ручные отметки, закрытие месяца"),
+    ("overtime.approve", "Согласование сверхурочных", "Решения по сверхурочным и обменам сменами"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -56,4 +64,11 @@ DEFAULT_MATRIX = {
     "reports.export": [DIRECTOR, DEPUTY, HEAD],
     "audit.view": [SUPER_ADMIN, DIRECTOR],
     "dashboard.org": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, OBSERVER],
+    "companies.manage": [SUPER_ADMIN, DIRECTOR],
+    "checkpoints.manage": [SUPER_ADMIN, DIRECTOR],
+    "checkpoints.display": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD],
+    "schedules.manage": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD],
+    "timesheet.view": [DIRECTOR, DEPUTY, HEAD, OBSERVER],
+    "timesheet.manage": [DIRECTOR, DEPUTY, HEAD],
+    "overtime.approve": [DIRECTOR, DEPUTY, HEAD],
 }

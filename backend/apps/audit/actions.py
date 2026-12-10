@@ -10,6 +10,15 @@ OBJECT_TYPES = [
     "category",
     "report",
     "auth",
+    "company",
+    "branch",
+    "checkpoint",
+    "schedule",
+    "shift",
+    "attendance",
+    "timesheet",
+    "overtime",
+    "swap",
 ]
 
 ACTIONS = [
@@ -23,6 +32,13 @@ ACTIONS = [
     "document.unarchived", "document.deleted",
     "category.created", "category.updated", "category.access_changed",
     "report.exported",
+    "company.created", "company.updated", "branch.created", "branch.updated",
+    "checkpoint.created", "checkpoint.updated", "checkpoint.secret_rotated",
+    "schedule.created", "schedule.updated", "schedule.assigned", "schedule.unassigned",
+    "shift.created", "shift.updated", "shift.cancelled", "shift.generated", "shift.imported", "shift.exported",
+    "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",
+    "timesheet.exported",
+    "overtime.decided", "swap.decided",
 ]  # fmt: skip
 
 _PREFIX_TYPE = {
@@ -36,6 +52,15 @@ _PREFIX_TYPE = {
     "document": "document",
     "category": "category",
     "report": "report",
+    "company": "company",
+    "branch": "branch",
+    "checkpoint": "checkpoint",
+    "schedule": "schedule",
+    "shift": "shift",
+    "attendance": "attendance",
+    "timesheet": "timesheet",
+    "overtime": "overtime",
+    "swap": "swap",
 }
 
 

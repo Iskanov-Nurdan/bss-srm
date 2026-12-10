@@ -52,6 +52,7 @@ api = [
     path("health/", HealthView.as_view(), name="health"),
     path("", include("apps.tasks.urls")),
     path("", include("apps.documents.urls")),
+    path("", include("apps.timekeeping.urls")),
 ]
 
 urlpatterns = [

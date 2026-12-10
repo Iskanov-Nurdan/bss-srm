@@ -1233,3 +1233,146 @@ WebSocket: `/ws/notifications/` (§14).
 
 **Удалены в раунде 1 (16):** `GET /permissions/` → 3.1; `DELETE /organization/holidays/{id}/` и `POST /organization/holidays/` → `PUT` 2.4; `POST /users/{id}/deactivate/` и `/activate/` → `set-active` 5.5; `GET /users/{id}/access-history/` → `/audit/?target_user=`; `GET /reports/employees/{id}/` → 5.10; `PATCH /tasks/{id}/comments/{cid}/` → вне MVP; `GET /tasks/{id}/attachments/` → `TaskDetail.attachments`; `GET /documents/{id}/versions/` → `DocumentDetail.versions`; `GET /documents/{id}/preview/` → 8.8 `inline=true`; `POST /documents/{id}/unarchive/` → 8.12; `GET /documents/{id}/history/` → `/audit/?object_type=document&object_id=`; `GET /notifications/unread-count/` → 10.1; `POST /notifications/{id}/read/` и `/read-all/` → 10.3.
 **Добавлены (4):** `GET /users/lookup/` (5.1a), `PUT /organization/holidays/` (2.4), `POST /users/{id}/set-active/` (5.5), `POST /notifications/read/` (10.3).
+
+## 16. Рабочее время (фаза 1, WORKFORCE.md §2–§3)
+
+Общие правила (§0) действуют без изменений: UUID, UTC ISO 8601 с `Z`, ошибки `{"error": {code, message, details}}`, невидимое → 404, видимое без права → 403. Даты (`date`) — `ГГГГ-ММ-ДД` в поясе организации, месяц — `ГГГГ-ММ`. Списки этого раздела **не пагинируются** (ограничены периодом и лимитом в ответе). Новые коды ошибок: `409 period_closed` (месяц табеля закрыт), `409 shift_exists`, `409 assignment_overlap`, `409 swap_pending`, `409 duplicate_mark`, `409 shift_cancelled`, `409 invalid_state`.
+
+Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `checkpoints.display`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
+
+### 16.1 Компании и филиалы
+```ts
+Company { id; name; legal_name: string; inn: string /* "" или 14 цифр */; is_active; branches_count: number; created_at }
+Branch  { id; name; address: string; timezone: string|null; is_active; company: {id, name}; employees_count: number|null; created_at }
+BranchShort { id; name }
+```
+| Метод | Путь | Права | Тело / параметры → ответ |
+|---|---|---|---|
+| GET | /companies/ | любой | `?is_active` → `Company[]` |
+| POST | /companies/ | `companies.manage` | `{name, legal_name?, inn?, is_active?}` → 201 `Company`; ИНН уникален → 400 `inn` |
+| PATCH | /companies/{id}/ | `companies.manage` | частично → `Company` |
+| GET | /branches/ | любой | `?is_active&company` → `Branch[]` |
+| POST | /branches/ | `companies.manage` | `{company_id, name, address?, timezone?}` → 201 `Branch`; неизвестный пояс → 400 `timezone` |
+| PATCH | /branches/{id}/ | `companies.manage` | частично → `Branch` |
+
+`UserDetail`/профиль получат `company` и `branch` в фазе 2 (Персонал); в фазе 1 они заполняются через seed и admin.
+
+### 16.2 Точки отметки и QR
+```ts
+Checkpoint { id; name; branch: BranchShort; latitude: number|null; longitude: number|null; radius_m: number; is_active; created_at }
+CheckpointQr { checkpoint: Checkpoint; token: string /*16 симв.*/; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
+```
+| Метод | Путь | Права | Ответ |
+|---|---|---|---|
+| GET | /checkpoints/ | `checkpoints.manage` или `checkpoints.display` | `?is_active&branch` → `Checkpoint[]` |
+| POST | /checkpoints/ | `checkpoints.manage` | `{branch_id, name, latitude?, longitude?, radius_m? (20–5000)}` → 201 |
+| PATCH | /checkpoints/{id}/ | `checkpoints.manage` | → `Checkpoint` |
+| POST | /checkpoints/{id}/rotate-secret/ | `checkpoints.manage` | → `Checkpoint` (все ранее показанные QR перестают работать) |
+| GET | /checkpoints/{id}/qr/ | `checkpoints.display` | → `CheckpointQr`. Фронт запрашивает заново каждые 25 с; токен действует ~60 с. Неактивная точка → 400 |
+
+### 16.3 Графики работы
+```ts
+WorkSchedule { id; name; kind: "weekly"|"cycle"; weekdays: number[] /*ISO 1–7*/; cycle_pattern: boolean[]; start_time: "HH:MM"; end_time: "HH:MM"; overnight: boolean; break_minutes; grace_minutes; is_active; assignments_count: number|null; created_at }
+ScheduleAssignment { id; user: UserShort; schedule: {id, name}; branch: BranchShort|null; valid_from: date; valid_to: date|null; cycle_anchor: date }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /schedules/ | любой | `?is_active` |
+| POST | /schedules/ | `schedules.manage` | `{name, kind, weekdays? , cycle_pattern?, start_time, end_time, break_minutes? (0–240, def 60), grace_minutes? (0–60, def 5)}`; weekly без дней / cycle пустой или > 28 → 400 |
+| GET / PATCH | /schedules/{id}/ | любой / `schedules.manage` | |
+| GET | /schedule-assignments/ | любой (видит своё + область `schedules.manage`) | `?user&department&branch&schedule&current=true` |
+| POST | /schedule-assignments/ | `schedules.manage` над пользователем | `{user_id, schedule_id, branch_id?, valid_from, valid_to?, cycle_anchor?}` → 201; пересечение периодов → 409 `assignment_overlap` |
+| PATCH | /schedule-assignments/{id}/ | `schedules.manage` | `{valid_to}` — завершить. `valid_to < valid_from` → назначение удаляется, ответ 204 |
+
+### 16.4 Смены
+```ts
+Shift { id; user: UserShort; branch: BranchShort|null; date; start_at; end_at; break_minutes; grace_minutes; status: "planned"|"cancelled"; source: "schedule"|"manual"|"swap"; schedule: {id,name}|null; note; can_edit: boolean }
+ShiftBrief { id; date; start_at; end_at; status }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shifts/ | любой | **обязательно** `start`, `end` (≤ 62 дня); `user` (uuid, csv, `me`), `department`, `branch`, `include_cancelled`. Видны свои, коллег своего отдела (командный график, нужен для обмена) и область `schedules.manage` / `timesheet.view` |
+| POST | /shifts/ | `schedules.manage` над пользователем | `{user_id, date, start_at, end_at, branch_id?, break_minutes?, grace_minutes?, note?}`; длительность ≤ 24 ч; плановая смена в этот день уже есть → 409 `shift_exists`. Уведомление `shift_assigned` |
+| GET / PATCH | /shifts/{id}/ | видимость / `schedules.manage` | PATCH без `user_id` |
+| POST | /shifts/{id}/cancel/ | `schedules.manage` | `{reason?}`; есть открытый обмен → 409 `swap_pending` |
+| POST | /shifts/generate/ | `schedules.manage` | `{start, end (≤ 62 дня), user_ids?, department_id?}` → `{created, skipped}`. Существующие смены (в т.ч. отменённые) не трогает; weekly-графики пропускают праздники |
+
+### 16.5 Отметки
+```ts
+AttendanceMark { id; kind: "in"|"out"; at; method: "qr"|"telegram"|"manual"; checkpoint: {id,name}|null; created_by: UserShort|null; note }
+TodayStatus { date /*рабочие сутки*/; shift: Shift|null; marks: AttendanceMark[]; next_kind: "in"|"out"; day: TimesheetDayCell|null }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| POST | /attendance/scan/ | любой; throttle 10/мин | `{checkpoint_id, token}` → 201 `{mark, today: TodayStatus}`. Тип отметки определяет сервер. Устаревший токен → 400 `details.token`; повтор < 60 с → 409 `duplicate_mark`; закрытый месяц → 409 `period_closed` |
+| GET | /attendance/today/ | любой | → `TodayStatus` (для «Мой график» и страницы `/checkin`) |
+| POST | /attendance/manual/ | `timesheet.manage` над пользователем, **не над собой** | `{user_id, kind, at, note}` → 201; будущее время → 400 |
+| GET | /attendance/marks/ | своё + область `timesheet.view` | `start`, `end` (≤ 31 день), `user`, `department`, `branch` → `(AttendanceMark & {user})[]` |
+
+Отметки неизменяемы. Ошибочную отметку исправляют корректировкой дня (§16.6).
+
+### 16.6 Табель
+```ts
+DayStatus = "scheduled"|"present"|"late"|"absent"|"day_off"|"holiday"|"incomplete"|"sick"|"vacation"|"excused"
+TimesheetDayCell { date; status: DayStatus; planned_minutes; worked_minutes; late_minutes; early_leave_minutes; overtime_minutes /*одобренные*/; actual_overtime_minutes /*подсказка*/; first_in|null; last_out|null; is_adjusted; adjust_reason }
+Timesheet { month: "YYYY-MM"; dates: date[]; holidays: date[]; period: {status: "open"|"closed"; closed_at|null; closed_by: UserShort|null}; can_close: boolean;
+            rows: { user: UserShort; days: Record<date, TimesheetDayCell> /*нет ключа = пустой день*/; can_adjust: boolean;
+                    totals: {planned_minutes, worked_minutes, late_minutes, overtime_minutes, days_present, days_late, days_absent} }[] }
+TimesheetDayDetail { user; date; day: TimesheetDayCell|null; adjusted_by|null; adjusted_at|null; shift: Shift|null; marks: AttendanceMark[]; overtime: OvertimeRequest[]; period_closed; can_adjust }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /timesheet/ | своё + область `timesheet.view`/`timesheet.manage` | `?month&department&branch&user` → `Timesheet` (до 500 строк) |
+| GET | /timesheet/{user_id}/{date}/ | видимость | → `TimesheetDayDetail` |
+| PATCH | /timesheet/{user_id}/{date}/ | `timesheet.manage`, не над собой | `{status?, worked_minutes?, late_minutes?, early_leave_minutes?, reason}` (reason обязателен) или `{reset: true}` (вернуть авторасчёт) → `{date, day}` |
+| POST | /timesheet/recompute/ | `timesheet.manage` | `{month, user_ids?}` → `{recomputed_days}` |
+| GET | /timesheet/periods/ | любой | `?year` → `{month, status, closed_at, closed_by}[]` |
+| POST | /timesheet/periods/{YYYY-MM}/close/ · /reopen/ | `timesheet.manage` **и** орг-роль (director) | Закрытие делает финальный пересчёт. В закрытом месяце все мутации смен, отметок, корректировок, сверхурочных и обменов → 409 `period_closed` |
+
+### 16.7 Сверхурочные
+```ts
+OvertimeRequest { id; user: UserShort; date; minutes; reason; status: "pending"|"approved"|"rejected"|"cancelled"; decided_by|null; decided_at|null; decision_comment; created_at; can_decide; can_cancel }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /overtime/ | `scope=mine` (по умолчанию) — любой; `scope=approvals` — `overtime.approve` | `&status&user&department` |
+| POST | /overtime/ | любой (для себя) | `{date, minutes (15–720), reason}` → 201; уведомляет руководителя |
+| POST | /overtime/{id}/decide/ | `overtime.approve` над автором, не свою | `{approve, comment?}`; уже решено → 409 `invalid_state`. Одобренные минуты попадают в `overtime_minutes` дня |
+| POST | /overtime/{id}/cancel/ | автор, пока `pending` | |
+
+### 16.8 Обмен сменами
+```ts
+ShiftSwap { id; requester: UserShort; requester_shift: ShiftBrief; target_user: UserShort; target_shift: ShiftBrief|null /* null = отдать смену */;
+            status: "pending_peer"|"pending_manager"|"approved"|"rejected"|"cancelled"; comment; manager: UserShort|null; decision_comment; created_at; can_respond; can_decide; can_cancel }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shift-swaps/ | `scope=mine` — свои (как автор или адресат); `scope=approvals` — `overtime.approve` | `&status` |
+| POST | /shift-swaps/ | любой | `{requester_shift_id, target_user_id, target_shift_id?, comment?}`; только будущие плановые смены своих владельцев → иначе 400; по смене уже есть открытая заявка → 409 `swap_pending` |
+| POST | /shift-swaps/{id}/respond/ | адресат, статус `pending_peer` | `{accept}` → `pending_manager` или `rejected` |
+| POST | /shift-swaps/{id}/decide/ | `overtime.approve` над **обоими** участниками, не участник | `{approve, comment?}`. При одобрении смены меняют владельцев атомарно, `source=swap`, табель пересчитывается |
+| POST | /shift-swaps/{id}/cancel/ | автор, пока заявка открыта | |
+
+### 16.9 Импорт и экспорт Excel
+Бинарные ответы — `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment`, `Cache-Control: private, no-store`; ошибки — JSON (§0.2).
+
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shifts/export/ | любой (видимость как у `GET /shifts/`) | `start, end` (обязательны, ≤ 62 дня), `department, branch, user`. Лист «Смены» (строка на смену: Email, Сотрудник, Отдел, Дата, Начало, Конец, Перерыв, Филиал, Примечание, Источник) — формат совместим с импортом; лист «Сетка» (сотрудники × дни). Аудит `shift.exported` |
+| GET | /shifts/import/template/ | `schedules.manage` | Шаблон: лист «Смены» с заголовками и примером, лист «Как заполнять» |
+| POST | /shifts/import/ | `schedules.manage` | multipart `file` (.xlsx, ≤ 5 МБ, ≤ 3000 строк), `dry_run` (по умолчанию `true`). → `ShiftImportResult` |
+| GET | /timesheet/export/ | как `GET /timesheet/` | `month, department, branch`. Сетка сотрудники × дни (код статуса + часы), итоги, легенда. Аудит `timesheet.exported` |
+
+```ts
+ShiftImportResult { dry_run: boolean; applied: boolean; total; created; updated; unchanged;
+                    errors: { row: number /* номер строки в Excel */; field: ""|"email"|"date"|"start"|"end"|"break"|"branch"|"note"; message: string }[] /* ≤ 200 */ }
+```
+- Колонки ищутся по заголовку (без учёта регистра): обязательные `Email, Дата, Начало, Конец`; `Перерыв` (мин, пусто = 0), `Филиал` (название; пусто = филиал сотрудника), `Примечание`. «Сотрудник» и «Отдел» игнорируются.
+- Дата — ячейка-дата, `ДД.ММ.ГГГГ` или `ГГГГ-ММ-ДД`; время — `ЧЧ:ММ` или ячейка-время; конец ≤ начала — ночная смена. Время в поясе филиала, иначе организации.
+- Есть плановая смена на (сотрудник, дата) — она изменяется (`updated`), иначе создаётся (`created`); совпадает полностью — `unchanged`.
+- **Всё или ничего:** строки проходят через `services.create_shift/update_shift` (права на сотрудника, закрытый период, длина смены); при любой ошибке транзакция откатывается и `applied=false`. `dry_run=true` проходит тот же путь и всегда откатывается. Ошибки файла (нет файла, не .xlsx, битый, нет обязательных колонок, пустой, > лимитов) — 400 `validation_error` с `details.file`.
+- При применении — одно уведомление `shift_assigned` на сотрудника («Ваш график обновлён», `payload.date`), а не на каждую смену; аудит `shift.imported` + `shift.created/updated` по строкам.
+
+Новые AuditAction: `shift.imported`, `shift.exported`, `timesheet.exported`.
+
+Итого раздел 16 добавляет **48** REST-эндпоинтов (всего 127).

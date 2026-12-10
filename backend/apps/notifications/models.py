@@ -20,6 +20,14 @@ class NotificationType(models.TextChoices):
     DOCUMENT_UPLOADED = "document_uploaded"
     EVENT_INVITED = "event_invited"
     EVENT_REMINDER = "event_reminder"
+    SHIFT_ASSIGNED = "shift_assigned"
+    SHIFT_CHANGED = "shift_changed"
+    SWAP_REQUESTED = "swap_requested"
+    SWAP_PEER_ACCEPTED = "swap_peer_accepted"
+    SWAP_DECIDED = "swap_decided"
+    OVERTIME_REQUESTED = "overtime_requested"
+    OVERTIME_DECIDED = "overtime_decided"
+    ATTENDANCE_MISSING = "attendance_missing"
 
 
 # Типы, которые дублируются на email (ARCHITECTURE §8.1)
@@ -32,6 +40,8 @@ EMAIL_TYPES = {
     "task_review_requested",
     "task_returned",
     "event_invited",
+    "swap_decided",
+    "overtime_decided",
 }
 
 

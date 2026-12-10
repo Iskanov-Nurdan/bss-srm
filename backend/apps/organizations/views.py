@@ -195,3 +195,134 @@ class DepartmentDetailView(APIView):
 
 
 __all__ = ["org_payload"]
+
+
+# ---------------------------------------------------------------- компании и филиалы (контракт §16.1)
+from .models import Branch, Company  # noqa: E402
+
+
+def company_payload(c, branches_count=None):
+    return {
+        "id": c.pk,
+        "name": c.name,
+        "legal_name": c.legal_name,
+        "inn": c.inn,
+        "is_active": c.is_active,
+        "branches_count": branches_count if branches_count is not None else c.branches.count(),
+        "created_at": c.created_at,
+    }
+
+
+def branch_payload(b, employees_count=None):
+    return {
+        "id": b.pk,
+        "name": b.name,
+        "address": b.address,
+        "timezone": b.timezone,
+        "is_active": b.is_active,
+        "company": {"id": b.company_id, "name": b.company.name},
+        "employees_count": employees_count,
+        "created_at": b.created_at,
+    }
+
+
+class CompanyWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=255)
+    legal_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    inn = serializers.CharField(max_length=14, required=False, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)
+
+
+class CompaniesView(APIView):
+    def get_permissions(self):
+        return [IsActiveAuthenticated()] if self.request.method == "GET" else [HasPerm("companies.manage")()]
+
+    @extend_schema(responses={200: list})
+    def get(self, request):
+        qs = Company.objects.annotate(n=Count("branches"))
+        active = parse_bool(request.query_params.get("is_active"))
+        if active is not None:
+            qs = qs.filter(is_active=active)
+        return Response([company_payload(c, c.n) for c in qs])
+
+    @extend_schema(request=CompanyWriteSerializer, responses={201: dict})
+    def post(self, request):
+        ser = CompanyWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        c = services.create_company(request.user, ser.validated_data)
+        return Response(company_payload(c, 0), status=201)
+
+
+class CompanyDetailView(APIView):
+    permission_classes = [HasPerm("companies.manage")]
+
+    @extend_schema(request=CompanyWriteSerializer, responses={200: dict})
+    def patch(self, request, pk):
+        c = Company.objects.filter(pk=pk).first()
+        if c is None:
+            raise not_found()
+        ser = CompanyWriteSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        return Response(company_payload(services.update_company(request.user, c, ser.validated_data)))
+
+
+class BranchWriteSerializer(serializers.Serializer):
+    company_id = serializers.PrimaryKeyRelatedField(
+        queryset=Company.objects.all(), source="company", required=True
+    )
+    name = serializers.CharField(max_length=150)
+    address = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    timezone = serializers.CharField(max_length=64, required=False, allow_null=True, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)
+
+    def validate_timezone(self, v):
+        return v or None
+
+
+def _branch_counts(ids):
+    from apps.accounts.models import User
+
+    return dict(
+        User.objects.filter(is_active=True, profile__branch_id__in=ids)
+        .values_list("profile__branch_id")
+        .annotate(c=Count("id"))
+    )
+
+
+class BranchesView(APIView):
+    def get_permissions(self):
+        return [IsActiveAuthenticated()] if self.request.method == "GET" else [HasPerm("companies.manage")()]
+
+    @extend_schema(responses={200: list})
+    def get(self, request):
+        qs = Branch.objects.select_related("company")
+        p = request.query_params
+        active = parse_bool(p.get("is_active"))
+        if active is not None:
+            qs = qs.filter(is_active=active)
+        if p.get("company"):
+            qs = qs.filter(company_id=p["company"])
+        items = list(qs)
+        counts = _branch_counts([b.pk for b in items])
+        return Response([branch_payload(b, counts.get(b.pk, 0)) for b in items])
+
+    @extend_schema(request=BranchWriteSerializer, responses={201: dict})
+    def post(self, request):
+        ser = BranchWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        b = services.create_branch(request.user, ser.validated_data)
+        return Response(branch_payload(b, 0), status=201)
+
+
+class BranchDetailView(APIView):
+    permission_classes = [HasPerm("companies.manage")]
+
+    @extend_schema(request=BranchWriteSerializer, responses={200: dict})
+    def patch(self, request, pk):
+        b = Branch.objects.select_related("company").filter(pk=pk).first()
+        if b is None:
+            raise not_found()
+        ser = BranchWriteSerializer(data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        b = services.update_branch(request.user, b, ser.validated_data)
+        return Response(branch_payload(b, _branch_counts([b.pk]).get(b.pk, 0)))
