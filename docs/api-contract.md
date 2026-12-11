@@ -35,6 +35,7 @@
 | HTTP | code | Когда |
 |---|---|---|
 | 400 | `validation_error` | ошибка валидации полей |
+| 403 | `portal_forbidden` | внешняя учётка (`account_type=portal`) обратилась вне `/api/v1/portal/`, `auth/me`, `auth/change-password` |
 | 400 | `idempotency_key_required` | нет обязательного `Idempotency-Key` |
 | 401 | `not_authenticated` | нет токена |
 | 401 | `token_invalid` | access истёк или невалиден (фронт делает refresh) |

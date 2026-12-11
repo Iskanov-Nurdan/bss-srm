@@ -196,7 +196,7 @@ def employees_metrics(dept_ids, period, *, user_ids=None, now=None, include_all_
         )
     }
     event_ids = set(done) | set(overdue)
-    uq = User.objects.select_related("profile__department", "role")
+    uq = User.staff.select_related("profile__department", "role")
     cond = Q(pk__in=list(event_ids))
     if include_all_active:
         cond |= Q(is_active=True, profile__department_id__in=dept_ids)
@@ -313,7 +313,7 @@ def departments_metrics(dept_ids, period, now=None):
     }
     emp = {
         r["profile__department_id"]: r["c"]
-        for r in User.objects.filter(is_active=True, profile__department_id__in=dept_ids)
+        for r in User.staff.filter(is_active=True, profile__department_id__in=dept_ids)
         .values("profile__department_id")
         .annotate(c=Count("id"))
     }
@@ -414,7 +414,7 @@ def workload(dept_ids, limit=20, now=None, user_id=None):
             nearest=Min("deadline"),
         )
     }
-    users = User.objects.filter(is_active=True, pk__in=list(rows)).select_related("profile__department")
+    users = User.staff.filter(is_active=True, pk__in=list(rows)).select_related("profile__department")
     out = []
     for u in users:
         r = rows[u.pk]

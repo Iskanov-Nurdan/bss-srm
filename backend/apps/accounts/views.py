@@ -41,7 +41,7 @@ def role_payload(role):
 
 
 def user_qs():
-    return User.objects.select_related(
+    return User.staff.select_related(
         "role",
         "profile__department",
         "profile__company",
@@ -105,7 +105,7 @@ class RolePermissionsView(APIView):
                 object_repr=role.name,
             )
             bump_generation()
-            user_ids = list(User.objects.filter(role=role, is_active=True).values_list("pk", flat=True))
+            user_ids = list(User.staff.filter(role=role, is_active=True).values_list("pk", flat=True))
             transaction.on_commit(lambda: [ws.send_to_user(i, "me.changed", {}) for i in user_ids])
         role = Role.objects.prefetch_related("permissions").get(pk=role.pk)
         return Response(role_payload(role))
@@ -192,7 +192,7 @@ class UserLookupView(APIView):
             limit = min(max(int(p.get("limit", 20)), 1), 50)
         except ValueError:
             limit = 20
-        qs = User.objects.filter(is_active=True).select_related("profile__department")
+        qs = User.staff.filter(is_active=True).select_related("profile__department")
         if ids:
             qs = qs.filter(pk__in=ids)
         if dept:

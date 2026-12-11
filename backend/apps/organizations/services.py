@@ -98,7 +98,7 @@ def replace_holidays(actor, year, items):
 def validate_head(department, head_id):
     if head_id is None:
         return None
-    user = User.objects.select_related("role", "profile").filter(pk=head_id).first()
+    user = User.staff.select_related("role", "profile").filter(pk=head_id).first()
     ok = (
         user is not None
         and user.is_active

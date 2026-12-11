@@ -117,7 +117,7 @@ def create_user(actor, data):
     scope_depts = _resolve_departments(supervised, "supervised_department_ids")
     manager = None
     if data.get("manager_id"):
-        manager = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+        manager = User.staff.filter(pk=data["manager_id"], is_active=True).first()
         if manager is None:
             raise validation_error({"manager_id": ["Руководитель не найден."]})
     company, branch = resolve_placement(data)
@@ -208,7 +208,7 @@ def update_user(actor, target, data):
         if "manager_id" in data and data["manager_id"] != profile.manager_id:
             mgr = None
             if data["manager_id"]:
-                mgr = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+                mgr = User.staff.filter(pk=data["manager_id"], is_active=True).first()
                 if mgr is None:
                     raise validation_error({"manager_id": ["Руководитель не найден."]})
             changes["manager_id"] = [profile.manager_id, data["manager_id"]]

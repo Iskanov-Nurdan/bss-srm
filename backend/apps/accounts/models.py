@@ -54,6 +54,18 @@ class UserManager(BaseUserManager):
         return self.create_user(email, password, role="super_admin", **extra)
 
 
+class AccountType(models.TextChoices):
+    STAFF = "staff", "Сотрудник"
+    PORTAL = "portal", "Портал (студент, родитель)"
+
+
+class StaffManager(models.Manager):
+    """Только внутренние пользователи. Доменный код ищет людей через `User.staff`."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(account_type=AccountType.STAFF)
+
+
 class User(AbstractBaseUser, PermissionsMixin):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(max_length=254, unique=True)
@@ -68,6 +80,7 @@ class User(AbstractBaseUser, PermissionsMixin):
         related_name="supervisors",
         blank=True,
     )
+    account_type = models.CharField(max_length=10, choices=AccountType.choices, default=AccountType.STAFF)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     email_notifications = models.BooleanField(default=True)
@@ -78,13 +91,21 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     date_joined = models.DateTimeField(default=timezone.now)
 
-    objects = UserManager()
+    objects = UserManager()  # все учётки: только аутентификация и уникальность email
+    staff = StaffManager()
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["first_name", "last_name"]
 
     class Meta:
-        constraints = [models.UniqueConstraint(Lower("email"), name="uniq_user_email_lower")]
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="uniq_user_email_lower"),
+            # внешняя учётка не может получить доступ в Django admin
+            models.CheckConstraint(
+                condition=models.Q(account_type="staff") | models.Q(is_staff=False, is_superuser=False),
+                name="portal_user_not_admin",
+            ),
+        ]
         ordering = ["last_name", "first_name"]
 
     def save(self, *args, **kwargs):
@@ -99,6 +120,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     @property
     def full_name_with_middle(self):
         return " ".join(p for p in (self.last_name, self.first_name, self.middle_name) if p)
+
+    @property
+    def is_portal(self):
+        return self.account_type == AccountType.PORTAL
 
     def __str__(self):
         return self.email

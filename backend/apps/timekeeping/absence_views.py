@@ -192,7 +192,7 @@ class BalancesView(APIView):
         p = request.query_params
         year = _year_param(p)
         users = (
-            User.objects.filter(is_active=True, pk__in=svc.users_for_approvals(request.user))
+            User.staff.filter(is_active=True, pk__in=svc.users_for_approvals(request.user))
             .select_related("profile__department")
             .order_by("last_name", "first_name")
         )

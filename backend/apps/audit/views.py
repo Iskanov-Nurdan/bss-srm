@@ -68,7 +68,7 @@ class AuditView(APIView):
                 if document_access_rank(user, doc) < 4:
                     raise permission_denied()
             elif target:
-                t = User.objects.select_related("role", "profile").filter(pk=target).first()
+                t = User.staff.select_related("role", "profile").filter(pk=target).first()
                 if t is None:
                     raise not_found()
                 if ctx.has_perm("roles.manage"):

@@ -379,5 +379,5 @@ def users_for_approvals(actor):
     from .access import users_in_scope
 
     if not get_access_context(actor).has_perm(PERM):
-        return User.objects.none()
+        return User.staff.none()
     return users_in_scope(actor, PERM).exclude(pk=actor.pk)

@@ -78,6 +78,9 @@ def _key(user_id, gen=None):
 def compute_access_context(user):
     from apps.organizations.models import Department
 
+    if user.is_portal:
+        # внешняя учётка не имеет внутренних прав и областей, какой бы ни была её роль
+        return AccessContext(user_id=str(user.pk), role_code="portal", rank=0, department_id=None)
     role = user.role
     perms = frozenset(role.permissions.values_list("codename", flat=True))
     profile = getattr(user, "profile", None)

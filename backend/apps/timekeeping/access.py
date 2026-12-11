@@ -28,9 +28,9 @@ def users_in_scope(actor, perm):
     """Пользователи, над которыми actor может действовать с правом perm (плюс он сам для чтения)."""
     ctx = get_access_context(actor)
     if not ctx.has_perm(perm):
-        return User.objects.filter(pk=actor.pk)
+        return User.staff.filter(pk=actor.pk)
     q = visible_users_q(actor) if perm == "timesheet.view" else managed_users_q(actor)
-    return User.objects.filter(q | Q(pk=actor.pk))
+    return User.staff.filter(q | Q(pk=actor.pk))
 
 
 def can_read_user(actor, target):
@@ -55,7 +55,7 @@ def can_manage_user(actor, target, perm, *, allow_self=True):
         return False
     if target.pk == actor.pk:
         return allow_self
-    return User.objects.filter(managed_users_q(actor), pk=target.pk).exists()
+    return User.staff.filter(managed_users_q(actor), pk=target.pk).exists()
 
 
 def require_manage(actor, target, perm, *, allow_self=True):
@@ -68,7 +68,7 @@ def require_manage(actor, target, perm, *, allow_self=True):
 
 
 def get_user_or_404(actor, user_id):
-    u = User.objects.select_related("profile__department", "role").filter(pk=user_id).first()
+    u = User.staff.select_related("profile__department", "role").filter(pk=user_id).first()
     if u is None or not can_read_user(actor, u):
         raise not_found("Сотрудник не найден.")
     return u

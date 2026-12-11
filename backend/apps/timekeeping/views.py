@@ -404,7 +404,7 @@ class ScheduleDetailView(APIView):
 
 
 class AssignmentCreateSerializer(serializers.Serializer):
-    user_id = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True), source="user")
+    user_id = serializers.PrimaryKeyRelatedField(queryset=User.staff.filter(is_active=True), source="user")
     schedule_id = serializers.PrimaryKeyRelatedField(queryset=WorkSchedule.objects.all(), source="schedule")
     branch_id = serializers.PrimaryKeyRelatedField(
         queryset=Branch.objects.filter(is_active=True), source="branch", required=False, allow_null=True
@@ -466,7 +466,7 @@ SHIFT_QS = Shift.objects.select_related("user__profile__department", "branch", "
 
 
 class ShiftCreateSerializer(serializers.Serializer):
-    user_id = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True), source="user")
+    user_id = serializers.PrimaryKeyRelatedField(queryset=User.staff.filter(is_active=True), source="user")
     branch_id = serializers.PrimaryKeyRelatedField(
         queryset=Branch.objects.filter(is_active=True), source="branch", required=False, allow_null=True
     )
@@ -489,7 +489,7 @@ def _visible_shifts(request, start, end):
     ctx = get_access_context(request.user)
     dept_id = getattr(getattr(request.user, "profile", None), "department_id", None)
     team = Q(profile__department_id=dept_id) if dept_id else Q(pk__in=[])
-    scope = User.objects.filter(Q(pk=request.user.pk) | team)
+    scope = User.staff.filter(Q(pk=request.user.pk) | team)
     for perm in ("schedules.manage", "timesheet.view"):
         if ctx.has_perm(perm):
             scope = scope | users_in_scope(request.user, perm)
@@ -1014,7 +1014,7 @@ class SwapCreateSerializer(serializers.Serializer):
     requester_shift_id = serializers.PrimaryKeyRelatedField(
         queryset=Shift.objects.all(), source="requester_shift"
     )
-    target_user_id = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), source="target_user")
+    target_user_id = serializers.PrimaryKeyRelatedField(queryset=User.staff.all(), source="target_user")
     target_shift_id = serializers.PrimaryKeyRelatedField(
         queryset=Shift.objects.all(), source="target_shift", required=False, allow_null=True
     )

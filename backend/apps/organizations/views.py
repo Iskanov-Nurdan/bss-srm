@@ -82,7 +82,7 @@ def _counts(dept_ids):
     from apps.tasks.selectors import overdue_q
 
     emp = dict(
-        User.objects.filter(is_active=True, profile__department_id__in=dept_ids)
+        User.staff.filter(is_active=True, profile__department_id__in=dept_ids)
         .values_list("profile__department_id")
         .annotate(c=Count("id"))
     )
@@ -179,7 +179,7 @@ class DepartmentDetailView(APIView):
         data = department_payloads(request.user, [dept])[0]
         from apps.accounts.models import User
 
-        members = User.objects.filter(is_active=True, profile__department=dept).select_related(
+        members = User.staff.filter(is_active=True, profile__department=dept).select_related(
             "profile__department"
         )
         data["members"] = [user_short(u) for u in members.order_by("last_name", "first_name")]
@@ -283,7 +283,7 @@ def _branch_counts(ids):
     from apps.accounts.models import User
 
     return dict(
-        User.objects.filter(is_active=True, profile__branch_id__in=ids)
+        User.staff.filter(is_active=True, profile__branch_id__in=ids)
         .values_list("profile__branch_id")
         .annotate(c=Count("id"))
     )

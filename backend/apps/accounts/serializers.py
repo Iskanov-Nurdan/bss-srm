@@ -33,7 +33,11 @@ def build_me(user):
         "avatar_url": avatar_url(user),
         "position": profile.position if profile else "",
         "department": user_department(user),
-        "role": {"code": user.role.code, "name": user.role.name},
+        "role": (
+            {"code": "portal", "name": "Портал"}
+            if user.is_portal
+            else {"code": user.role.code, "name": user.role.name}
+        ),
         "permissions": perms,
         "role_rank": ctx.rank,
         "managed_department_ids": sorted(ctx.managed, key=str),

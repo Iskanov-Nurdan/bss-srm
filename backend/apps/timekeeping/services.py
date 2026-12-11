@@ -83,7 +83,7 @@ def ensure_open(*days):
 
 
 def _lock_user(user_id):
-    return User.objects.select_for_update().get(pk=user_id)
+    return User.staff.select_for_update().get(pk=user_id)
 
 
 # ---------------------------------------------------------------- точки отметки
@@ -665,7 +665,7 @@ def set_period_status(actor, month, status):
         hi, _ = day_bounds(nxt + dt.timedelta(days=1), tz)
         pairs = set(Shift.objects.filter(date__gte=month, date__lt=nxt).values_list("user_id", "date"))
         marks = list(AttendanceMark.objects.filter(at__gte=lo, at__lt=hi).values_list("user_id", "at"))
-        users = User.objects.select_related("profile__branch").in_bulk(
+        users = User.staff.select_related("profile__branch").in_bulk(
             {u for u, _ in pairs} | {u for u, _ in marks}
         )
         zones = {uid: user_tz(u) for uid, u in users.items()}
@@ -698,7 +698,7 @@ def approvers_for(user):
     people = list(department_managers_for_notify(dept_id)) if dept_id else []
     people = [p for p in people if p.pk != user.pk]
     if not people:
-        people = list(User.objects.filter(is_active=True, role__code="director").exclude(pk=user.pk))
+        people = list(User.staff.filter(is_active=True, role__code="director").exclude(pk=user.pk))
     return people
 
 

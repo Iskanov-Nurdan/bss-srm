@@ -27,7 +27,7 @@ def recompute_recent():
             lo, hi = services.day_bounds(day, tz)
             ids = set(Shift.objects.filter(date=day).values_list("user_id", flat=True))
             ids |= set(AttendanceMark.objects.filter(at__gte=lo, at__lt=hi).values_list("user_id", flat=True))
-            for user in User.objects.filter(pk__in=ids):
+            for user in User.staff.filter(pk__in=ids):
                 with transaction.atomic():
                     services.recompute_day(user, day)
                 done += 1

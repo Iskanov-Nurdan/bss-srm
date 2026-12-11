@@ -446,7 +446,7 @@ def import_shifts(actor, upload, *, dry_run):
     emails = {_norm(r["email"]) for _, r in rows if r.get("email")}
     users = {
         u.email_lc: u
-        for u in User.objects.annotate(email_lc=Lower("email"))
+        for u in User.staff.annotate(email_lc=Lower("email"))
         .filter(email_lc__in=emails, is_active=True)
         .select_related("profile__branch")
     }
@@ -576,7 +576,7 @@ def import_shifts(actor, upload, *, dry_run):
 
 def _notify_imported(actor, touched):
     stamp = dt.datetime.now().strftime("%Y%m%d%H%M%S%f")
-    by_id = {u.pk: u for u in User.objects.filter(pk__in=touched.keys())}
+    by_id = {u.pk: u for u in User.staff.filter(pk__in=touched.keys())}
     for uid, dates in touched.items():
         dates = sorted(dates)
         notify(

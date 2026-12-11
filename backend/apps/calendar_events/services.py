@@ -79,7 +79,7 @@ def check_visibility_rules(actor, visibility, department_id):
 
 def _participants(ids):
     ids = list(dict.fromkeys(ids or []))
-    users = {u.pk: u for u in User.objects.filter(pk__in=ids, is_active=True)}
+    users = {u.pk: u for u in User.staff.filter(pk__in=ids, is_active=True)}
     errors = {
         f"participant_ids.{i}": ["Пользователь не найден или неактивен."]
         for i, p in enumerate(ids)
