@@ -8,7 +8,7 @@
 
 ## Текущее состояние
 
-Работающий модульный монолит (Django + React), 474 backend-теста и 79 frontend-тестов проходят. Ветка `feat/absences` содержит незакоммиченный модуль отсутствий. Подробно — [CURRENT_STATE.md](CURRENT_STATE.md).
+Работающий модульный монолит (Django + React), 513 backend-тестов и 79 frontend-тестов проходят. Идёт Phase 1: сделаны изоляция портала и справочник лиц; ветка `feat/bsc-one-foundation` не отправлена в `origin`. Подробно — [CURRENT_STATE.md](CURRENT_STATE.md).
 
 ## Целевая архитектура
 

@@ -78,7 +78,7 @@
 | Графики работы | Existing | — | `docs/modules/hr/work-schedules.md` |
 | Смены | Existing | — | `docs/modules/hr/shifts.md` |
 | Табель | Existing | — | `docs/modules/hr/timesheets.md` |
-| Отпуска и отсутствия | In Development | 1 | `docs/modules/hr/leave-requests.md` |
+| Отпуска и отсутствия | Existing | 1 | `docs/modules/hr/leave-requests.md` |
 | Сверхурочные | Existing | — | `docs/modules/hr/overtime.md` |
 | Данные для зарплаты | Planned | 3 | `docs/modules/hr/payroll-data.md` |
 | Оценка персонала | Planned | 5 | `docs/modules/hr/employee-performance.md` |

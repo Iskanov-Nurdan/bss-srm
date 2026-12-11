@@ -6,23 +6,23 @@
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| FIX-01 | Влить отсутствия | закончить UI, прогнать проверки, коммит и PR | P0 | — | Full-stack | M | все тесты зелёные, UI QA, ветка влита | In Development |
-| FIX-02 | Компания и филиал сотрудника | TD-01: API, UI, проверка соответствия | P0 | FIX-01 | Full-stack | S | значение сохраняется и фильтрует | Todo |
-| FIX-03 | 500 на невалидных фильтрах | TD-02 | P1 | — | Backend | S | 400 с `details`, тесты | Todo |
-| FIX-04 | Молчаливое обрезание списков | TD-03 | P1 | — | Full-stack | M | пагинация или признак `truncated` | Todo |
-| FIX-05 | Часовые пояса филиалов | TD-07, TD-09 | P1 | — | Backend | M | тесты на два пояса | Todo |
+| FIX-01 | Влить отсутствия | закончить UI, прогнать проверки, коммит и PR | P0 | — | Full-stack | M | все тесты зелёные, UI QA, ветка влита | Done (не влито в main) |
+| FIX-02 | Компания и филиал сотрудника | TD-01: API, UI, проверка соответствия | P0 | FIX-01 | Full-stack | S | значение сохраняется и фильтрует | Done |
+| FIX-03 | 500 на невалидных фильтрах | TD-02 | P1 | — | Backend | S | 400 с `details`, тесты | Done |
+| FIX-04 | Молчаливое обрезание списков | TD-03 | P1 | — | Full-stack | M | пагинация или признак `truncated` | Done |
+| FIX-05 | Часовые пояса филиалов | TD-07, TD-09 | P1 | — | Backend | M | тесты на два пояса | Done |
 | FIX-06 | Киоск-доступ к QR | SEC-03 | P1 | — | Full-stack | M | токен выдаётся только киоску точки | Todo |
-| FIX-07 | Защита `/admin/` и входа | SEC-02, SEC-04 | P1 | — | DevOps | S | лимит/allowlist, тест | Todo |
-| FIX-08 | Restore-check и отчёт | TD-16 | P0 | — | DevOps | S | восстановление выполнено, `TEST_REPORT.md` обновлён | Todo |
-| FIX-09 | Актуализировать CLAUDE.md и README | C1–C4 | P1 | — | Tech lead | S | совпадает с кодом, ссылка на `docs/handoff` | Todo |
+| FIX-07 | Защита `/admin/` и входа | SEC-02, SEC-04 | P1 | — | DevOps | S | лимит/allowlist, тест | Done |
+| FIX-08 | Restore-check и отчёт | TD-16 | P0 | — | DevOps | S | восстановление выполнено, `TEST_REPORT.md` обновлён | Done (на dev) |
+| FIX-09 | Актуализировать CLAUDE.md и README | C1–C4 | P1 | — | Tech lead | S | совпадает с кодом, ссылка на `docs/handoff` | Done |
 
 ## Phase 1 — Foundation & Core: платформенные задачи
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| CORE-06 | CI | pipeline из `testing/TEST_STRATEGY.md` | P0 | FIX-01 | DevOps | M | обязательные проверки на PR | Todo |
-| CORE-01 | Person | app `directory`, миграция пользователей | P0 | CORE-06 | Backend | L | у каждого User есть Person, откат проверен | Todo |
-| CORE-02 | Изоляция портала | `account_type`, deny by default, тест маршрутов | P0 | CORE-06 | Backend | M | перебор маршрутов портальным токеном | Todo |
+| CORE-06 | CI | pipeline из `testing/TEST_STRATEGY.md` | P0 | FIX-01 | DevOps | M | обязательные проверки на PR | In Development (ждёт первого запуска на GitHub) |
+| CORE-01 | Person | app `directory`, миграция пользователей | P0 | CORE-06 | Backend | L | у каждого User есть Person, откат проверен | Done |
+| CORE-02 | Изоляция портала | `account_type`, deny by default, тест маршрутов | P0 | CORE-06 | Backend | M | перебор маршрутов портальным токеном | Done |
 | CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | Todo |
 | CORE-05 | Outbox событий | app `platform`, доставка, мониторинг | P0 | CORE-06 | Backend | M | повторы и идемпотентность в тестах | Todo |
 | CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Todo |
@@ -44,7 +44,7 @@
 | MGT-02 | Оргструктура | Единая структура: организация, юрлица, филиалы, отделы. | P0 | CORE-03 | Full-stack | S | критерии `docs/modules/management/organization-structure.md` §15 + DoD | Todo |
 | MGT-05 | Согласования | Единый «Мои согласования» поверх всех доменов. | P0 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/approvals.md` §15 + DoD | Todo |
 | HR-01 | Сотрудники | Карточка сотрудника и учётная запись. | P0 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/hr/employees.md` §15 + DoD | Todo |
-| HR-07 | Отпуска и отсутствия | Отпуск, больничный, отгул, без содержания, командировка с остатком отпуска. | P0 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/hr/leave-requests.md` §15 + DoD | In Development |
+| HR-07 | Отпуска и отсутствия | Отпуск, больничный, отгул, без содержания, командировка с остатком отпуска. | P0 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/hr/leave-requests.md` §15 + DoD | Done (не влито в main) |
 | MGT-01 | Главный дашборд | Первая страница: что требует внимания сегодня. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/management/dashboard.md` §15 + DoD | Todo |
 | MGT-03 | Проекты | Группировать задачи в проекты с этапами и сроками. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/projects.md` §15 + DoD | Todo |
 | MGT-04 | Внутренние заявки | Любая внутренняя просьба (справка, пропуск, ремонт, канцтовары) по типизированной форме с SLA. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/internal-requests.md` §15 + DoD | Todo |
