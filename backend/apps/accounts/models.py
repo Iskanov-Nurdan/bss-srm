@@ -3,9 +3,11 @@ import uuid
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
-from django.db import models
+from django.db import models, transaction
 from django.db.models.functions import Lower
 from django.utils import timezone
+
+from apps.directory.models import Person
 
 
 class Permission(models.Model):
@@ -54,6 +56,9 @@ class UserManager(BaseUserManager):
         return self.create_user(email, password, role="super_admin", **extra)
 
 
+NAME_FIELDS = ("last_name", "first_name", "middle_name")
+
+
 class AccountType(models.TextChoices):
     STAFF = "staff", "Сотрудник"
     PORTAL = "portal", "Портал (студент, родитель)"
@@ -80,6 +85,10 @@ class User(AbstractBaseUser, PermissionsMixin):
         related_name="supervisors",
         blank=True,
     )
+    # ФИО пока дублируются в User (переход ADR-003); источник связи ролей человека - Person
+    person = models.ForeignKey(
+        "directory.Person", editable=False, on_delete=models.PROTECT, related_name="accounts"
+    )
     account_type = models.CharField(max_length=10, choices=AccountType.choices, default=AccountType.STAFF)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
@@ -105,13 +114,30 @@ class User(AbstractBaseUser, PermissionsMixin):
                 condition=models.Q(account_type="staff") | models.Q(is_staff=False, is_superuser=False),
                 name="portal_user_not_admin",
             ),
+            # у человека не больше одной внутренней и одной портальной учётки (OQ-04)
+            models.UniqueConstraint(fields=["person", "account_type"], name="uniq_person_account_type"),
         ]
         ordering = ["last_name", "first_name"]
 
     def save(self, *args, **kwargs):
         if self.email:
             self.email = self.email.strip().lower()
-        super().save(*args, **kwargs)
+        update_fields = kwargs.get("update_fields")
+        names_saved = update_fields is None or set(NAME_FIELDS) & set(update_fields)
+        with transaction.atomic():
+            created_person = self.person_id is None and update_fields is None
+            if created_person:
+                self.person = Person.all_objects.create(**self._names())
+            super().save(*args, **kwargs)
+            if not created_person and names_saved and self.person_id:
+                # одно лицо - одно имя: правим Person и вторую учётку того же человека
+                Person.all_objects.filter(pk=self.person_id).update(
+                    **self._names(), updated_at=timezone.now()
+                )
+                User.objects.filter(person_id=self.person_id).exclude(pk=self.pk).update(**self._names())
+
+    def _names(self):
+        return {f: getattr(self, f) for f in NAME_FIELDS}
 
     @property
     def full_name(self):

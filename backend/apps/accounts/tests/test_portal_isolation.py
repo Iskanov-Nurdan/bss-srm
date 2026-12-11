@@ -107,7 +107,8 @@ def test_portal_cannot_get_admin_flags(portal):
 def test_domain_code_looks_people_up_through_staff_manager():
     apps = pathlib.Path(__file__).resolve().parents[2]
     # здесь нужны все учётки: вход, токены, уникальность email, блокировка уже найденной строки
-    allowed = {"accounts/auth_views.py", "accounts/authentication.py", "accounts/services.py"}
+    # models.py: синхронизация ФИО всех учёток одного человека
+    allowed = {f"accounts/{m}.py" for m in ("auth_views", "authentication", "models", "services")}
     offenders = [
         str(path.relative_to(apps))
         for path in apps.rglob("*.py")
