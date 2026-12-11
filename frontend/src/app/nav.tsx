@@ -28,6 +28,8 @@ import {
   Table2,
   Timer,
   Users,
+  CalendarOff,
+  Palmtree,
 } from "lucide-react";
 import { tasksApi } from "@/api/endpoints";
 import type { PermissionCode } from "@/api/types";
@@ -72,6 +74,7 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
         tab: { label: t("nav.tab_schedule"), match: (p) => under("/me/schedule")(p) || under("/checkin")(p) },
       },
       { id: "my-swaps", to: "/me/swaps", label: t("nav.my_swaps"), icon: <Repeat className={ic} /> },
+      { id: "my-absences", to: "/me/absences", label: t("nav.my_absences"), icon: <Palmtree className={ic} /> },
     ],
   },
   {
@@ -116,6 +119,7 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
       { id: "checkpoints", to: "/work/checkpoints", label: t("nav.checkpoints"), icon: <MapPin className={ic} />, perm: "checkpoints.manage" },
       { id: "overtime", to: "/work/overtime", label: t("nav.overtime"), icon: <Timer className={ic} /> },
       { id: "swaps", to: "/work/swaps", label: t("nav.swaps"), icon: <ArrowLeftRight className={ic} />, perm: "overtime.approve" },
+      { id: "absences", to: "/work/absences", label: t("nav.absences"), icon: <CalendarOff className={ic} />, perm: "absences.approve" },
     ],
   },
   {

@@ -19,6 +19,7 @@ OBJECT_TYPES = [
     "timesheet",
     "overtime",
     "swap",
+    "absence",
 ]
 
 ACTIONS = [
@@ -39,6 +40,7 @@ ACTIONS = [
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",
     "timesheet.exported",
     "overtime.decided", "swap.decided",
+    "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
 ]  # fmt: skip
 
 _PREFIX_TYPE = {
@@ -61,6 +63,7 @@ _PREFIX_TYPE = {
     "timesheet": "timesheet",
     "overtime": "overtime",
     "swap": "swap",
+    "absence": "absence",
 }
 
 

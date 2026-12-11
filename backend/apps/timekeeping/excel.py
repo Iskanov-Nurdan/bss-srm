@@ -54,6 +54,8 @@ DAY_CODES = {
     "sick": "Б",
     "vacation": "ОТ",
     "excused": "УП",
+    "unpaid": "ДО",
+    "trip": "К",
 }
 DAY_LABELS = {
     "present": "Явка",
@@ -65,6 +67,8 @@ DAY_LABELS = {
     "sick": "Больничный",
     "vacation": "Отпуск",
     "excused": "Уважительная причина",
+    "unpaid": "Отпуск без содержания",
+    "trip": "Командировка",
     "scheduled": "Смена впереди",
 }
 DAY_FILLS = {
@@ -76,6 +80,8 @@ DAY_FILLS = {
     "sick": "EDE9FE",
     "vacation": "E0F2FE",
     "excused": "F1F5F9",
+    "unpaid": "F1F5F9",
+    "trip": "CCFBF1",
 }
 
 

@@ -44,6 +44,7 @@ PERMISSIONS = [
     ("timesheet.view", "Просмотр табеля", "Табель по области видимости"),
     ("timesheet.manage", "Управление табелем", "Корректировки, ручные отметки, закрытие месяца"),
     ("overtime.approve", "Согласование сверхурочных", "Решения по сверхурочным и обменам сменами"),
+    ("absences.approve", "Согласование отсутствий", "Отпуска, больничные, отгулы и остатки отпуска"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -71,4 +72,5 @@ DEFAULT_MATRIX = {
     "timesheet.view": [DIRECTOR, DEPUTY, HEAD, OBSERVER],
     "timesheet.manage": [DIRECTOR, DEPUTY, HEAD],
     "overtime.approve": [DIRECTOR, DEPUTY, HEAD],
+    "absences.approve": [DIRECTOR, DEPUTY, HEAD],
 }

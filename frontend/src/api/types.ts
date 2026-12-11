@@ -98,6 +98,9 @@ export const NOTIFICATION_TYPES = [
   "overtime_requested",
   "overtime_decided",
   "attendance_missing",
+  "absence_requested",
+  "absence_decided",
+  "absence_cancelled",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -129,6 +132,7 @@ export const PERMISSION_CODES = [
   "timesheet.view",
   "timesheet.manage",
   "overtime.approve",
+  "absences.approve",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
@@ -162,6 +166,7 @@ export const AUDIT_OBJECT_TYPES = [
   "timesheet",
   "overtime",
   "swap",
+  "absence",
 ] as const;
 export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];
 
@@ -226,6 +231,10 @@ export const AUDIT_ACTIONS = [
   "timesheet.exported",
   "overtime.decided",
   "swap.decided",
+  "absence.created",
+  "absence.decided",
+  "absence.cancelled",
+  "absence.balance_updated",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -817,6 +826,8 @@ export interface NotificationPayload {
   date?: ISODate;
   swap_id?: UUID;
   overtime_id?: UUID;
+  absence_id?: UUID;
+  approver?: boolean;
   status?: string;
 }
 export interface AppNotification {

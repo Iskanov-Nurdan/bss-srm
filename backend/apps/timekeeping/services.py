@@ -16,7 +16,10 @@ from apps.organizations.models import Holiday, Organization
 from . import calc, qr
 from .access import require_manage
 from .models import (
+    ABSENCE_DAY_STATUS,
     SWAP_OPEN,
+    AbsenceKind,
+    AbsenceRequest,
     AttendanceMark,
     Checkpoint,
     DayStatus,
@@ -351,6 +354,14 @@ def generate_shifts(actor, start, end, users):
     existing = set(
         Shift.objects.filter(user__in=users, date__gte=start, date__lte=end).values_list("user_id", "date")
     )
+    # дни одобренных отсутствий не заполняем сменами
+    for uid, a_start, a_end in AbsenceRequest.objects.filter(
+        user__in=users, status=RequestStatus.APPROVED, start_date__lte=end, end_date__gte=start
+    ).values_list("user_id", "start_date", "end_date"):
+        d = max(a_start, start)
+        while d <= min(a_end, end):
+            existing.add((uid, d))
+            d += dt.timedelta(days=1)
     created, skipped = [], 0
     for a in assignments:
         s = a.schedule
@@ -441,15 +452,26 @@ def recompute_day(user, day, *, now=None):
         )["s"]
         or 0
     )
+    is_holiday = Holiday.objects.filter(date=day).exists()
     res = calc.compute_day(
         shift=calc.ShiftIn(shift.start_at, shift.end_at, shift.break_minutes, shift.grace_minutes)
         if shift
         else None,
         marks=[calc.MarkIn(m.kind, m.at) for m in marks],
         now=now,
-        is_holiday=Holiday.objects.filter(date=day).exists(),
+        is_holiday=is_holiday,
         approved_overtime=overtime,
     )
+    # одобренное отсутствие задаёт статус дня; праздник внутри отпуска остаётся праздником
+    absence = (
+        AbsenceRequest.objects.filter(
+            user=user, status=RequestStatus.APPROVED, start_date__lte=day, end_date__gte=day
+        )
+        .only("kind")
+        .first()
+    )
+    if absence is not None and not (absence.kind == AbsenceKind.VACATION and is_holiday):
+        res.status = ABSENCE_DAY_STATUS[absence.kind]
     row = TimesheetDay.objects.select_for_update().filter(user=user, date=day).first()
     if row is not None and row.is_adjusted:
         if row.overtime_minutes != overtime:
@@ -469,7 +491,7 @@ def recompute_day(user, day, *, now=None):
         "last_out": res.last_out,
     }
     if row is None:
-        if res.status == DayStatus.DAY_OFF and not marks and shift is None:
+        if res.status == DayStatus.DAY_OFF and not marks and shift is None and absence is None:
             return None  # пустой выходной не храним
         return TimesheetDay.objects.create(user=user, date=day, **values)
     for k, v in values.items():

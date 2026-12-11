@@ -1313,7 +1313,7 @@ TodayStatus { date /*рабочие сутки*/; shift: Shift|null; marks: Atte
 
 ### 16.6 Табель
 ```ts
-DayStatus = "scheduled"|"present"|"late"|"absent"|"day_off"|"holiday"|"incomplete"|"sick"|"vacation"|"excused"
+DayStatus = "scheduled"|"present"|"late"|"absent"|"day_off"|"holiday"|"incomplete"|"sick"|"vacation"|"excused"|"unpaid"|"trip"
 TimesheetDayCell { date; status: DayStatus; planned_minutes; worked_minutes; late_minutes; early_leave_minutes; overtime_minutes /*одобренные*/; actual_overtime_minutes /*подсказка*/; first_in|null; last_out|null; is_adjusted; adjust_reason }
 Timesheet { month: "YYYY-MM"; dates: date[]; holidays: date[]; period: {status: "open"|"closed"; closed_at|null; closed_by: UserShort|null}; can_close: boolean;
             rows: { user: UserShort; days: Record<date, TimesheetDayCell> /*нет ключа = пустой день*/; can_adjust: boolean;
@@ -1375,4 +1375,29 @@ ShiftImportResult { dry_run: boolean; applied: boolean; total; created; updated;
 
 Новые AuditAction: `shift.imported`, `shift.exported`, `timesheet.exported`.
 
-Итого раздел 16 добавляет **48** REST-эндпоинтов (всего 127).
+### 16.10 Заявки на отсутствие и остатки отпуска
+```ts
+AbsenceKind = "vacation" /*отпуск, списывает остаток*/|"sick"|"day_off" /*отгул*/|"unpaid" /*без содержания*/|"trip" /*командировка*/
+AbsenceRequest { id; user: UserShort; kind: AbsenceKind; start_date; end_date; days; comment; status: "pending"|"approved"|"rejected"|"cancelled";
+                 created_by: UserShort|null /*оформил руководитель*/; decided_by|null; decided_at|null; decision_comment; created_at; can_decide; can_cancel }
+VacationBalance { year; entitled_days; is_default /*нет записи - 28 дней*/; used_days /*одобрено*/; pending_days; remaining_days /*entitled - used*/ }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /absences/ | `scope=mine` (по умолчанию) — любой; `scope=approvals` — `absences.approve` (сотрудники области, без себя) | `&status&kind&from&to` (пересечение с периодом) `&user&department&branch`, до 300 |
+| POST | /absences/ | любой — за себя (`pending`, уведомление `absence_requested` руководителю); с `user_id` — `absences.approve` над сотрудником (сразу `approved`, аудит `absence.created`) | `{kind, start_date, end_date, comment?, user_id?}` → 201 |
+| POST | /absences/{id}/decide/ | `absences.approve` над автором, не свою | `{approve, comment?}`; при отказе `comment` обязателен. Уже решено → 409 `invalid_state`. При одобрении проверки повторяются |
+| POST | /absences/{id}/cancel/ | автор — `pending` или `approved` до даты начала; руководитель — `approved` (`comment` обязателен) | `{comment?}`; закрытая заявка → 409 `invalid_state` |
+| GET | /absences/balance/ | своё; чужое — `absences.approve` | `?year&user` → `VacationBalance` |
+| GET | /absences/balances/ | `absences.approve` | `?year&department&branch` → `(VacationBalance & {user})[]` по активным сотрудникам области |
+| PUT | /absences/balances/{user_id}/{year}/ | `absences.approve` над сотрудником, не над собой | `{entitled_days: 0–366}` → `VacationBalance`; аудит `absence.balance_updated` |
+
+- `days`: календарные дни периода; для `vacation` праздники (`/organization/holidays/`) не считаются. Отпуск относится к году даты начала.
+- Проверки: `end_date ≥ start_date`, не больше 120 дней, начало не дальше года вперёд, месяцы периода открыты (иначе 409 `period_closed`), нет пересечения с другой открытой заявкой (409 `absence_overlap`), для отпуска `days ≤ remaining - pending` (иначе 400 `details.end_date`).
+- Одобренная заявка задаёт статус дней табеля: vacation→`vacation`, sick→`sick`, day_off→`excused`, unpaid→`unpaid`, trip→`trip` (праздник внутри отпуска остаётся `holiday`). Ручные корректировки не перезаписываются. Отмена одобренной заявки пересчитывает дни.
+- В дни одобренного отсутствия генерация смен по графику пропускает сотрудника, напоминание `attendance_missing` не отправляется.
+- Уведомления: `absence_requested` (руководителям), `absence_decided`, `absence_cancelled` (`payload.absence_id`, `status`, `approver: true` — для руководителя). Разрешение `absences.approve` по умолчанию: director, deputy_director, department_head.
+
+Новые AuditAction: `absence.created`, `absence.decided`, `absence.cancelled`, `absence.balance_updated`; AuditObjectType `absence`.
+
+Итого раздел 16 добавляет **54** REST-эндпоинта (всего 133).

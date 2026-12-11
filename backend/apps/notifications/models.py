@@ -28,6 +28,9 @@ class NotificationType(models.TextChoices):
     OVERTIME_REQUESTED = "overtime_requested"
     OVERTIME_DECIDED = "overtime_decided"
     ATTENDANCE_MISSING = "attendance_missing"
+    ABSENCE_REQUESTED = "absence_requested"
+    ABSENCE_DECIDED = "absence_decided"
+    ABSENCE_CANCELLED = "absence_cancelled"
 
 
 # Типы, которые дублируются на email (ARCHITECTURE §8.1)
@@ -42,6 +45,8 @@ EMAIL_TYPES = {
     "event_invited",
     "swap_decided",
     "overtime_decided",
+    "absence_decided",
+    "absence_cancelled",
 }
 
 

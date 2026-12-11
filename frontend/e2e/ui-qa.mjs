@@ -275,6 +275,11 @@ const STATES = [
   { id: "work-checkpoints", url: "/work/checkpoints" },
   { id: "work-overtime", url: "/work/overtime" },
   { id: "work-swaps", url: "/work/swaps" },
+  { id: "me-absences", url: "/me/absences" },
+  { id: "me-absence-dialog", url: "/me/absences", act: clickName(/Новая заявка/) },
+  { id: "work-absences", url: "/work/absences?status=" },
+  { id: "work-absences-balances", url: "/work/absences?tab=balances" },
+  { id: "work-absence-dialog", url: "/work/absences", act: clickName(/Оформить отсутствие/) },
   { id: "search-ctrl-k", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(600); } },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);

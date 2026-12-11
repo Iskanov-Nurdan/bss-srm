@@ -46,8 +46,13 @@ def notify_missing_marks():
         start_at__gt=now - dt.timedelta(minutes=60),
         user__is_active=True,
     ).select_related("user")
+    from .absences import absent_user_ids
+
+    absent = absent_user_ids(services.local_date(now))
     sent = 0
     for s in shifts:
+        if s.user_id in absent:
+            continue  # в отпуске, на больничном и т.п. - не напоминаем
         has_in = AttendanceMark.objects.filter(
             user=s.user, kind="in", at__gte=s.start_at - services.MARK_WINDOW_BEFORE, at__lte=now
         ).exists()

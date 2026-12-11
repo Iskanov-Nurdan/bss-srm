@@ -184,6 +184,8 @@ export const DAY_STATUSES = [
   "sick",
   "vacation",
   "excused",
+  "unpaid",
+  "trip",
 ] as const;
 export type DayStatus = (typeof DAY_STATUSES)[number];
 export const MANUAL_DAY_STATUSES: DayStatus[] = [
@@ -193,6 +195,8 @@ export const MANUAL_DAY_STATUSES: DayStatus[] = [
   "sick",
   "vacation",
   "excused",
+  "unpaid",
+  "trip",
 ];
 export interface TimesheetDayCell {
   date: ISODate;
@@ -267,6 +271,54 @@ export interface OvertimeRequest {
   created_at: ISODateTime;
   can_decide: boolean;
   can_cancel: boolean;
+}
+
+// ---------- §16.10 ----------
+export const ABSENCE_KINDS = ["vacation", "sick", "day_off", "unpaid", "trip"] as const;
+export type AbsenceKind = (typeof ABSENCE_KINDS)[number];
+export interface AbsenceRequest {
+  id: UUID;
+  user: UserShort;
+  kind: AbsenceKind;
+  start_date: ISODate;
+  end_date: ISODate;
+  days: number;
+  comment: string;
+  status: RequestStatus;
+  created_by: UserShort | null;
+  decided_by: UserShort | null;
+  decided_at: ISODateTime | null;
+  decision_comment: string;
+  created_at: ISODateTime;
+  can_decide: boolean;
+  can_cancel: boolean;
+}
+export interface AbsenceCreate {
+  kind: AbsenceKind;
+  start_date: ISODate;
+  end_date: ISODate;
+  comment?: string;
+  user_id?: UUID;
+}
+export interface VacationBalance {
+  year: number;
+  entitled_days: number;
+  is_default: boolean;
+  used_days: number;
+  pending_days: number;
+  remaining_days: number;
+}
+export interface VacationBalanceRow extends VacationBalance {
+  user: UserShort;
+}
+export interface AbsenceListParams {
+  scope: Scope;
+  status?: string;
+  kind?: string;
+  from?: ISODate;
+  to?: ISODate;
+  department?: string;
+  user?: string;
 }
 
 // ---------- §16.8 ----------
@@ -388,4 +440,17 @@ export const workforceApi = {
   decideSwap: (id: UUID, body: { approve: boolean; comment?: string }) =>
     post<ShiftSwap>(`/shift-swaps/${id}/decide/`, body),
   cancelSwap: (id: UUID) => post<ShiftSwap>(`/shift-swaps/${id}/cancel/`),
+
+  absences: (params: AbsenceListParams) => get<AbsenceRequest[]>("/absences/", params),
+  createAbsence: (body: AbsenceCreate) => post<AbsenceRequest>("/absences/", body),
+  decideAbsence: (id: UUID, body: { approve: boolean; comment?: string }) =>
+    post<AbsenceRequest>(`/absences/${id}/decide/`, body),
+  cancelAbsence: (id: UUID, body: { comment?: string } = {}) =>
+    post<AbsenceRequest>(`/absences/${id}/cancel/`, body),
+  vacationBalance: (params?: { year?: number; user?: string }) =>
+    get<VacationBalance>("/absences/balance/", params),
+  vacationBalances: (params: { year: number; department?: string }) =>
+    get<VacationBalanceRow[]>("/absences/balances/", params),
+  setEntitlement: async (userId: UUID, year: number, entitled_days: number) =>
+    (await api.put<VacationBalance>(`/absences/balances/${userId}/${year}/`, { entitled_days })).data,
 };

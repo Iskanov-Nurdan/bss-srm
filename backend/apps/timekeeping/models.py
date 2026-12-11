@@ -196,9 +196,17 @@ class DayStatus(models.TextChoices):
     SICK = "sick"
     VACATION = "vacation"
     EXCUSED = "excused"
+    UNPAID = "unpaid"
+    TRIP = "trip"
 
 
-MANUAL_ONLY_STATUSES = {DayStatus.SICK, DayStatus.VACATION, DayStatus.EXCUSED}
+MANUAL_ONLY_STATUSES = {
+    DayStatus.SICK,
+    DayStatus.VACATION,
+    DayStatus.EXCUSED,
+    DayStatus.UNPAID,
+    DayStatus.TRIP,
+}
 
 
 class TimesheetDay(models.Model):
@@ -313,4 +321,76 @@ class ShiftSwap(TimeStampedModel):
                 condition=Q(status__in=[c for c, _ in SwapStatus.choices]), name="swap_status_valid"
             ),
             models.CheckConstraint(condition=~Q(requester=models.F("target_user")), name="swap_not_self"),
+        ]
+
+
+# ---------------------------------------------------------------- заявки на отсутствие (WORKFORCE §3.7)
+class AbsenceKind(models.TextChoices):
+    VACATION = "vacation"  # ежегодный оплачиваемый отпуск, списывает остаток
+    SICK = "sick"
+    DAY_OFF = "day_off"  # отгул
+    UNPAID = "unpaid"  # отпуск без сохранения заработной платы
+    TRIP = "trip"  # командировка
+
+
+# статус дня табеля, который ставит одобренная заявка
+ABSENCE_DAY_STATUS = {
+    AbsenceKind.VACATION: DayStatus.VACATION,
+    AbsenceKind.SICK: DayStatus.SICK,
+    AbsenceKind.DAY_OFF: DayStatus.EXCUSED,
+    AbsenceKind.UNPAID: DayStatus.UNPAID,
+    AbsenceKind.TRIP: DayStatus.TRIP,
+}
+
+ABSENCE_OPEN = ("pending", "approved")
+
+
+class AbsenceRequest(TimeStampedModel):
+    user = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="absence_requests")
+    kind = models.CharField(max_length=10, choices=AbsenceKind.choices)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    days = models.PositiveSmallIntegerField()
+    comment = models.CharField(max_length=500, blank=True, default="")
+    status = models.CharField(max_length=10, choices=RequestStatus.choices, default=RequestStatus.PENDING)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name="+")
+    decided_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_comment = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        ordering = ["-start_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["user", "start_date"], name="absence_user_start_idx"),
+            models.Index(fields=["status", "start_date"], name="absence_status_start_idx"),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_date__gte=models.F("start_date")), name="absence_range_valid"
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["vacation", "sick", "day_off", "unpaid", "trip"]),
+                name="absence_kind_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["pending", "approved", "rejected", "cancelled"]),
+                name="absence_status_valid",
+            ),
+        ]
+
+
+class VacationBalance(models.Model):
+    """Положено дней отпуска на год. Нет строки - действует значение по умолчанию."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(USER, on_delete=models.PROTECT, related_name="vacation_balances")
+    year = models.PositiveSmallIntegerField()
+    entitled_days = models.PositiveSmallIntegerField()
+    updated_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "year"], name="uniq_vacation_balance_user_year"),
+            models.CheckConstraint(condition=Q(entitled_days__lte=366), name="vacation_entitled_range"),
         ]

@@ -115,7 +115,7 @@ def test_every_audit_action_is_written_somewhere():
     )
     missing = [a for a in ACTIONS if f'"{a}"' not in src and f"'{a}'" not in src]
     assert not missing, missing
-    assert len(OBJECT_TYPES) == 18
+    assert len(OBJECT_TYPES) == 19
 
 
 # ------------------------------------------------------------------ search

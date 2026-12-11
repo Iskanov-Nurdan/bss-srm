@@ -37,7 +37,13 @@ def can_read_user(actor, target):
     if actor.pk == target.pk:
         return True
     ctx = get_access_context(actor)
-    for perm in ("timesheet.view", "schedules.manage", "timesheet.manage", "overtime.approve"):
+    for perm in (
+        "timesheet.view",
+        "schedules.manage",
+        "timesheet.manage",
+        "overtime.approve",
+        "absences.approve",
+    ):
         if ctx.has_perm(perm) and users_in_scope(actor, perm).filter(pk=target.pk).exists():
             return True
     return False

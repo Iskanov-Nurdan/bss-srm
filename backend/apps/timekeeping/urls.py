@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.organizations import views as org
 
+from . import absence_views as av
 from . import views as v
 from .models import PeriodStatus
 
@@ -51,4 +52,14 @@ urlpatterns = [
     path("shift-swaps/<uuid:pk>/respond/", v.SwapRespondView.as_view(), name="shift-swap-respond"),
     path("shift-swaps/<uuid:pk>/decide/", v.SwapDecideView.as_view(), name="shift-swap-decide"),
     path("shift-swaps/<uuid:pk>/cancel/", v.SwapCancelView.as_view(), name="shift-swap-cancel"),
+    path("absences/", av.AbsencesView.as_view(), name="absences"),
+    path("absences/balance/", av.MyBalanceView.as_view(), name="absence-balance"),
+    path("absences/balances/", av.BalancesView.as_view(), name="absence-balances"),
+    path(
+        "absences/balances/<uuid:user_id>/<int:year>/",
+        av.BalanceDetailView.as_view(),
+        name="absence-balance-detail",
+    ),
+    path("absences/<uuid:pk>/decide/", av.AbsenceDecideView.as_view(), name="absence-decide"),
+    path("absences/<uuid:pk>/cancel/", av.AbsenceCancelView.as_view(), name="absence-cancel"),
 ]

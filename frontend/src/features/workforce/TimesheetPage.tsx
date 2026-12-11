@@ -54,6 +54,8 @@ const LEGEND: DayStatus[] = [
   "sick",
   "vacation",
   "excused",
+  "unpaid",
+  "trip",
   "scheduled",
 ];
 

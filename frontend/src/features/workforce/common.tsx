@@ -36,6 +36,8 @@ export const DAY_CLS: Record<DayStatus, string> = {
   sick: "bg-info/10 text-info border-info/30",
   vacation: "bg-primary-soft text-primary border-primary/30",
   excused: "bg-muted text-foreground/80 border-border",
+  unpaid: "bg-muted text-muted-foreground border-border",
+  trip: "bg-success/10 text-foreground/80 border-success/25",
 };
 
 export function DayStatusBadge({ status, className }: { status: DayStatus; className?: string }) {
