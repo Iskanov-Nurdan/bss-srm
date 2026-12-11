@@ -64,20 +64,29 @@ class AvatarThrottle(ScopedThrottle):
     scope = "avatar"
 
 
-def check_email_failures(email):
-    """Не больше N неудачных входов в час на email. Бросает Throttled."""
-    limit, window = settings.THROTTLE_RATES["login_email_fail"]
-    key = f"login_fail:{email.lower()}"
-    if (cache.get(key) or 0) >= limit:
-        raise Throttled(wait=window)
+def _failure_keys(email, ip):
+    """(ключ, scope): пара email+IP и общий счётчик email против подбора с множества адресов."""
+    email = email.lower()
+    return (
+        (f"login_fail:{email}:{ip}", "login_email_fail"),
+        (f"login_fail_total:{email}", "login_email_total_fail"),
+    )
 
 
-def register_email_failure(email):
-    _, window = settings.THROTTLE_RATES["login_email_fail"]
-    key = f"login_fail:{email.lower()}"
-    cache.add(key, 0, timeout=window)
-    cache.incr(key)
+def check_email_failures(email, ip):
+    """Чужие неудачные попытки не запирают владельца: основной лимит действует на пару email+IP."""
+    for key, scope in _failure_keys(email, ip):
+        limit, window = settings.THROTTLE_RATES[scope]
+        if (cache.get(key) or 0) >= limit:
+            raise Throttled(wait=window)
 
 
-def reset_email_failures(email):
-    cache.delete(f"login_fail:{email.lower()}")
+def register_email_failure(email, ip):
+    for key, scope in _failure_keys(email, ip):
+        _, window = settings.THROTTLE_RATES[scope]
+        cache.add(key, 0, timeout=window)
+        cache.incr(key)
+
+
+def reset_email_failures(email, ip):
+    cache.delete_many([key for key, _ in _failure_keys(email, ip)])

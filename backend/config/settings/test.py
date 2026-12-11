@@ -22,6 +22,7 @@ THROTTLE_RATES = {
     "user": (100000, 60),
     "login_ip": (100000, 60),
     "login_email_fail": (10, 3600),
+    "login_email_total_fail": (50, 3600),
     "refresh": (100000, 60),
     "avatar": (100000, 60),
     "attendance_scan": (100000, 60),

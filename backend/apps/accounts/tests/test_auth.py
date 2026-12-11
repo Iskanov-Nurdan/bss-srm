@@ -61,6 +61,25 @@ def test_email_failure_throttle_and_reset(world, anon):
 
 
 @pytest.mark.django_db
+def test_foreign_failures_do_not_lock_the_owner(world, anon):
+    for _ in range(10):
+        login(anon, "emp.it@corp.kg", "bad")
+    r = anon.post(
+        LOGIN, {"email": "emp.it@corp.kg", "password": PASSWORD}, format="json", REMOTE_ADDR="203.0.113.7"
+    )
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_email_total_limit_stops_distributed_guessing(world, anon, settings):
+    settings.THROTTLE_RATES = {**settings.THROTTLE_RATES, "login_email_total_fail": (3, 3600)}
+    for i in range(3):
+        body = {"email": "emp.it@corp.kg", "password": "bad"}
+        assert anon.post(LOGIN, body, format="json", REMOTE_ADDR=f"203.0.113.{i}").status_code == 401
+    assert login(anon, "emp.it@corp.kg").status_code == 429
+
+
+@pytest.mark.django_db
 def test_login_failed_audit_and_no_password(world, anon):
     from apps.audit.models import AuditLog
 

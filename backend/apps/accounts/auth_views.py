@@ -25,7 +25,7 @@ from apps.common.throttles import (
     register_email_failure,
     reset_email_failures,
 )
-from apps.common.utils import redis_client
+from apps.common.utils import client_ip, redis_client
 
 from .models import User
 from .serializers import MePatchSerializer, build_me
@@ -89,7 +89,8 @@ class LoginView(APIView):
         ser.is_valid(raise_exception=True)
         email = ser.validated_data["email"].strip().lower()
         password = ser.validated_data["password"]
-        check_email_failures(email)
+        ip = client_ip(request)
+        check_email_failures(email, ip)
         user = User.objects.select_related("role", "profile__department").filter(email__iexact=email).first()
         if user is None:
             check_password(password, DUMMY_HASH)
@@ -98,7 +99,7 @@ class LoginView(APIView):
             return self._fail(email)
         if not user.is_active:
             raise ApiError(401, "account_disabled", "Аккаунт деактивирован.")
-        reset_email_failures(email)
+        reset_email_failures(email, ip)
         user.last_login = timezone.now()
         user.save(update_fields=["last_login"])
         audit.log("auth.login", user, user, {})
@@ -109,7 +110,7 @@ class LoginView(APIView):
         return resp
 
     def _fail(self, email):
-        register_email_failure(email)
+        register_email_failure(email, client_ip(self.request))
         audit.log("auth.login_failed", None, None, {"email": email}, object_type="auth")
         raise ApiError(401, "invalid_credentials", "Неверный email или пароль.")
 
