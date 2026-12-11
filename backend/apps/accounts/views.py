@@ -41,7 +41,13 @@ def role_payload(role):
 
 
 def user_qs():
-    return User.objects.select_related("role", "profile__department", "profile__manager__profile__department")
+    return User.objects.select_related(
+        "role",
+        "profile__department",
+        "profile__company",
+        "profile__branch",
+        "profile__manager__profile__department",
+    )
 
 
 def get_user_or_404(pk):
@@ -111,6 +117,12 @@ class UserFilter:
         dept = parse_uuid_list(params.get("department"))
         if dept:
             qs = qs.filter(profile__department_id__in=dept)
+        company = parse_uuid_list(params.get("company"))
+        if company:
+            qs = qs.filter(profile__company_id__in=company)
+        branch = parse_uuid_list(params.get("branch"))
+        if branch:
+            qs = qs.filter(profile__branch_id__in=branch)
         role = parse_csv(params.get("role"))
         if role:
             qs = qs.filter(role__code__in=role)

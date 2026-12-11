@@ -78,7 +78,7 @@
 Заголовок `Idempotency-Key: <uuid v4>` поддерживается там, где указано «Idempotency». Ключ уникален в паре с эндпоинтом (один UUID на двух разных эндпоинтах конфликта не даёт). Повтор с тем же телом возвращает сохранённый ответ и заголовок `Idempotent-Replayed: true`. **Сохраняются только успешные (2xx) ответы:** после `400`/`403`/`409`/`5xx` ключ не занят, и исправленную форму можно отправить с тем же ключом. Фронт генерирует новый ключ после успешной отправки (и при открытии формы заново). Ключ живёт 24 часа. Подробнее — ARCHITECTURE §14.
 
 ### 0.6 Rate limits
-`POST /auth/login/`: 5/мин на IP и 10 **неудачных** попыток в час на email. `POST /auth/refresh/`: 30/мин на IP. `GET /users/{id}/avatar/` без авторизации: 120/мин на IP. Скачивание файлов: не больше 3 одновременных на пользователя. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`. IP — реальный адрес клиента (`X-Forwarded-For` от nginx, ARCHITECTURE §13).
+`POST /auth/login/`: 5/мин на IP и 10 **неудачных** попыток в час на пару email+IP и 50 в час на email в целом. `POST /auth/refresh/`: 30/мин на IP. `GET /users/{id}/avatar/` без авторизации: 120/мин на IP. Скачивание файлов: не больше 3 одновременных на пользователя. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`. IP — реальный адрес клиента (`X-Forwarded-For` от nginx, ARCHITECTURE §13).
 
 ### 0.7 Перечисления
 | Имя | Значения |
@@ -345,7 +345,7 @@ Auth: perm `departments.manage`.
 
 ### 5.1 `GET /users/`
 Auth: perm `users.view`. Ответ — пагинированный список UserShort, дополненный полями `role` и `manager`.
-Фильтры: `department` (uuid, через запятую), `role` (RoleCode), `is_active` (по умолчанию `true`; `all` — все), `manager` (uuid). Поиск `search` — по ФИО, email, должности. Сортировка `ordering`: `last_name` (по умолчанию), `department`, `date_joined`.
+Фильтры: `department` (uuid, через запятую), `role` (RoleCode), `is_active` (по умолчанию `true`; `all` — все), `manager` (uuid), `company`, `branch` (uuid, через запятую). Поиск `search` — по ФИО, email, должности. Сортировка `ordering`: `last_name` (по умолчанию), `department`, `date_joined`.
 ```json
 // 200
 { "count": 50, "next": null, "previous": null, "results": [ { "id": "...", "full_name": "Иванов Иван", "email": "...", "avatar_url": null, "position": "Бухгалтер", "department": {...}, "is_active": true, "role": {"code": "employee", "name": "Сотрудник"}, "manager": null } ] }
@@ -367,6 +367,7 @@ Auth: perm `users.manage`.
 {
   "email": "new@corp.kg", "first_name": "Нурлан", "last_name": "Асанов", "middle_name": null,
   "position": "Юрист", "department_id": "c3...", "manager_id": null,
+  "company_id": null, "branch_id": null,
   "role": "employee", "supervised_department_ids": [],
   "phone": null, "hire_date": "2026-12-01",
   "password": "Temp-pass-123"
@@ -379,7 +380,7 @@ Auth: perm `users.manage`.
 Auth: perm `users.view` (себя может смотреть любой). Ответ — UserDetail.
 
 ### 5.4 `PATCH /users/{id}/`
-Auth: perm `users.manage` + правило рангов. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `manager_id`, `phone`, `hire_date`. Роль и область видимости здесь **не** меняются — для этого 5.8. Смена `department_id` у начальника отдела снимает `Department.head` (в ответе `warnings`) и сбрасывает кэш прав пользователя. Ответ `200` UserDetail (+ `warnings`, если есть). Ошибки: `400`, `403`, `404`, `409`.
+Auth: perm `users.manage` + правило рангов. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `company_id`, `branch_id`, `manager_id`, `phone`, `hire_date`. Филиал принадлежит компании: при одном `branch_id` компания берётся из филиала; несовпадающая пара — `400` (`details.branch_id`). `UserDetail` содержит `company` и `branch` (`{id, name}` или `null`). Роль и область видимости здесь **не** меняются — для этого 5.8. Смена `department_id` у начальника отдела снимает `Department.head` (в ответе `warnings`) и сбрасывает кэш прав пользователя. Ответ `200` UserDetail (+ `warnings`, если есть). Ошибки: `400`, `403`, `404`, `409`.
 
 ### 5.5 `POST /users/{id}/set-active/` — блокировка и активация
 Auth: perm `users.manage` + правило рангов.

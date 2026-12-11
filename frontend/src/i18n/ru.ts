@@ -382,6 +382,8 @@ export const ru = {
   "emp.phone": "Телефон",
   "emp.position": "Должность",
   "emp.hire_date": "Дата трудоустройства",
+  "emp.company": "Компания",
+  "emp.branch": "Филиал",
   "emp.manager": "Руководитель",
   "emp.role": "Роль",
   "emp.all_roles": "Все роли",

@@ -63,6 +63,10 @@ def user_list_item(u):
     return data
 
 
+def _ref(obj):
+    return {"id": obj.pk, "name": obj.name} if obj else None
+
+
 def user_detail(viewer, u, supervised=None):
     p = getattr(u, "profile", None)
     ctx = get_access_context(viewer)
@@ -81,6 +85,8 @@ def user_detail(viewer, u, supervised=None):
         "avatar_url": avatar_url(u),
         "position": p.position if p else "",
         "department": user_department(u),
+        "company": _ref(p.company if p else None),
+        "branch": _ref(p.branch if p else None),
         "manager": user_short(p.manager) if p and p.manager_id else None,
         "role": {"code": u.role.code, "name": ROLE_NAME.get(u.role.code, u.role.name), "rank": u.role.rank},
         "supervised_departments": [dept_short(d) for d in supervised],
@@ -103,6 +109,8 @@ class UserCreateSerializer(serializers.Serializer):
     middle_name = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     position = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
+    company_id = serializers.UUIDField(required=False, allow_null=True)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
     manager_id = serializers.UUIDField(required=False, allow_null=True)
     role = serializers.CharField()
     supervised_department_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
@@ -118,6 +126,8 @@ class UserPatchSerializer(serializers.Serializer):
     middle_name = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     position = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
+    company_id = serializers.UUIDField(required=False, allow_null=True)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
     manager_id = serializers.UUIDField(required=False, allow_null=True)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     hire_date = serializers.DateField(required=False, allow_null=True)

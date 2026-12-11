@@ -39,9 +39,8 @@ class UserManager(BaseUserManager):
         email = self.normalize_email(email).lower()
         if isinstance(role, str):
             role = Role.objects.get(code=role)
-        profile_data = {
-            k: extra.pop(k) for k in ("department", "position", "phone", "hire_date", "manager") if k in extra
-        }
+        profile_fields = ("department", "company", "branch", "position", "phone", "hire_date", "manager")
+        profile_data = {k: extra.pop(k) for k in profile_fields if k in extra}
         user = self.model(email=email, role=role, **extra)
         user.set_password(password)
         user.save(using=self._db)

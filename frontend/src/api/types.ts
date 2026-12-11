@@ -429,6 +429,8 @@ export interface UserDetail {
   avatar_url: string | null;
   position: string | null;
   department: DepartmentShort | null;
+  company: { id: UUID; name: string } | null;
+  branch: { id: UUID; name: string } | null;
   manager: UserShort | null;
   role: { code: RoleCode; name: string; rank: number };
   supervised_departments: DepartmentShort[];
@@ -446,6 +448,8 @@ export interface UserDetail {
 }
 export interface UserCreate {
   email: string;
+  company_id?: UUID | null;
+  branch_id?: UUID | null;
   first_name: string;
   last_name: string;
   middle_name: string | null;
@@ -459,6 +463,8 @@ export interface UserCreate {
   password: string;
 }
 export interface UserPatch {
+  company_id?: UUID | null;
+  branch_id?: UUID | null;
   first_name?: string;
   last_name?: string;
   middle_name?: string | null;

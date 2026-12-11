@@ -10,7 +10,7 @@ from apps.audit import services as audit
 from apps.common.exceptions import ApiError, conflict, permission_denied, validation_error
 from apps.employees.models import EmployeeProfile
 from apps.notifications import ws
-from apps.organizations.models import Department
+from apps.organizations.models import Branch, Company, Department
 
 from .catalog import DIRECTOR, SUPER_ADMIN
 from .models import Role, User, UserDepartmentScope
@@ -71,6 +71,27 @@ def _resolve_departments(ids, field):
     return depts
 
 
+def resolve_placement(data, company=None, branch=None):
+    """Компания и филиал сотрудника после изменения. Филиал всегда принадлежит компании."""
+    if "company_id" in data and data["company_id"] != (company.pk if company else None):
+        company = None
+        if data["company_id"]:
+            company = Company.objects.filter(pk=data["company_id"]).first()
+            if company is None or not company.is_active:
+                raise validation_error({"company_id": ["Компания не найдена или неактивна."]})
+    if "branch_id" in data and data["branch_id"] != (branch.pk if branch else None):
+        branch = None
+        if data["branch_id"]:
+            branch = Branch.objects.select_related("company").filter(pk=data["branch_id"]).first()
+            if branch is None or not branch.is_active:
+                raise validation_error({"branch_id": ["Филиал не найден или неактивен."]})
+            if "company_id" not in data:
+                company = branch.company
+    if branch is not None and (company is None or branch.company_id != company.pk):
+        raise validation_error({"branch_id": ["Филиал не относится к выбранной компании."]})
+    return company, branch
+
+
 def create_user(actor, data):
     ctx = get_access_context(actor)
     role = Role.objects.filter(code=data["role"]).first()
@@ -99,6 +120,7 @@ def create_user(actor, data):
         manager = User.objects.filter(pk=data["manager_id"], is_active=True).first()
         if manager is None:
             raise validation_error({"manager_id": ["Руководитель не найден."]})
+    company, branch = resolve_placement(data)
     check_password_strength(data["password"], field="password")
     try:
         with transaction.atomic():
@@ -111,6 +133,8 @@ def create_user(actor, data):
                 middle_name=data.get("middle_name") or "",
                 must_change_password=True,
                 department=department,
+                company=company,
+                branch=branch,
                 position=data.get("position") or "",
                 phone=data.get("phone") or "",
                 hire_date=data.get("hire_date"),
@@ -174,6 +198,13 @@ def update_user(actor, target, data):
             changes["department_id"] = [profile.department_id, data["department_id"]]
             profile.department = new_dept
             dept_changed = True
+        if "company_id" in data or "branch_id" in data:
+            company, branch = resolve_placement(data, profile.company, profile.branch)
+            for field, value in (("company_id", company), ("branch_id", branch)):
+                new_id = value.pk if value else None
+                if new_id != getattr(profile, field):
+                    changes[field] = [getattr(profile, field), new_id]
+                    setattr(profile, field, new_id)
         if "manager_id" in data and data["manager_id"] != profile.manager_id:
             mgr = None
             if data["manager_id"]:

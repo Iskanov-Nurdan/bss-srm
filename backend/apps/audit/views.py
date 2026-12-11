@@ -1,3 +1,4 @@
+import ipaddress
 import uuid
 
 from django.db.models import Q
@@ -7,7 +8,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.accounts.presenters import user_short
 from apps.accounts.scopes import can_act_on_user, get_access_context
-from apps.common.exceptions import ApiError, not_found, permission_denied
+from apps.common.exceptions import ApiError, not_found, permission_denied, validation_error
 from apps.common.filters import parse_dt_param
 from apps.common.pagination import StandardPagination
 from apps.common.utils import parse_csv
@@ -99,6 +100,10 @@ class AuditView(APIView):
             if v is not None:
                 qs = qs.filter(**{lookup: v})
         if p.get("ip"):
+            try:
+                ipaddress.ip_address(p["ip"])
+            except ValueError:
+                raise validation_error({"ip": ["Некорректный IP-адрес."]})
             qs = qs.filter(ip=p["ip"])
         s = (p.get("search") or "").strip()
         if s:
