@@ -362,7 +362,8 @@ class SchedulesView(APIView):
         qs = WorkSchedule.objects.annotate(
             n=Count(
                 "assignments",
-                filter=Q(assignments__valid_to__isnull=True) | Q(assignments__valid_to__gte=dt.date.today()),
+                filter=Q(assignments__valid_to__isnull=True)
+                | Q(assignments__valid_to__gte=services.local_date(timezone.now())),
             )
         )
         active = parse_bool(request.query_params.get("is_active"))
@@ -633,7 +634,7 @@ class ScanSerializer(serializers.Serializer):
 
 
 def _today_payload(user):
-    tz = services.org_tz()
+    tz = services.user_tz(user)
     now = timezone.now()
     today = services.local_date(now, tz)
     shifts = services._candidate_shifts(user, today)
@@ -821,7 +822,7 @@ class TimesheetDayView(APIView):
     def get(self, request, user_id, day):
         target = self._target(request, user_id)
         day = _date(day, "date")
-        tz = services.org_tz()
+        tz = services.user_tz(target)
         shifts = services._candidate_shifts(target, day)
         shift = next((s for s in shifts if s.date == day), None)
         lo, _ = services.day_bounds(day - dt.timedelta(days=1), tz)

@@ -13,6 +13,7 @@ from collections import defaultdict
 from django.db import IntegrityError, transaction
 from django.db.models.functions import Lower
 from django.http import HttpResponse
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.audit import services as audit
@@ -197,7 +198,7 @@ def shift_template():
         "ivanov@corp.kg",
         "Иванов Иван (не обязательно)",
         "",
-        dt.date.today(),
+        services.local_date(timezone.now()),
         "09:00",
         "18:00",
         60,

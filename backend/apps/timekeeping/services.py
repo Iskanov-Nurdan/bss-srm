@@ -51,6 +51,13 @@ def org_tz():
     return Organization.objects.get_solo().tz
 
 
+def user_tz(user):
+    """Пояс рабочих суток сотрудника: пояс его филиала, без филиала - пояс организации."""
+    profile = getattr(user, "profile", None)
+    branch = profile.branch if profile else None
+    return branch.tz if branch else org_tz()
+
+
 def local_date(at, tz=None):
     return at.astimezone(tz or org_tz()).date()
 
@@ -435,7 +442,7 @@ def workday_for(at, shifts, tz):
 
 def recompute_day(user, day, *, now=None):
     """Пересчитывает строку табеля. Ручные корректировки (is_adjusted) не перезаписывает."""
-    tz = org_tz()
+    tz = user_tz(user)
     now = now or timezone.now()
     shifts = _candidate_shifts(user, day)
     shift = next((s for s in shifts if s.date == day), None)
@@ -501,7 +508,7 @@ def recompute_day(user, day, *, now=None):
 
 
 def _create_mark(user, kind, at, method, *, checkpoint=None, created_by=None, note="", lat=None, lon=None):
-    tz = org_tz()
+    tz = user_tz(user)
     day = local_date(at, tz)
     shifts = _candidate_shifts(user, day)
     workday, shift = workday_for(at, shifts, tz)
@@ -524,7 +531,7 @@ def _create_mark(user, kind, at, method, *, checkpoint=None, created_by=None, no
 
 def next_kind(user, at):
     """in, если за рабочие сутки последней отметкой был не in, иначе out."""
-    tz = org_tz()
+    tz = user_tz(user)
     shifts = _candidate_shifts(user, local_date(at, tz))
     workday, _ = workday_for(at, shifts, tz)
     lo, _ = day_bounds(workday - dt.timedelta(days=1), tz)
@@ -653,12 +660,16 @@ def set_period_status(actor, month, status):
         # перед закрытием - финальный пересчёт по сотрудникам со сменами или отметками в месяце
         tz = org_tz()
         nxt = (month + dt.timedelta(days=32)).replace(day=1)
-        lo, _ = day_bounds(month, tz)
-        hi, _ = day_bounds(nxt, tz)
+        # запас в сутки: рабочая дата отметки зависит от пояса филиала сотрудника
+        lo, _ = day_bounds(month - dt.timedelta(days=1), tz)
+        hi, _ = day_bounds(nxt + dt.timedelta(days=1), tz)
         pairs = set(Shift.objects.filter(date__gte=month, date__lt=nxt).values_list("user_id", "date"))
-        for uid, at in AttendanceMark.objects.filter(at__gte=lo, at__lt=hi).values_list("user_id", "at"):
-            pairs.add((uid, local_date(at, tz)))
-        users = User.objects.in_bulk({u for u, _ in pairs})
+        marks = list(AttendanceMark.objects.filter(at__gte=lo, at__lt=hi).values_list("user_id", "at"))
+        users = User.objects.select_related("profile__branch").in_bulk(
+            {u for u, _ in pairs} | {u for u, _ in marks}
+        )
+        zones = {uid: user_tz(u) for uid, u in users.items()}
+        pairs |= {(uid, local_date(at, zones[uid])) for uid, at in marks}
         for uid, day in sorted(pairs, key=lambda p: (str(p[0]), p[1])):
             if month <= day < nxt:
                 recompute_day(users[uid], day)
