@@ -31,6 +31,7 @@ export const ru = {
   "common.retry": "Повторить",
   "common.save": "Сохранить",
   "common.saved": "Сохранено",
+  "common.truncated": "Показаны не все записи (первые {limit}). Уточните фильтры или период.",
   "common.search": "Поиск",
   "common.sort": "Сортировка",
   "common.total": "всего {count}",

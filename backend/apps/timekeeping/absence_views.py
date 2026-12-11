@@ -13,6 +13,7 @@ from apps.accounts.permissions import HasPerm
 from apps.accounts.presenters import user_short
 from apps.accounts.scopes import get_access_context
 from apps.common.exceptions import not_found, permission_denied, validation_error
+from apps.common.limits import TRUNCATED_HEADER, capped_response
 from apps.common.utils import parse_csv
 
 from . import absences as svc
@@ -20,6 +21,10 @@ from .access import can_manage_user, get_user_or_404
 from .models import AbsenceKind, AbsenceRequest, RequestStatus
 from .services import local_date
 from .views import _filter_users
+
+REQUESTS_LIMIT = 300
+BALANCES_LIMIT = 500
+
 
 QS = AbsenceRequest.objects.select_related(
     "user__profile__department", "decided_by__profile__department", "created_by__profile__department"
@@ -113,7 +118,7 @@ class AbsencesView(APIView):
             qs = qs.filter(start_date__lte=end)
         qs = _filter_users(qs, p, request.user)
         today = local_date(timezone.now())
-        return Response([absence_payload(r, request.user, today) for r in qs[:300]])
+        return capped_response(qs, REQUESTS_LIMIT, lambda r: absence_payload(r, request.user, today))
 
     @extend_schema(request=AbsenceCreateSerializer, responses={201: dict})
     def post(self, request):
@@ -192,7 +197,11 @@ class BalancesView(APIView):
             .order_by("last_name", "first_name")
         )
         users = _filter_users(users, p, request.user, prefix="")
-        return Response([balance_payload(b) for b in svc.balances(users[:500], year)])
+        rows = list(users[: BALANCES_LIMIT + 1])
+        response = Response([balance_payload(b) for b in svc.balances(rows[:BALANCES_LIMIT], year)])
+        if len(rows) > BALANCES_LIMIT:
+            response[TRUNCATED_HEADER] = str(BALANCES_LIMIT)
+        return response
 
 
 class EntitlementSerializer(serializers.Serializer):

@@ -1237,6 +1237,8 @@ WebSocket: `/ws/notifications/` (§14).
 
 ## 16. Рабочее время (фаза 1, WORKFORCE.md §2–§3)
 
+**Ограничение размера списков.** Списки этого раздела не пагинируются и ограничены: смены 3000, отметки 1000, назначения и табель 500, остатки отпусков 500, обмены/сверхурочные/отсутствия 300. При обрезании ответ содержит заголовок `X-Truncated: <лимит>` (у `GET /timesheet/` ещё и `"truncated": true`), фронт показывает предупреждение. Экспорт смен (больше 5000) и табеля не обрезается, а отвечает `400`.
+
 Общие правила (§0) действуют без изменений: UUID, UTC ISO 8601 с `Z`, ошибки `{"error": {code, message, details}}`, невидимое → 404, видимое без права → 403. Даты (`date`) — `ГГГГ-ММ-ДД` в поясе организации, месяц — `ГГГГ-ММ`. Списки этого раздела **не пагинируются** (ограничены периодом и лимитом в ответе). Новые коды ошибок: `409 period_closed` (месяц табеля закрыт), `409 shift_exists`, `409 assignment_overlap`, `409 swap_pending`, `409 duplicate_mark`, `409 shift_cancelled`, `409 invalid_state`.
 
 Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `checkpoints.display`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.

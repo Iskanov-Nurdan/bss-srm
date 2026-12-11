@@ -16,6 +16,7 @@ from apps.accounts.presenters import user_short
 from apps.accounts.scopes import get_access_context
 from apps.common.exceptions import not_found, permission_denied, validation_error
 from apps.common.filters import parse_bool
+from apps.common.limits import TRUNCATED_HEADER, capped_response
 from apps.common.throttles import ScopedThrottle
 from apps.common.utils import parse_csv, parse_uuid_list
 from apps.organizations.models import Branch, Holiday
@@ -39,6 +40,14 @@ from .models import (
     TimesheetPeriod,
     WorkSchedule,
 )
+
+ASSIGNMENTS_LIMIT = 500
+SHIFTS_LIMIT = 3000
+EXPORT_LIMIT = 5000
+MARKS_LIMIT = 1000
+TIMESHEET_LIMIT = 500
+REQUESTS_LIMIT = 300
+
 
 USER_REL = ("profile__department",)
 MAX_RANGE_DAYS = 62
@@ -421,7 +430,7 @@ class AssignmentsView(APIView):
         if parse_bool(p.get("current")):
             today = services.local_date(timezone.now())
             qs = qs.filter(valid_from__lte=today).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=today))
-        return Response([assignment_payload(a) for a in qs[:500]])
+        return capped_response(qs, ASSIGNMENTS_LIMIT, assignment_payload)
 
     @extend_schema(request=AssignmentCreateSerializer, responses={201: dict})
     def post(self, request):
@@ -503,11 +512,10 @@ class ShiftsView(APIView):
             if ctx.has_perm("schedules.manage")
             else set()
         )
-        return Response(
-            [
-                shift_payload(s, can_edit=s.status == ShiftStatus.PLANNED and s.user_id in managed)
-                for s in qs.order_by("date", "start_at")[:3000]
-            ]
+        return capped_response(
+            qs.order_by("date", "start_at"),
+            SHIFTS_LIMIT,
+            lambda s: shift_payload(s, can_edit=s.status == ShiftStatus.PLANNED and s.user_id in managed),
         )
 
     @extend_schema(request=ShiftCreateSerializer, responses={201: dict})
@@ -523,8 +531,12 @@ class ShiftExportView(APIView):
     def get(self, request):
         start, end = _range(request.query_params)
         qs, _ctx = _visible_shifts(request, start, end)
+        if qs.count() > EXPORT_LIMIT:
+            raise validation_error(
+                {"end": [f"Больше {EXPORT_LIMIT} смен: сузьте период или выберите отдел."]}
+            )
         return excel.export_shifts(
-            request.user, qs.order_by("user__last_name", "user__first_name", "date")[:5000], start, end
+            request.user, qs.order_by("user__last_name", "user__first_name", "date"), start, end
         )
 
 
@@ -704,12 +716,9 @@ class MarksView(APIView):
             at__lt=hi,
         ).select_related("checkpoint", "created_by__profile__department", "user__profile__department")
         qs = _filter_users(qs, p, request.user)
-        out = []
-        for m in qs.order_by("-at")[:1000]:
-            item = mark_payload(m)
-            item["user"] = user_short(m.user)
-            out.append(item)
-        return Response(out)
+        return capped_response(
+            qs.order_by("-at"), MARKS_LIMIT, lambda m: {**mark_payload(m), "user": user_short(m.user)}
+        )
 
 
 # ---------------------------------------------------------------- табель
@@ -722,7 +731,11 @@ def build_timesheet(actor, p):
         Q(is_active=True) | Q(timesheet_days__date__gte=month, timesheet_days__date__lte=last)
     )
     users = _filter_users(users.distinct(), p, actor, prefix="")
-    users = list(users.select_related("profile__department").order_by("last_name", "first_name")[:500])
+    users = list(
+        users.select_related("profile__department").order_by("last_name", "first_name")[: TIMESHEET_LIMIT + 1]
+    )
+    truncated = len(users) > TIMESHEET_LIMIT
+    users = users[:TIMESHEET_LIMIT]
     rows = {u.pk: {} for u in users}
     for d in TimesheetDay.objects.filter(user__in=users, date__gte=month, date__lte=last):
         rows[d.user_id][d.date.isoformat()] = day_payload(d)
@@ -768,19 +781,27 @@ def build_timesheet(actor, p):
         },
         "can_close": ctx.has_perm("timesheet.manage") and ctx.is_org_wide,
         "rows": out_rows,
+        "truncated": truncated,
     }
 
 
 class TimesheetView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request):
-        return Response(build_timesheet(request.user, request.query_params))
+        data = build_timesheet(request.user, request.query_params)
+        response = Response(data)
+        if data["truncated"]:
+            response[TRUNCATED_HEADER] = str(TIMESHEET_LIMIT)
+        return response
 
 
 class TimesheetExportView(APIView):
     @extend_schema(responses={(200, excel.XLSX): bytes})
     def get(self, request):
-        return excel.export_timesheet(request.user, build_timesheet(request.user, request.query_params))
+        data = build_timesheet(request.user, request.query_params)
+        if data["truncated"]:
+            raise validation_error({"department": [f"Больше {TIMESHEET_LIMIT} человек: выберите отдел."]})
+        return excel.export_timesheet(request.user, data)
 
 
 class AdjustSerializer(serializers.Serializer):
@@ -935,7 +956,7 @@ class OvertimeListView(APIView):
         if p.get("status"):
             qs = qs.filter(status__in=parse_csv(p["status"]))
         qs = _filter_users(qs, p, request.user)
-        return Response([overtime_payload(r, request.user) for r in qs[:300]])
+        return capped_response(qs, REQUESTS_LIMIT, lambda r: overtime_payload(r, request.user))
 
     @extend_schema(request=OvertimeCreateSerializer, responses={201: dict})
     def post(self, request):
@@ -1017,7 +1038,7 @@ class SwapsView(APIView):
             raise validation_error({"scope": ["mine или approvals."]})
         if p.get("status"):
             qs = qs.filter(status__in=parse_csv(p["status"]))
-        return Response([swap_payload(s, request.user) for s in qs[:300]])
+        return capped_response(qs, REQUESTS_LIMIT, lambda s: swap_payload(s, request.user))
 
     @extend_schema(request=SwapCreateSerializer, responses={201: dict})
     def post(self, request):
