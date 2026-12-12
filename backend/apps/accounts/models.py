@@ -155,6 +155,48 @@ class User(AbstractBaseUser, PermissionsMixin):
         return self.email
 
 
+class ScopeType(models.TextChoices):
+    ORGANIZATION = "organization", "Вся организация"
+    COMPANY = "company", "Компания"
+    BRANCH = "branch", "Филиал"
+    DEPARTMENT = "department", "Отдел"
+
+
+class RoleAssignment(models.Model):
+    """Дополнительная роль пользователя в ограниченной области (ADR-004).
+
+    Основная роль остаётся в `User.role` на переходный период. Разрешения назначения действуют только в его области.
+    `scope_id` указывает на компанию, филиал или отдел (полиморфная ссылка, целостность проверяет сервис).
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="assignments")
+    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name="+")
+    scope_type = models.CharField(max_length=12, choices=ScopeType.choices)
+    scope_id = models.UUIDField(null=True, blank=True)
+    valid_from = models.DateField(null=True, blank=True)
+    valid_to = models.DateField(null=True, blank=True)
+    granted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(scope_type="organization", scope_id__isnull=True)
+                | (~models.Q(scope_type="organization") & models.Q(scope_id__isnull=False)),
+                name="assignment_scope_id_matches_type",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "role", "scope_type", "scope_id"],
+                nulls_distinct=False,
+                name="uniq_role_assignment",
+            ),
+        ]
+
+
 class UserDepartmentScope(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="scopes")
