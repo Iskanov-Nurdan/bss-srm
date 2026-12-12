@@ -278,3 +278,80 @@ class NumberCounter(models.Model):
                 fields=["kind", "company", "year"], nulls_distinct=False, name="uniq_number_counter"
             )
         ]
+
+
+# ============================================================ возвраты и скидки (EDU-19, EDU-18)
+class RefundStatus(models.TextChoices):
+    REQUESTED = "requested", "Заявление"
+    APPROVAL = "approval", "На согласовании"
+    APPROVED = "approved", "Согласован"
+    PAID = "paid", "Выплачен"
+    REJECTED = "rejected", "Отклонён"
+
+
+class Refund(_Base):
+    """Возврат оплаты по зачислению. Сумма не больше фактически оплаченного по платежу; выплата - исходящий платёж."""
+
+    enrollment = models.ForeignKey("education.Enrollment", on_delete=models.PROTECT, related_name="+")
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="refunds")
+    company = models.ForeignKey("organizations.Company", on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey("organizations.Branch", on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=500)
+    calculated_amount = models.DecimalField(**MONEY)
+    amount = models.DecimalField(**MONEY)
+    status = models.CharField(max_length=10, choices=RefundStatus.choices, default=RefundStatus.REQUESTED)
+    workflow_instance_id = models.UUIDField(null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    payout_payment = models.ForeignKey(
+        Payment, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="refund_amount_positive"),
+            models.CheckConstraint(condition=Q(calculated_amount__gte=0), name="refund_calc_not_negative"),
+        ]
+        indexes = [models.Index(fields=["status", "branch"], name="refund_status_branch_idx")]
+
+
+class DiscountKind(models.TextChoices):
+    PERCENT = "percent", "Процент"
+    AMOUNT = "amount", "Сумма"
+
+
+class DiscountStatus(models.TextChoices):
+    REQUESTED = "requested", "Запрошена"
+    APPROVED = "approved", "Утверждена"
+    REJECTED = "rejected", "Отклонена"
+    CANCELLED = "cancelled", "Отменена"
+
+
+class Discount(_Base):
+    """Скидка зачисления. Действует только утверждённая; уменьшает неоплаченную часть графика, оплаченные счета не трогает."""
+
+    enrollment = models.ForeignKey("education.Enrollment", on_delete=models.PROTECT, related_name="+")
+    branch = models.ForeignKey("organizations.Branch", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=8, choices=DiscountKind.choices)
+    value = models.DecimalField(max_digits=14, decimal_places=2)  # процент или сумма
+    amount = models.DecimalField(**MONEY)  # сумма скидки в сомах на момент заявки
+    percent = models.DecimalField(max_digits=6, decimal_places=2)  # эквивалент в процентах от цены
+    reason = models.CharField(max_length=500)
+    valid_from = models.DateField(null=True, blank=True)
+    valid_to = models.DateField(null=True, blank=True)
+    status = models.CharField(max_length=10, choices=DiscountStatus.choices, default=DiscountStatus.REQUESTED)
+    auto_approved = models.BooleanField(default=False)
+    applied_amount = models.DecimalField(default=0, **MONEY)
+    workflow_instance_id = models.UUIDField(null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="discount_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(applied_amount__gte=0, applied_amount__lte=F("amount")),
+                name="discount_applied_within_amount",
+            ),
+        ]

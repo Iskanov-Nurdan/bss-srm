@@ -582,44 +582,50 @@ def _allocate(actor, payment, items):
     return result
 
 
+def _post_locked(actor, p, category_id=None):
+    """Проведение платежа под блокировкой (права проверил вызывающий): одна проводка, статус posted."""
+    if p.status != PaymentStatus.PENDING:
+        raise conflict("Платёж уже проведён или отменён.", "invalid_state")
+    if not p.account.is_active:
+        raise conflict("Счёт закрыт для операций.", "account_inactive")
+    direction = Direction.IN if p.direction == "incoming" else Direction.OUT
+    cat = _category_for(direction, category_id)
+    try:
+        with transaction.atomic():
+            tx = Transaction.objects.create(
+                company_id=p.company_id,
+                branch_id=p.branch_id,
+                account_id=p.account_id,
+                direction=direction,
+                amount=p.amount,
+                occurred_on=timezone.localtime(p.paid_at).date(),
+                category=cat,
+                payment=p,
+                description=f"Платёж {p.number}",
+                created_by=actor,
+            )
+    except IntegrityError:
+        raise conflict("Платёж уже проведён.", "invalid_state")
+    _mark_posted(tx, actor)
+    p.status, p.posted_by, p.posted_at = PaymentStatus.POSTED, actor, timezone.now()
+    p.save(update_fields=["status", "posted_by", "posted_at", "updated_at"])
+    audit.log("finance.payment_posted", p, actor, {"amount": str(p.amount), "number": p.number})
+    platform_events.publish(
+        "finance.payment.posted",
+        {"payment_id": str(p.pk), "amount": str(p.amount), "direction": p.direction},
+        aggregate_type="payment",
+        aggregate_id=p.pk,
+    )
+    return p
+
+
 def post_payment(actor, pk, allocations=None, category_id=None):
     with transaction.atomic():
         p = _payment_locked(actor, pk)
         access.require(actor, "finance.payments.approve", p.branch_id)
-        if p.status != PaymentStatus.PENDING:
-            raise conflict("Платёж уже проведён или отменён.", "invalid_state")
-        if not p.account.is_active:
-            raise conflict("Счёт закрыт для операций.", "account_inactive")
-        direction = Direction.IN if p.direction == "incoming" else Direction.OUT
-        cat = _category_for(direction, category_id)
-        try:
-            with transaction.atomic():
-                tx = Transaction.objects.create(
-                    company_id=p.company_id,
-                    branch_id=p.branch_id,
-                    account_id=p.account_id,
-                    direction=direction,
-                    amount=p.amount,
-                    occurred_on=timezone.localtime(p.paid_at).date(),
-                    category=cat,
-                    payment=p,
-                    description=f"Платёж {p.number}",
-                    created_by=actor,
-                )
-        except IntegrityError:
-            raise conflict("Платёж уже проведён.", "invalid_state")
-        _mark_posted(tx, actor)
-        p.status, p.posted_by, p.posted_at = PaymentStatus.POSTED, actor, timezone.now()
-        p.save(update_fields=["status", "posted_by", "posted_at", "updated_at"])
-        audit.log("finance.payment_posted", p, actor, {"amount": str(p.amount), "number": p.number})
+        _post_locked(actor, p, category_id)
         if allocations:
             _allocate(actor, p, allocations)
-        platform_events.publish(
-            "finance.payment.posted",
-            {"payment_id": str(p.pk), "amount": str(p.amount), "direction": p.direction},
-            aggregate_type="payment",
-            aggregate_id=p.pk,
-        )
     return p
 
 
@@ -644,6 +650,9 @@ def reverse_payment(actor, pk, reason):
             raise conflict("Платёж уже сторнирован.", "already_reversed")
         if p.status != PaymentStatus.POSTED:
             raise conflict("Сторнируются только проведённые платежи.", "invalid_state")
+        from .edu_services import before_payment_reversal
+
+        before_payment_reversal(actor, p)
         tx = Transaction.objects.select_for_update(of=("self",)).get(payment=p, reversal_of__isnull=True)
         _reverse_one(tx, actor, f"{p.number}: {reason}")
         now = timezone.now()
@@ -929,12 +938,18 @@ def create_charge_schedule(actor, enrollment_id, installments, first_due_on):
             raise conflict("График по этому зачислению уже создан.", "schedule_exists")
         if first_due_on < _today():
             raise validation_error({"first_due_on": ["Срок первого платежа не может быть в прошлом."]})
-        base = q2(enrollment.price / installments)
+        from .edu_services import approved_unscheduled_total
+
+        discounts = approved_unscheduled_total(enrollment)
+        net_price = q2(enrollment.price - discounts)
+        if net_price <= 0:
+            raise validation_error({"enrollment_id": ["С учётом скидок начислять нечего."]})
+        base = q2(net_price / installments)
         if base <= 0:
             raise validation_error({"installments": ["Слишком много платежей для такой суммы."]})
         invoices = []
         for n in range(installments):
-            amount = base if n < installments - 1 else q2(enrollment.price - base * (installments - 1))
+            amount = base if n < installments - 1 else q2(net_price - base * (installments - 1))
             title = f"Обучение: {enrollment.group.name} ({n + 1}/{installments})"
             inv = Invoice.objects.create(
                 company=branch.company,
@@ -958,14 +973,33 @@ def create_charge_schedule(actor, enrollment_id, installments, first_due_on):
             audit.log("finance.invoice_created", inv, actor, {"total": str(amount)})
             _issue_locked(inv, actor)
             invoices.append(inv)
+        if discounts:
+            from .models import Discount, DiscountStatus
+
+            for d in Discount.objects.select_for_update().filter(
+                enrollment=enrollment, status=DiscountStatus.APPROVED
+            ):
+                d.applied_amount = d.amount
+                d.save(update_fields=["applied_amount", "updated_at"])
         audit.log(
             "finance.schedule_created",
             enrollment,
             actor,
-            {"installments": installments, "total": str(enrollment.price)},
+            {"installments": installments, "total": str(net_price), "discounts": str(discounts)},
             object_type="finance",
         )
     return invoices
+
+
+def _student_refunded(student):
+    from .models import Refund, RefundStatus
+
+    return (
+        Refund.objects.filter(enrollment__student=student, status=RefundStatus.PAID).aggregate(
+            t=Sum("amount")
+        )["t"]
+        or ZERO
+    )
 
 
 def student_balance(actor, student_id):
@@ -986,5 +1020,11 @@ def student_balance(actor, student_id):
     return (
         student,
         invoices,
-        {"charged": charged, "paid": paid, "debt": q2(charged - paid), "overdue_debt": overdue},
+        {
+            "charged": charged,
+            "paid": paid,
+            "debt": q2(charged - paid),
+            "overdue_debt": overdue,
+            "refunded": q2(_student_refunded(student)),
+        },
     )

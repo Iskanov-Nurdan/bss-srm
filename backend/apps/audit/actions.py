@@ -103,6 +103,9 @@ ACTIONS = [
     "finance.invoice_archived", "finance.schedule_created",
     "finance.payment_created", "finance.payment_updated", "finance.payment_posted", "finance.payment_cancelled",
     "finance.payment_reversed", "finance.payment_allocated",
+    "finance.refund_created", "finance.refund_submitted", "finance.refund_approved", "finance.refund_rejected",
+    "finance.refund_paid", "finance.refund_payout_reversed", "finance.discount_created", "finance.discount_approved", "finance.discount_rejected",
+    "finance.discount_cancelled", "finance.discount_applied",
 ]  # fmt: skip
 
 _PREFIX_TYPE = {
