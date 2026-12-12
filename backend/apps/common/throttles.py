@@ -60,6 +60,10 @@ class RefreshThrottle(ScopedThrottle):
     scope = "refresh"
 
 
+class PasswordLinkThrottle(ScopedThrottle):
+    scope = "password_link_ip"
+
+
 class AvatarThrottle(ScopedThrottle):
     scope = "avatar"
 

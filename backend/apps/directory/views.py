@@ -5,7 +5,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasScopedPerm
 from apps.common.exceptions import not_found, validation_error
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
@@ -51,7 +51,7 @@ def _get(pk, *, allow_merged=False):
 class PersonsView(APIView):
     def get_permissions(self):
         code = VIEW if self.request.method == "GET" else "platform.identity.create"
-        return [HasPerm(code)()]
+        return [HasScopedPerm(code)()]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -96,7 +96,7 @@ class PersonsView(APIView):
 
 
 class PersonLookupView(APIView):
-    permission_classes = [HasPerm(VIEW)]
+    permission_classes = [HasScopedPerm(VIEW)]
 
     @extend_schema(responses={200: list})
     def get(self, request):
@@ -126,7 +126,7 @@ class PersonLookupView(APIView):
 class PersonDetailView(APIView):
     def get_permissions(self):
         code = {"GET": VIEW, "PATCH": "platform.identity.update", "DELETE": "platform.identity.archive"}
-        return [HasPerm(code.get(self.request.method, VIEW))()]
+        return [HasScopedPerm(code.get(self.request.method, VIEW))()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -148,7 +148,7 @@ class PersonDetailView(APIView):
 
 
 class PersonMergeView(APIView):
-    permission_classes = [HasPerm("platform.identity.update")]
+    permission_classes = [HasScopedPerm("platform.identity.update")]
 
     @extend_schema(request=MergeSerializer, responses={200: dict})
     def post(self, request, pk):

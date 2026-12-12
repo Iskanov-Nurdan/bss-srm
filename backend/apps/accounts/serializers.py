@@ -39,6 +39,7 @@ def build_me(user):
             else {"code": user.role.code, "name": user.role.name}
         ),
         "permissions": perms,
+        "scoped_permissions": sorted(ctx.scoped_permissions),
         "role_rank": ctx.rank,
         "managed_department_ids": sorted(ctx.managed, key=str),
         "supervised_department_ids": sorted(ctx.supervised, key=str),
@@ -102,6 +103,7 @@ def user_detail(viewer, u, supervised=None):
         "date_joined": u.date_joined,
         "deactivated_at": u.deactivated_at,
         "can_edit": can_edit,
+        "invite_pending": bool(can_edit and u.is_active and not u.has_usable_password()),
         "can_manage_access": can_access,
     }
 
@@ -120,7 +122,8 @@ class UserCreateSerializer(serializers.Serializer):
     supervised_department_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     hire_date = serializers.DateField(required=False, allow_null=True)
-    password = serializers.CharField(trim_whitespace=False)
+    # без пароля сотрудник получает приглашение по почте и задаёт пароль сам
+    password = serializers.CharField(trim_whitespace=False, required=False, allow_null=True)
 
 
 class UserPatchSerializer(serializers.Serializer):

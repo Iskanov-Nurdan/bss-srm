@@ -318,6 +318,18 @@ class UserResetPasswordView(APIView):
         return Response(status=204)
 
 
+class UserInviteView(APIView):
+    permission_classes = [HasPerm("users.manage")]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, pk):
+        target = get_user_or_404(pk)
+        if not can_act_on_user(request.user, target):
+            raise permission_denied()
+        services.invite_user(request.user, target)
+        return Response(status=204)
+
+
 class UserAccessView(APIView):
     permission_classes = [HasPerm("roles.manage")]
 

@@ -306,6 +306,8 @@ export interface Me {
   department: DepartmentShort | null;
   role: { code: RoleCode; name: string };
   permissions: PermissionCode[];
+  /** Права только в части филиалов (§1.4): их учитывает useCanAnywhere. */
+  scoped_permissions?: PermissionCode[];
   role_rank: number;
   managed_department_ids: UUID[];
   supervised_department_ids: UUID[];

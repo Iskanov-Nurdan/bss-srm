@@ -35,6 +35,8 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.directory",
     "apps.education",
+    "apps.legal",
+    "apps.crm",
     "apps.employees",
     "apps.tasks",
     "apps.documents",
@@ -43,6 +45,9 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.audit",
     "apps.timekeeping",
+    "apps.platform_events",
+    "apps.workflow",
+    "apps.finance",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -183,6 +188,8 @@ THROTTLE_RATES = {
     "login_email_fail": (10, 3600),
     "login_email_total_fail": (50, 3600),
     "refresh": (30, 60),
+    "password_link_ip": (20, 3600),
+    "password_reset_email": (3, 3600),
     "avatar": (120, 60),
     "attendance_scan": (10, 60),
 }
@@ -236,11 +243,19 @@ CELERY_BEAT_SCHEDULE = {
         "task": "timekeeping.notify_missing_marks",
         "schedule": crontab(minute="*/5"),
     },
+    "outbox-dispatch": {"task": "platform_events.dispatch", "schedule": crontab(minute="*")},
+    "outbox-cleanup": {"task": "platform_events.cleanup", "schedule": crontab(hour=3, minute=30)},
+    "finance-mark-overdue": {"task": "finance.mark_overdue", "schedule": crontab(hour=0, minute=15)},
+    "workflow-deadlines": {"task": "workflow.check_deadlines", "schedule": crontab(minute="*/5")},
     "cleanup-orphan-files": {
         "task": "common.cleanup_orphan_files",
         "schedule": crontab(hour=4, minute=0, day_of_week="sunday"),
     },
 }
+
+# --- Outbox событий (ADR-006) ---
+OUTBOX_MAX_ATTEMPTS = env.int("OUTBOX_MAX_ATTEMPTS", default=8)
+OUTBOX_STUCK_AFTER_SECONDS = env.int("OUTBOX_STUCK_AFTER_SECONDS", default=300)
 
 # --- Email ---
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
@@ -250,6 +265,9 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="crm@localhost")
+# срок ссылок на установку пароля
+PASSWORD_LINK_RESET_SECONDS = 60 * 60
+PASSWORD_LINK_INVITE_SECONDS = 3 * 24 * 60 * 60
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 
 LOGGING = {
@@ -263,3 +281,18 @@ ALLOWED_EXTENSIONS_DISPLAY_ORDER = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods",
     "txt", "csv", "rtf", "png", "jpg", "jpeg", "gif", "webp",
 ]  # fmt: skip
+
+# --- Мониторинг (CORE-09): трекинг ошибок включается только при заданном SENTRY_DSN ---
+SENTRY_DSN = env("SENTRY_DSN", default="")
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="production")
+SENTRY_RELEASE = env("SENTRY_RELEASE", default="")
+SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
+
+from apps.common.monitoring import init_sentry  # noqa: E402
+
+init_sentry(
+    dsn=SENTRY_DSN,
+    environment=SENTRY_ENVIRONMENT,
+    release=SENTRY_RELEASE,
+    traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+)

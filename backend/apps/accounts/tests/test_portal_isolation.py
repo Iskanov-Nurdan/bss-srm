@@ -15,7 +15,18 @@ from tests.helpers import PASSWORD, make_user
 pytestmark = pytest.mark.django_db
 
 # маршруты без JWT-аутентификации и то, что порталу разрешено явно
-OPEN = {"auth-login", "auth-refresh", "auth-logout", "health", "auth-me", "auth-change-password", "kiosk-qr"}
+OPEN = {
+    "auth-login",
+    "auth-refresh",
+    "auth-logout",
+    "health",
+    "auth-me",
+    "auth-change-password",
+    "kiosk-qr",
+} | {
+    "auth-password-reset",
+    "auth-password-reset-confirm",
+}
 METHODS = ("get", "post", "put", "patch", "delete")
 
 
