@@ -1,0 +1,13 @@
+{
+  "code": "offboarding_approval",
+  "version": 1,
+  "object_type": "checklist_run",
+  "trigger": "offboarding.started",
+  "on_approved": "employees.offboarding.approved",
+  "on_rejected": "employees.offboarding.declined",
+  "on_returned": "employees.offboarding.declined",
+  "on_cancelled": "employees.offboarding.declined",
+  "steps": [
+    {"key": "director", "approvers": {"rule": "role", "role": "director"}, "mode": "any", "due_hours": 24}
+  ]
+}

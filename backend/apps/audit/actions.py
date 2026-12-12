@@ -47,6 +47,9 @@ OBJECT_TYPES = [
     "assignment",
     "submission",
     "learning_material",
+    "position",
+    "checklist_template",
+    "checklist_run",
 ]
 
 ACTIONS = [
@@ -57,6 +60,10 @@ ACTIONS = [
     "student.created", "student.updated", "student.status_changed", "student.archived",
     "course.created", "course.updated", "course.archived",
     "group.created", "group.updated", "group.status_changed", "group.archived",
+    "position.created", "position.updated", "position.archived", "position.assigned", "position.unassigned",
+    "checklist_template.created", "checklist_template.updated", "checklist_template.archived",
+    "checklist_run.started", "checklist_run.updated", "checklist_run.item_completed", "checklist_run.access_revoked",
+    "checklist_run.completed", "checklist_run.cancelled", "checklist_run.archived",
     "enrollment.created", "enrollment.completed", "enrollment.dropped", "user.deactivated", "user.activated",
     "role.permissions_changed", "department.created", "department.updated", "org.updated", "holidays.updated",
     "task.created", "task.updated", "task.assigned", "task.status_changed", "task.deleted",
@@ -162,6 +169,9 @@ _PREFIX_TYPE = {
     "assignment": "assignment",
     "submission": "submission",
     "learning_material": "learning_material",
+    "position": "position",
+    "checklist_template": "checklist_template",
+    "checklist_run": "checklist_run",
 }
 
 
