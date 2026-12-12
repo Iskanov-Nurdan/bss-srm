@@ -36,8 +36,8 @@ def _publish(**kw):
         return services.publish(ET, {"x": 1}, **kw)
 
 
-@pytest.mark.django_db
-def test_publish_requires_transaction(transactional_db):
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_publish_requires_transaction():
     with pytest.raises(RuntimeError):
         services.publish(ET, {})
 
@@ -82,7 +82,9 @@ def test_retry_with_backoff_only_failed_subscriber(handlers):
     ev.refresh_from_db()
     assert ev.status == OutboxStatus.PENDING and ev.attempts == 1
     assert ev.next_attempt_at > timezone.now()
-    assert "ValueError" in ev.last_error and "secret" not in ev.last_error  # текст исключения (ПДн) не сохраняется
+    assert (
+        "ValueError" in ev.last_error and "secret" not in ev.last_error
+    )  # текст исключения (ПДн) не сохраняется
     assert calls["b"] == [ev.pk] and calls["a"] == []
     # пока не наступило время повтора, событие не берётся
     assert services.dispatch_pending() == 0
@@ -174,7 +176,7 @@ def test_duplicate_subscriber_name_rejected():
         registry.unsubscribe(ET, "test.dup")
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_commit_triggers_dispatch_task(handlers):
     calls, _ = handlers
     ev = _publish()  # CELERY_TASK_ALWAYS_EAGER: on_commit -> dispatch выполняется сразу

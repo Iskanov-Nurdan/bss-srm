@@ -15,6 +15,7 @@ from apps.common.exceptions import ApiError, conflict, not_found, permission_den
 from apps.notifications.services import department_managers_for_notify, notify
 from apps.organizations.models import Department, Organization
 from apps.organizations.working_time import compute_remind_at
+from apps.platform_events import services as platform_events
 
 from . import events
 from .models import (
@@ -291,6 +292,12 @@ def create_task(actor, data):
                 actor=actor,
             )
         events.publish(task, "created")
+        platform_events.publish(
+            "task.created",
+            {"task_id": str(task.pk), "department_id": str(dept.pk), "creator_id": str(actor.pk)},
+            aggregate_type="task",
+            aggregate_id=task.pk,
+        )
     return task
 
 
