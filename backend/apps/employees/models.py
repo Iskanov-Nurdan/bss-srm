@@ -141,7 +141,9 @@ class ChecklistRun(_Base):
         ChecklistTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="runs"
     )
     kind = models.CharField(max_length=12, choices=ChecklistKind.choices)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="checklist_runs")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="checklist_runs"
+    )
     status = models.CharField(max_length=10, choices=RunStatus.choices, default=RunStatus.ACTIVE)
     starts_on = models.DateField()
     ends_on = models.DateField(null=True, blank=True)  # последний рабочий день (увольнение)

@@ -17,12 +17,8 @@ def _org_wide(ctx, code):
 
 
 def _departments(ctx, code):
-    """Отделы, где у пользователя есть право: управляемые начальником и отделы назначений."""
-    out = set(ctx.managed) if ctx.role_code == HEAD else set()
-    for g in ctx.grants:
-        if code in g.permissions and g.organization is False and ctx.role_code == HEAD:
-            out |= set(g.departments)
-    return out
+    """Отделы, которыми управляет начальник отдела."""
+    return set(ctx.managed) if ctx.role_code == HEAD else set()
 
 
 def positions_for(user):
@@ -37,7 +33,9 @@ def positions_for(user):
 
 def templates_for(user):
     ctx = get_access_context(user)
-    kinds = [k for k in ChecklistKind.values if ctx.has_perm(f"hr.{k}.view") and _org_wide(ctx, f"hr.{k}.view")]
+    kinds = [
+        k for k in ChecklistKind.values if ctx.has_perm(f"hr.{k}.view") and _org_wide(ctx, f"hr.{k}.view")
+    ]
     return ChecklistTemplate.objects.filter(kind__in=kinds)
 
 

@@ -135,7 +135,9 @@ def archive_position(actor, position):
 
 
 def _staff(user_id, field="user_id"):
-    user = User.staff.filter(pk=user_id, is_active=True).select_related("profile").first() if user_id else None
+    user = (
+        User.staff.filter(pk=user_id, is_active=True).select_related("profile").first() if user_id else None
+    )
     if user is None:
         raise validation_error({field: ["Сотрудник не найден."]})
     return user
@@ -261,7 +263,9 @@ def update_template(actor, template, data):
         items = _template_items(data["items"])
         _check_template_actions(template.kind, items)
         template.items.all().delete()  # запущенные чек-листы хранят копию пунктов
-        ChecklistTemplateItem.objects.bulk_create(ChecklistTemplateItem(template=template, **it) for it in items)
+        ChecklistTemplateItem.objects.bulk_create(
+            ChecklistTemplateItem(template=template, **it) for it in items
+        )
         changes["items"] = len(items)
     if changes:
         template.save()
@@ -272,7 +276,9 @@ def update_template(actor, template, data):
 @transaction.atomic
 def archive_template(actor, template):
     template = ChecklistTemplate.objects.select_for_update(of=("self",)).get(pk=template.pk)
-    require_org(actor, f"hr.{template.kind}.archive" if template.kind == "onboarding" else "hr.offboarding.approve")
+    require_org(
+        actor, f"hr.{template.kind}.archive" if template.kind == "onboarding" else "hr.offboarding.approve"
+    )
     _soft_delete(template, actor)
     audit.log("checklist_template.archived", template, actor, {"title": template.title})
     return template
@@ -310,7 +316,9 @@ def start_run(actor, data):
     kind = data["kind"]
     require_org(actor, f"hr.{kind}.create")
     user = (
-        User.staff.filter(pk=data.get("user_id"), is_active=True).select_related("profile__department").first()
+        User.staff.filter(pk=data.get("user_id"), is_active=True)
+        .select_related("profile__department")
+        .first()
     )
     if user is None:
         raise validation_error({"user_id": ["Сотрудник не найден."]})
@@ -334,10 +342,7 @@ def start_run(actor, data):
     department_id = getattr(getattr(user, "profile", None), "department_id", None)
     template = _pick_template(kind, data.get("template_id"), department_id)
     items = (
-        [
-            (i.title, i.assignee_kind, i.is_blocking, i.action, i.due_offset_days)
-            for i in template.items.all()
-        ]
+        [(i.title, i.assignee_kind, i.is_blocking, i.action, i.due_offset_days) for i in template.items.all()]
         if template
         else DEFAULT_ITEMS[kind]
     )
@@ -504,10 +509,14 @@ def complete_run(actor, run):
     run = _locked_run(run)
     require_run(actor, "update", run)
     _active(run)
-    pending = list(run.items.filter(is_blocking=True, done_at__isnull=True).exclude(action__in=[
-        ItemAction.REVOKE_ACCESS,
-        ItemAction.HANDOVER_TASKS,
-    ]))
+    pending = list(
+        run.items.filter(is_blocking=True, done_at__isnull=True).exclude(
+            action__in=[
+                ItemAction.REVOKE_ACCESS,
+                ItemAction.HANDOVER_TASKS,
+            ]
+        )
+    )
     if run.kind == ChecklistKind.OFFBOARDING and any(i.action == ItemAction.ASSETS for i in pending):
         raise conflict(
             "Имущество не возвращено.",

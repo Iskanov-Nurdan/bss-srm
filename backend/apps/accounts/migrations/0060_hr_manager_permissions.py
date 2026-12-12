@@ -17,5 +17,8 @@ def forwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("accounts", "0051_enrollment_create_permission")]
+    dependencies = [
+        ("accounts", "0041_education_scope_marker"),
+        ("accounts", "0051_enrollment_create_permission"),
+    ]
     operations = [migrations.RunPython(forwards, migrations.RunPython.noop)]
