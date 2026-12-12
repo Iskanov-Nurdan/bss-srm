@@ -8,6 +8,8 @@ class EducationConfig(AppConfig):
     def ready(self):
         from apps.directory.references import register_person_reference
 
-        from .models import Student
+        from .models import Guardian, Student, Teacher
 
         register_person_reference(Student, "person")
+        register_person_reference(Teacher, "person")
+        register_person_reference(Guardian, "person")

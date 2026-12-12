@@ -1,0 +1,16 @@
+{
+  "code": "refund_approval",
+  "version": 1,
+  "object_type": "refund",
+  "trigger": "refund.submitted",
+  "on_approved": "finance.refund.approved",
+  "on_rejected": "finance.refund.rejected",
+  "on_returned": "finance.refund.returned",
+  "on_cancelled": "finance.refund.returned",
+  "steps": [
+    {"key": "chief_accountant", "approvers": {"rule": "role", "role": "chief_accountant"}, "mode": "any", "due_hours": 72,
+     "escalate_to": {"rule": "role", "role": "director"}},
+    {"key": "director", "when": {"field": "needs_director", "eq": true},
+     "approvers": {"rule": "role", "role": "director"}, "mode": "any", "due_hours": 72}
+  ]
+}

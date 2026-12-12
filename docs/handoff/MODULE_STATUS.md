@@ -1,14 +1,14 @@
 # Статусы модулей
 
-Дата фиксации: 2026-12-11. Статусы: Existing · Partially Implemented · Planned · In Development · Completed · Deprecated.
+Дата фиксации: 2026-12-12. Статусы: Existing · Partially Implemented · Planned · In Development · Completed · Deprecated.
 «Completed» пока не присвоен ни одному модулю: его даёт только прохождение `DEFINITION_OF_DONE.md`. «Deprecated» — нет.
 
 | Статус | Канонических модулей |
 |---|---|
-| Existing | 9 |
+| Existing | 10 |
 | Partially Implemented | 6 |
-| In Development | 1 |
-| Planned | 111 |
+| In Development | 27 |
+| Planned | 84 |
 | Completed | 0 |
 | Deprecated | 0 |
 
@@ -16,8 +16,8 @@
 
 | Модуль | Статус | Фаза | Спецификация |
 |---|---|---|---|
-| Единый справочник лиц | Planned | 1 | `docs/modules/platform/identity.md` |
-| Роли и области | Planned | 1 | `docs/modules/platform/access-control.md` |
+| Единый справочник лиц | In Development | 1 | `docs/modules/platform/identity.md` |
+| Роли и области | In Development | 1 | `docs/modules/platform/access-control.md` |
 
 ## Management — руководство
 
@@ -28,7 +28,7 @@
 | Задачи | Existing | — | `docs/modules/management/tasks.md` |
 | Проекты | Planned | 1 | `docs/modules/management/projects.md` |
 | Внутренние заявки | Planned | 1 | `docs/modules/management/internal-requests.md` |
-| Согласования | Planned | 1 | `docs/modules/management/approvals.md` |
+| Согласования | In Development | 1 | `docs/modules/management/approvals.md` |
 | Календарь | Existing | — | `docs/modules/management/calendar.md` |
 | Документы | Existing | — | `docs/modules/management/documents.md` |
 | База знаний | Planned | 1 | `docs/modules/management/knowledge-base.md` |
@@ -39,25 +39,25 @@
 
 | Модуль | Статус | Фаза | Спецификация |
 |---|---|---|---|
-| Студенты | Planned | 2 | `docs/modules/education/students.md` |
-| Родители и представители | Planned | 2 | `docs/modules/education/guardians.md` |
-| Преподаватели | Planned | 2 | `docs/modules/education/teachers.md` |
-| Курсы | Planned | 2 | `docs/modules/education/courses.md` |
+| Студенты | In Development | 2 | `docs/modules/education/students.md` |
+| Родители и представители | In Development | 2 | `docs/modules/education/guardians.md` |
+| Преподаватели | In Development | 2 | `docs/modules/education/teachers.md` |
+| Курсы | In Development | 2 | `docs/modules/education/courses.md` |
 | Программы | Planned | 2 | `docs/modules/education/programs.md` |
-| Группы | Planned | 2 | `docs/modules/education/groups.md` |
-| Зачисления | Planned | 2 | `docs/modules/education/enrollments.md` |
-| Аудитории | Planned | 2 | `docs/modules/education/classrooms.md` |
-| Расписание занятий | Planned | 2 | `docs/modules/education/schedules.md` |
-| Занятия | Planned | 2 | `docs/modules/education/lessons.md` |
-| Посещаемость | Planned | 2 | `docs/modules/education/attendance.md` |
+| Группы | In Development | 2 | `docs/modules/education/groups.md` |
+| Зачисления | In Development | 2 | `docs/modules/education/enrollments.md` |
+| Аудитории | In Development | 2 | `docs/modules/education/classrooms.md` |
+| Расписание занятий | In Development | 2 | `docs/modules/education/schedules.md` |
+| Занятия | In Development | 2 | `docs/modules/education/lessons.md` |
+| Посещаемость | In Development | 2 | `docs/modules/education/attendance.md` |
 | Контрольные точки | Planned | 2 | `docs/modules/education/assessments.md` |
-| Оценки | Planned | 2 | `docs/modules/education/grades.md` |
+| Оценки | In Development | 2 | `docs/modules/education/grades.md` |
 | Экзамены | Planned | 2 | `docs/modules/education/exams.md` |
 | Задания | Planned | 2 | `docs/modules/education/assignments.md` |
 | Учебные материалы | Planned | 2 | `docs/modules/education/learning-materials.md` |
-| Оплаты студентов | Planned | 2 | `docs/modules/education/student-payments.md` |
-| Скидки | Planned | 2 | `docs/modules/education/discounts.md` |
-| Возвраты | Planned | 2 | `docs/modules/education/refunds.md` |
+| Оплаты студентов | In Development | 2 | `docs/modules/education/student-payments.md` |
+| Скидки | In Development | 2 | `docs/modules/education/discounts.md` |
+| Возвраты | In Development | 2 | `docs/modules/education/refunds.md` |
 | Сертификаты | Planned | 2 | `docs/modules/education/certificates.md` |
 | Портал студента | Planned | 2 | `docs/modules/education/student-portal.md` |
 | Портал родителя | Planned | 2 | `docs/modules/education/parent-portal.md` |
@@ -92,10 +92,10 @@
 | Финансовый дашборд | Planned | 3 | `docs/modules/finance/financial-dashboard.md` |
 | Доходы | Planned | 3 | `docs/modules/finance/income.md` |
 | Расходы | Planned | 3 | `docs/modules/finance/expenses.md` |
-| Операции | Planned | 2 | `docs/modules/finance/transactions.md` |
-| Счета и кассы | Planned | 2 | `docs/modules/finance/accounts.md` |
-| Счета на оплату | Planned | 2 | `docs/modules/finance/invoices.md` |
-| Платежи | Planned | 2 | `docs/modules/finance/payments.md` |
+| Операции | In Development | 2 | `docs/modules/finance/transactions.md` |
+| Счета и кассы | In Development | 2 | `docs/modules/finance/accounts.md` |
+| Счета на оплату | In Development | 2 | `docs/modules/finance/invoices.md` |
+| Платежи | In Development | 2 | `docs/modules/finance/payments.md` |
 | Зарплата | Planned | 3 | `docs/modules/finance/payroll.md` |
 | Авансы | Planned | 3 | `docs/modules/finance/advances.md` |
 | Касса | Planned | 3 | `docs/modules/finance/cash-management.md` |
@@ -114,7 +114,7 @@
 | Шаблоны договоров | Planned | 3 | `docs/modules/legal/contract-templates.md` |
 | Обращения к юристам | Planned | 3 | `docs/modules/legal/legal-requests.md` |
 | Юридическая экспертиза | Planned | 3 | `docs/modules/legal/legal-reviews.md` |
-| Контрагенты | Planned | 2 | `docs/modules/legal/counterparties.md` |
+| Контрагенты | In Development | 2 | `docs/modules/legal/counterparties.md` |
 | Доверенности | Planned | 3 | `docs/modules/legal/powers-of-attorney.md` |
 | Претензии | Planned | 3 | `docs/modules/legal/claims.md` |
 | Судебные дела | Planned | 4 | `docs/modules/legal/legal-cases.md` |
@@ -145,11 +145,11 @@
 
 | Модуль | Статус | Фаза | Спецификация |
 |---|---|---|---|
-| Лиды | Planned | 2 | `docs/modules/crm/leads.md` |
-| Контакты | Planned | 2 | `docs/modules/crm/contacts.md` |
-| Клиенты | Planned | 2 | `docs/modules/crm/customers.md` |
-| Сделки | Planned | 2 | `docs/modules/crm/deals.md` |
-| Воронка | Planned | 2 | `docs/modules/crm/sales-pipeline.md` |
+| Лиды | In Development | 2 | `docs/modules/crm/leads.md` |
+| Контакты | In Development | 2 | `docs/modules/crm/contacts.md` |
+| Клиенты | In Development | 2 | `docs/modules/crm/customers.md` |
+| Сделки | In Development | 2 | `docs/modules/crm/deals.md` |
+| Воронка | In Development | 2 | `docs/modules/crm/sales-pipeline.md` |
 | Взаимодействия | Planned | 2 | `docs/modules/crm/interactions.md` |
 | Звонки | Planned | 6 | `docs/modules/crm/calls.md` |
 | Сообщения | Planned | 6 | `docs/modules/crm/messages.md` |

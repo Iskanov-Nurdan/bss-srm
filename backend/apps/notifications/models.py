@@ -35,6 +35,9 @@ class NotificationType(models.TextChoices):
     APPROVAL_DECIDED = "approval_decided"
     APPROVAL_OVERDUE = "approval_overdue"
     APPROVAL_ESCALATED = "approval_escalated"
+    LESSON_CANCELLED = "lesson_cancelled"
+    LESSON_RESCHEDULED = "lesson_rescheduled"
+    LESSON_SUBSTITUTED = "lesson_substituted"
 
 
 # Типы, которые дублируются на email (ARCHITECTURE §8.1)
