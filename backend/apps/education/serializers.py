@@ -302,3 +302,30 @@ class ProgramCreateSerializer(serializers.Serializer):
 class ProgramPatchSerializer(ProgramCreateSerializer):
     name = serializers.CharField(max_length=200, required=False)
     is_active = serializers.BooleanField(required=False)
+
+
+class AssignmentCreateSerializer(serializers.Serializer):
+    group_id = serializers.UUIDField()
+    lesson_id = serializers.UUIDField(required=False, allow_null=True)
+    title = serializers.CharField(max_length=255)
+    description = serializers.CharField(required=False, allow_blank=True)
+    due_at = serializers.DateTimeField(required=False, allow_null=True)
+    max_score = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, required=False, allow_null=True
+    )
+
+
+class AssignmentPatchSerializer(AssignmentCreateSerializer):
+    group_id = None
+    title = serializers.CharField(max_length=255, required=False)
+
+
+class SubmitSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    text = serializers.CharField(required=False, allow_blank=True, max_length=20000)
+
+
+class ReviewSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["return", "accept"])
+    feedback = serializers.CharField(required=False, allow_blank=True, max_length=5000)
+    score = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)

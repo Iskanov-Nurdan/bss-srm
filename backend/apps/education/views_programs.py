@@ -2,9 +2,10 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.permissions import HasPerm, HasScopedPerm
+
 from . import access, services_programs
 from .models import Program
-from apps.accounts.permissions import HasPerm, HasScopedPerm
 from .serializers import ProgramCreateSerializer, ProgramPatchSerializer
 from .views import _paged, _perm
 

@@ -7,6 +7,7 @@ from apps.common.exceptions import not_found, permission_denied
 
 from .models import (
     Assessment,
+    Assignment,
     Enrollment,
     Grade,
     Group,
@@ -17,6 +18,7 @@ from .models import (
     LessonSchedule,
     Room,
     Student,
+    Submission,
     Teacher,
 )
 
@@ -170,3 +172,11 @@ def get_or_404(qs, pk):
     if obj is None:
         raise not_found()
     return obj
+
+
+def assignments_for(user):
+    return _by_group(Assignment.objects.all(), user, "education.assignments.view", "group")
+
+
+def submissions_for(user):
+    return _by_group(Submission.objects.all(), user, "education.assignments.view", "assignment__group")
