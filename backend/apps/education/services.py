@@ -295,7 +295,7 @@ def enroll(actor, student, group, data):
     # группа блокируется первой: параллельные зачисления выстраиваются в очередь и считают места честно
     group = Group.objects.select_for_update().select_related("course").get(pk=group.pk)
     student = Student.objects.select_for_update().get(pk=student.pk)
-    require_in_branch(actor, "education.enrollments.manage", group.branch_id)
+    require_in_branch(actor, "education.enrollments.create", group.branch_id)
     if student.branch_id != group.branch_id:
         raise validation_error({"group_id": ["Студент и группа относятся к разным филиалам."]})
     if student.status not in (S.APPLICANT, S.ACTIVE):
@@ -312,6 +312,9 @@ def enroll(actor, student, group, data):
     price = data.get("price")
     if price is None:
         price = group.course.base_price
+    elif price != group.course.base_price:
+        # иначе право «зачислить» позволяло бы продавать обучение в обход согласования скидки
+        require_in_branch(actor, "education.enrollments.manage", group.branch_id)
     start = data.get("start_date") or group.start_date or local_today()
     try:
         with transaction.atomic():

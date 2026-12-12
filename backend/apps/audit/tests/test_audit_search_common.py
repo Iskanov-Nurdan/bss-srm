@@ -5,7 +5,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.audit import services as audit
-from apps.audit.actions import ACTIONS, OBJECT_TYPES
+from apps.audit.actions import ACTIONS, OBJECT_TYPES, object_type_for
 from apps.documents.models import CategoryAccess
 from tests.helpers import client_for, make_user, new_task, pdf_file, upload_document
 
@@ -115,7 +115,8 @@ def test_every_audit_action_is_written_somewhere():
     )
     missing = [a for a in ACTIONS if f'"{a}"' not in src and f"'{a}'" not in src]
     assert not missing, missing
-    assert len(OBJECT_TYPES) == 26
+    assert len(OBJECT_TYPES) == len(set(OBJECT_TYPES))
+    assert {object_type_for(a) for a in ACTIONS} <= set(OBJECT_TYPES)
 
 
 # ------------------------------------------------------------------ search
