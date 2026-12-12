@@ -1,6 +1,7 @@
 """Базовые настройки. Всё конфигурируется через переменные окружения (django-environ)."""
 
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import environ
@@ -296,3 +297,13 @@ init_sentry(
     release=SENTRY_RELEASE,
     traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
 )
+
+# Финансы: пороги возвратов и скидок (значения владельцем не названы - ASSUMPTION, см. docs/handoff/reports/finance-refunds.md)
+FINANCE_REFUND_DIRECTOR_THRESHOLD = Decimal(env("FINANCE_REFUND_DIRECTOR_THRESHOLD", default="50000"))  # сом
+FINANCE_REFUND_PENALTY_PERCENT = Decimal(env("FINANCE_REFUND_PENALTY_PERCENT", default="0"))  # удержание
+FINANCE_DISCOUNT_AUTO_PERCENT = Decimal(
+    env("FINANCE_DISCOUNT_AUTO_PERCENT", default="10")
+)  # без согласования
+FINANCE_DISCOUNT_DIRECTOR_PERCENT = Decimal(
+    env("FINANCE_DISCOUNT_DIRECTOR_PERCENT", default="30")
+)  # + директор

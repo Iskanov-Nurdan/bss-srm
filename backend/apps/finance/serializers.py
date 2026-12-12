@@ -127,3 +127,25 @@ class AllocateSerializer(serializers.Serializer):
 class ScheduleSerializer(serializers.Serializer):
     installments = serializers.IntegerField(min_value=1, max_value=12)
     first_due_on = serializers.DateField()
+
+
+class RefundCreateSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    payment_id = serializers.UUIDField()
+    reason = serializers.CharField(max_length=500)
+    amount = serializers.CharField(required=False)
+
+
+class RefundPaySerializer(serializers.Serializer):
+    account_id = serializers.UUIDField()
+    method = serializers.ChoiceField(choices=PaymentMethod.values)
+    category_id = serializers.UUIDField(required=False, allow_null=True)
+
+
+class DiscountCreateSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=["percent", "amount"])
+    value = serializers.CharField()
+    reason = serializers.CharField(max_length=500)
+    valid_from = serializers.DateField(required=False, allow_null=True)
+    valid_to = serializers.DateField(required=False, allow_null=True)

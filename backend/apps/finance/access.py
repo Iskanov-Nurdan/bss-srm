@@ -4,7 +4,7 @@
 from apps.accounts.scopes import get_access_context
 from apps.common.exceptions import not_found, permission_denied
 
-from .models import FinAccount, Invoice, Payment, Transaction
+from .models import Discount, FinAccount, Invoice, Payment, Refund, Transaction
 
 
 def _scoped(qs, user, code):
@@ -62,3 +62,11 @@ def enrollments_for(user, code):
     scope = get_access_context(user).branches_for(code)
     qs = Enrollment.objects.all()
     return qs if scope is None else qs.filter(student__branch_id__in=scope)
+
+
+def refunds_for(user, code="education.refunds.view"):
+    return _scoped(Refund.objects.all(), user, code)
+
+
+def discounts_for(user, code="education.discounts.view"):
+    return _scoped(Discount.objects.all(), user, code)
