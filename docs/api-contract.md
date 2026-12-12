@@ -1541,3 +1541,27 @@ Payment { id; number; company_id; branch_id|null; account_id; payer_id|null; pay
 Ошибки: 409 `immutable_record`, `already_reversed`, `invalid_state`, `duplicate_payment`, `over_allocation`, `invoice_has_payments`, `invoice_not_open`, `account_has_operations`, `account_inactive`, `schedule_exists`, `payment_linked`, `category_in_use`; `period_closed` не используется (закрытие периода — FIN-16). Проведённые операции и платежи неизменяемы на уровне БД (триггер разрешает только переход `posted → reversed`). Просроченные счета отмечает beat-задача `finance.mark_overdue` (ежедневно). События outbox: `finance.transaction.posted`, `finance.payment.posted`, `finance.payment.reversed`, `finance.invoice.issued`. Новые права: `finance.accounts.{view,create,update,archive}`, `finance.transactions.{view,create,update,approve}`, `finance.invoices.{view,create,update,archive,approve}`, `finance.payments.{view,create,update,approve}`, `education.student_payments.{view,create}`; AuditObjectType `finance`, действия `finance.*`.
 
 Итого раздел 18 добавляет **35** REST-эндпоинтов (по методам).
+
+---
+
+## 19. Возвраты и скидки (EDU-19, EDU-18; `apps/finance`)
+
+Область — филиал зачисления; невидимое → 404, видимое без права → 403. Согласование идёт через движок (§17, процессы `refund_approval`, `discount_approval`); решение принимают в `POST /approvals/{step_id}/decide/`. Согласующие: главный бухгалтер, при сумме/проценте от порога ещё директор. **Согласует не тот, кто оформил заявление или принял платёж** (иначе 403, решение откатывается). Запись `Idempotency-Key` обязательна в создании и выплате.
+
+```ts
+Refund { id; enrollment_id; payment_id; company_id; branch_id; reason; calculated_amount; amount; currency: "KGS";
+         status: "requested"|"approval"|"approved"|"paid"|"rejected"; payout_payment_id|null; decided_at|null; paid_at|null; created_at }
+Discount { id; enrollment_id; branch_id; kind: "percent"|"amount"; value; amount; percent; reason; valid_from|null; valid_to|null;
+           status: "requested"|"approved"|"rejected"|"cancelled"; auto_approved; applied_amount; decided_at|null; created_at }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET/POST | /refunds/ | `education.refunds.view` / `.create` | `?status&enrollment&payment&branch`; POST `{enrollment_id, payment_id, reason, amount?}` → `201` со статусом `requested` и расчётом; сумма: `amount` или расчётная |
+| GET | /refunds/{id}/ | `.view` | |
+| POST | /refunds/{id}/submit/ | `.create` | запускает согласование → `approval`; нет согласующих → 409 `no_approvers` |
+| POST | /refunds/{id}/pay/ | `education.refunds.update` | `{account_id, method, category_id?}`; создаёт и проводит исходящий платёж (проводка расхода); только `approved`, повтор → 409 `invalid_state` |
+| GET/POST | /discounts/ | `education.discounts.view` / `.create` | `?status&enrollment&branch`; POST `{enrollment_id, kind, value, reason, valid_from?, valid_to?}` |
+| GET | /discounts/{id}/ | `.view` | |
+| POST | /discounts/{id}/cancel/ | `.create` | `requested` отзывается через движок; `approved` без применения → `cancelled`; применённая → 409 `discount_applied` |
+
+Расчёт возврата (**ASSUMPTION**, формула владельцем не названа): `оплачено по зачислению − цена × доля отработанного периода`, минус удержание `FINANCE_REFUND_PENALTY_PERCENT` (по умолчанию 0), не больше остатка по платежу; доля отработанного — линейно по дням между `start_date` и `end_date` группы, дат конца нет — период считается отработанным. Ошибки: 409 `refund_exceeds_payment` (больше оплаченного по платежу с учётом других возвратов), `refund_exceeds_calculation`, `nothing_to_refund`, `discount_exceeds_amount`, `discount_applied`, `no_approvers`, `invalid_state`. Скидка: до `FINANCE_DISCOUNT_AUTO_PERCENT` (10 %) утверждается сразу, сверх — согласование, от `FINANCE_DISCOUNT_DIRECTOR_PERCENT` (30 %) ещё директор; возвраты от `FINANCE_REFUND_DIRECTOR_THRESHOLD` (50 000 сом) — ещё директор. Утверждённая скидка срезает неоплаченные счета графика по срокам, оплаченные не меняет; без графика входит в него при создании. `GET /students/{id}/balance/` дополнен `refunded`. Новые права: `education.refunds.{view,create,update,approve,export}`, `education.discounts.{view,create,approve}`; главный бухгалтер получил `management.approvals.{view,approve}`. Действия аудита `finance.refund_*`, `finance.discount_*`. Итого раздел 19 добавляет **7** эндпоинтов.

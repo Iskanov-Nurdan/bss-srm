@@ -98,6 +98,14 @@ PERMISSIONS = [
     ("finance.payments.create", "Приём платежей", "Зарегистрировать платёж"),
     ("finance.payments.update", "Изменение платежей", "Правка и отмена непроведённых, распределение"),
     ("finance.payments.approve", "Проведение платежей", "Провести платёж, сторно"),
+    ("education.refunds.view", "Просмотр возвратов", "Заявления на возврат оплаты"),
+    ("education.refunds.create", "Заявление на возврат", "Создание и отправка заявления на согласование"),
+    ("education.refunds.update", "Выплата возвратов", "Выплата согласованного возврата"),
+    ("education.refunds.approve", "Согласование возвратов", "Решение по возврату (через согласования)"),
+    ("education.refunds.export", "Экспорт возвратов", "Выгрузка возвратов"),
+    ("education.discounts.view", "Просмотр скидок", "Скидки по зачислениям"),
+    ("education.discounts.create", "Заявка на скидку", "Создание скидки"),
+    ("education.discounts.approve", "Согласование скидок", "Утверждение скидок сверх порога"),
     ("education.student_payments.view", "Баланс студента", "Начислено, оплачено, долг"),
     ("education.student_payments.create", "График оплат студента", "Начисления по зачислению"),
 ]
@@ -164,3 +172,18 @@ DEFAULT_MATRIX = {
     "education.student_payments.view": [ACCOUNTANT, CHIEF_ACCOUNTANT, EDUCATION_MANAGER],
     "education.student_payments.create": [ACCOUNTANT, CHIEF_ACCOUNTANT],
 }
+# Возвраты и скидки (EDU-19, EDU-18). Согласует движок: согласующим нужны management.approvals.*.
+DEFAULT_MATRIX.update(
+    {
+        "education.refunds.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT, EDUCATION_MANAGER, OPERATOR],
+        "education.refunds.create": [EDUCATION_MANAGER, OPERATOR],
+        "education.refunds.update": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+        "education.refunds.approve": [DIRECTOR, CHIEF_ACCOUNTANT, EDUCATION_MANAGER],
+        "education.refunds.export": [CHIEF_ACCOUNTANT],
+        "education.discounts.view": [DIRECTOR, CHIEF_ACCOUNTANT, EDUCATION_MANAGER, OPERATOR],
+        "education.discounts.create": [EDUCATION_MANAGER, OPERATOR],
+        "education.discounts.approve": [DIRECTOR, CHIEF_ACCOUNTANT],
+    }
+)
+DEFAULT_MATRIX["management.approvals.view"].append(CHIEF_ACCOUNTANT)
+DEFAULT_MATRIX["management.approvals.approve"].append(CHIEF_ACCOUNTANT)

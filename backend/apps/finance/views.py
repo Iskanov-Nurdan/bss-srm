@@ -575,6 +575,144 @@ class StudentBalanceView(APIView):
                 "paid": s(totals["paid"]),
                 "debt": s(totals["debt"]),
                 "overdue_debt": s(totals["overdue_debt"]),
+                "refunded": s(totals["refunded"]),
                 "invoices": [invoice_payload(i) for i in invoices],
             }
         )
+
+
+# ------------------------------------------------------- возвраты и скидки (EDU-19, EDU-18)
+from . import edu_services  # noqa: E402
+
+
+def refund_payload(r):
+    return {
+        "id": r.pk,
+        "enrollment_id": r.enrollment_id,
+        "payment_id": r.payment_id,
+        "company_id": r.company_id,
+        "branch_id": r.branch_id,
+        "reason": r.reason,
+        "calculated_amount": s(r.calculated_amount),
+        "amount": s(r.amount),
+        "currency": "KGS",
+        "status": r.status,
+        "payout_payment_id": r.payout_payment_id,
+        "decided_at": r.decided_at,
+        "paid_at": r.paid_at,
+        "created_at": r.created_at,
+    }
+
+
+def discount_payload(d):
+    return {
+        "id": d.pk,
+        "enrollment_id": d.enrollment_id,
+        "branch_id": d.branch_id,
+        "kind": d.kind,
+        "value": s(d.value),
+        "amount": s(d.amount),
+        "percent": s(d.percent),
+        "reason": d.reason,
+        "valid_from": d.valid_from,
+        "valid_to": d.valid_to,
+        "status": d.status,
+        "auto_approved": d.auto_approved,
+        "applied_amount": s(d.applied_amount),
+        "decided_at": d.decided_at,
+        "created_at": d.created_at,
+    }
+
+
+class RefundsView(APIView):
+    def get_permissions(self):
+        return _perm(self.request, "education.refunds.view", "education.refunds.create")
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        qs = _filter(
+            request,
+            access.refunds_for(request.user),
+            {
+                "status": "status",
+                "enrollment": "enrollment_id",
+                "payment": "payment_id",
+                "branch": "branch_id",
+            },
+        )
+        return _paged(request, qs.order_by("-created_at", "id"), refund_payload)
+
+    @extend_schema(request=sz.RefundCreateSerializer, responses={201: dict})
+    def post(self, request):
+        def handler():
+            refund = edu_services.create_refund(request.user, _body(sz.RefundCreateSerializer, request))
+            return Response(refund_payload(refund), status=201)
+
+        return run_idempotent(request, "refunds-list", handler, required=True)
+
+
+class RefundDetailView(APIView):
+    permission_classes = [HasScopedPerm("education.refunds.view")]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, pk):
+        return Response(refund_payload(access.get_or_404(access.refunds_for(request.user), pk)))
+
+
+class RefundSubmitView(APIView):
+    permission_classes = [HasScopedPerm("education.refunds.create")]
+
+    @extend_schema(request=None, responses={200: dict})
+    def post(self, request, pk):
+        return Response(refund_payload(edu_services.submit_refund(request.user, pk)))
+
+
+class RefundPayView(APIView):
+    permission_classes = [HasScopedPerm("education.refunds.update")]
+
+    @extend_schema(request=sz.RefundPaySerializer, responses={200: dict})
+    def post(self, request, pk):
+        d = _body(sz.RefundPaySerializer, request)
+
+        def handler():
+            return Response(refund_payload(edu_services.pay_refund(request.user, pk, dict(d))))
+
+        return run_idempotent(request, f"refund-pay-{pk}", handler, required=True)
+
+
+class DiscountsView(APIView):
+    def get_permissions(self):
+        return _perm(self.request, "education.discounts.view", "education.discounts.create")
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        qs = _filter(
+            request,
+            access.discounts_for(request.user),
+            {"status": "status", "enrollment": "enrollment_id", "branch": "branch_id"},
+        )
+        return _paged(request, qs.order_by("-created_at", "id"), discount_payload)
+
+    @extend_schema(request=sz.DiscountCreateSerializer, responses={201: dict})
+    def post(self, request):
+        def handler():
+            d = edu_services.create_discount(request.user, _body(sz.DiscountCreateSerializer, request))
+            return Response(discount_payload(d), status=201)
+
+        return run_idempotent(request, "discounts-list", handler, required=True)
+
+
+class DiscountDetailView(APIView):
+    permission_classes = [HasScopedPerm("education.discounts.view")]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, pk):
+        return Response(discount_payload(access.get_or_404(access.discounts_for(request.user), pk)))
+
+
+class DiscountCancelView(APIView):
+    permission_classes = [HasScopedPerm("education.discounts.create")]
+
+    @extend_schema(request=None, responses={200: dict})
+    def post(self, request, pk):
+        return Response(discount_payload(edu_services.cancel_discount(request.user, pk)))
