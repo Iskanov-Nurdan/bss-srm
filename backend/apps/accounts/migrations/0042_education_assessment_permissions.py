@@ -10,5 +10,5 @@ def forwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("accounts", "0041_education_scope_marker")]
+    dependencies = [("accounts", "0031_refund_discount_permissions")]
     operations = [migrations.RunPython(forwards, migrations.RunPython.noop)]
