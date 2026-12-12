@@ -2,17 +2,20 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import access, services_assess
+from . import access, services_assess, services_exams
 from .models import Assessment, Grade
 from .permissions import HasPerm
 from .serializers import (
+    AdmissionDecisionSerializer,
     AssessmentCreateSerializer,
     AssessmentPatchSerializer,
+    AssessmentTransitionSerializer,
     GradeCreateSerializer,
     GradePatchSerializer,
     GradesBulkSerializer,
+    RetakeSerializer,
 )
-from .views import _paged, _perm, _uuid_filter
+from .views import _group, _paged, _perm, _uuid_filter
 
 
 def assessment_payload(a):
@@ -26,6 +29,8 @@ def assessment_payload(a):
         "held_at": a.held_at,
         "status": a.status,
         "published_at": a.published_at,
+        "retake_of_id": a.retake_of_id,
+        "is_exam": a.kind in ("exam", "final") and a.retake_of_id is None,
     }
 
 
@@ -72,7 +77,7 @@ def _grades():
 
 class AssessmentsView(APIView):
     def get_permissions(self):
-        return _perm(self.request, "education.grades.view", "education.grades.create")
+        return _perm(self.request, "education.assessments.view", "education.assessments.create")
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -94,8 +99,8 @@ class AssessmentsView(APIView):
 
 class AssessmentDetailView(APIView):
     def get_permissions(self):
-        write = {"PATCH": "education.grades.update", "DELETE": "education.grades.update"}
-        return [HasPerm(write.get(self.request.method, "education.grades.view"))()]
+        write = {"PATCH": "education.assessments.update", "DELETE": "education.assessments.archive"}
+        return [HasPerm(write.get(self.request.method, "education.assessments.view"))()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -116,7 +121,7 @@ class AssessmentDetailView(APIView):
 
 
 class AssessmentPublishView(APIView):
-    permission_classes = [HasPerm("education.grades.update")]
+    permission_classes = [HasPerm("education.assessments.update")]
 
     @extend_schema(responses={200: dict})
     def post(self, request, pk):
@@ -210,3 +215,110 @@ class GradeHistoryView(APIView):
     def get(self, request, pk):
         grade = _grade(request, pk)
         return Response([history_payload(h) for h in grade.history.all()])
+
+
+class AssessmentTransitionView(APIView):
+    permission_classes = [HasPerm("education.assessments.update")]
+
+    @extend_schema(request=AssessmentTransitionSerializer, responses={200: dict})
+    def post(self, request, pk):
+        assessment = _assessment(request, pk)
+        ser = AssessmentTransitionSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        services_assess.transition_assessment(request.user, assessment, ser.validated_data["status"])
+        return Response(assessment_payload(_assessments().get(pk=pk)))
+
+
+def admission_payload(row):
+    e, o = row["enrollment"], row["override"]
+    return {
+        "enrollment_id": e.pk,
+        "student": {"id": e.student_id, "full_name": str(e.student.person)},
+        "attendance_percent": row["attendance_percent"],
+        "computed_admitted": row["computed_admitted"],
+        "computed_reason": row["computed_reason"] or None,
+        "override": {"admitted": o.admitted, "reason": o.reason, "decided_by_id": o.decided_by_id}
+        if o
+        else None,
+        "admitted": row["admitted"],
+    }
+
+
+class AssessmentAdmissionView(APIView):
+    """GET - ведомость допуска; PUT - решения менеджера (допуск вопреки правилу курса) с обязательной причиной."""
+
+    def get_permissions(self):
+        return _perm(self.request, "education.exams.view", "education.exams.update")
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, pk):
+        assessment = _assessment(request, pk)
+        services_exams.require_exam(assessment)
+        minimum = assessment.group.course.min_attendance_percent
+        rows = services_exams.admission_sheet(assessment)
+        return Response(
+            {
+                "assessment": assessment_payload(assessment),
+                "min_attendance_percent": minimum,
+                "students": [admission_payload(r) for r in rows],
+            }
+        )
+
+    @extend_schema(request=AdmissionDecisionSerializer, responses={200: dict})
+    def put(self, request, pk):
+        assessment = _assessment(request, pk)
+        ser = AdmissionDecisionSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        services_exams.decide_admission(
+            request.user, assessment, [dict(i) for i in ser.validated_data["overrides"]]
+        )
+        return self.get(request, pk)
+
+
+class AssessmentRetakeView(APIView):
+    permission_classes = [HasPerm("education.assessments.create")]
+
+    @extend_schema(request=RetakeSerializer, responses={201: dict})
+    def post(self, request, pk):
+        assessment = _assessment(request, pk)
+        ser = RetakeSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        retake = services_exams.create_retake(request.user, assessment, dict(ser.validated_data))
+        return Response(assessment_payload(_assessments().get(pk=retake.pk)), status=201)
+
+
+class GroupFinalGradesView(APIView):
+    """Итоговая оценка считается только сервером по опубликованным контрольным точкам и их весам."""
+
+    permission_classes = [HasPerm("education.grades.view")]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, pk):
+        group = _group(request, pk)
+        enrollments = list(
+            access.enrollments_for(request.user)
+            .filter(group=group)
+            .select_related("student__person")
+            .order_by("student__person__last_name", "student__person__first_name", "id")
+        )
+        result = services_exams.final_grades(group, enrollments)
+        return Response(
+            {
+                "group_id": group.pk,
+                "weights_total": result["weights_total"],
+                "published_weights": result["published_weights"],
+                "weights_complete": result["weights_complete"],
+                "students": [
+                    {
+                        "enrollment_id": r["enrollment"].pk,
+                        "student": {
+                            "id": r["enrollment"].student_id,
+                            "full_name": str(r["enrollment"].student.person),
+                        },
+                        "items": r["items"],
+                        "final_percent": r["final_percent"],
+                    }
+                    for r in result["students"]
+                ],
+            }
+        )

@@ -41,6 +41,9 @@ class CourseSerializer(serializers.Serializer):
     duration_hours = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     base_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=0)
     is_active = serializers.BooleanField(required=False)
+    min_attendance_percent = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=100
+    )
 
 
 class GroupCreateSerializer(serializers.Serializer):
@@ -219,7 +222,9 @@ class AssessmentCreateSerializer(serializers.Serializer):
     max_score = serializers.DecimalField(
         max_digits=12, decimal_places=3, min_value=Decimal("0.001"), required=False
     )
-    weight = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=0, required=False)
+    weight = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, max_value=100, required=False
+    )
     held_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
@@ -229,7 +234,9 @@ class AssessmentPatchSerializer(serializers.Serializer):
     max_score = serializers.DecimalField(
         max_digits=12, decimal_places=3, min_value=Decimal("0.001"), required=False
     )
-    weight = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=0, required=False)
+    weight = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, max_value=100, required=False
+    )
     held_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
@@ -256,3 +263,22 @@ class GradePatchSerializer(serializers.Serializer):
     comment = serializers.CharField(max_length=500, required=False, allow_blank=True)
     lock_version = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class AssessmentTransitionSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["held", "grading"])
+
+
+class AdmissionItemSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    admitted = serializers.BooleanField()
+    reason = serializers.CharField(max_length=500)
+
+
+class AdmissionDecisionSerializer(serializers.Serializer):
+    overrides = AdmissionItemSerializer(many=True, allow_empty=False, max_length=200)
+
+
+class RetakeSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False)
+    held_at = serializers.DateTimeField(required=False, allow_null=True)

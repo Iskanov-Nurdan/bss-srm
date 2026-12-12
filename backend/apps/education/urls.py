@@ -51,6 +51,16 @@ urlpatterns = [
     path("assessments/<uuid:pk>/", g.AssessmentDetailView.as_view(), name="assessment-detail"),
     path("assessments/<uuid:pk>/publish/", g.AssessmentPublishView.as_view(), name="assessment-publish"),
     path("assessments/<uuid:pk>/grades/", g.AssessmentGradesView.as_view(), name="assessment-grades"),
+    path(
+        "assessments/<uuid:pk>/transition/",
+        g.AssessmentTransitionView.as_view(),
+        name="assessment-transition",
+    ),
+    path(
+        "assessments/<uuid:pk>/admission/", g.AssessmentAdmissionView.as_view(), name="assessment-admission"
+    ),
+    path("assessments/<uuid:pk>/retake/", g.AssessmentRetakeView.as_view(), name="assessment-retake"),
+    path("groups/<uuid:pk>/final-grades/", g.GroupFinalGradesView.as_view(), name="group-final-grades"),
     path("grades/", g.GradesView.as_view(), name="grades"),
     path("grades/<uuid:pk>/", g.GradeDetailView.as_view(), name="grade-detail"),
     path("grades/<uuid:pk>/history/", g.GradeHistoryView.as_view(), name="grade-history"),

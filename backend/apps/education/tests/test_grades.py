@@ -41,6 +41,15 @@ def _assessment(c, group, **extra):
     )
 
 
+def _publish(c, aid):
+    for status in ("held", "grading"):
+        assert (
+            c.post(f"/api/v1/assessments/{aid}/transition/", {"status": status}, format="json").status_code
+            == 200
+        )
+    return c.post(f"/api/v1/assessments/{aid}/publish/")
+
+
 def _put(c, aid, *items):
     return c.put(f"/api/v1/assessments/{aid}/grades/", {"grades": list(items)}, format="json")
 
@@ -157,7 +166,8 @@ def test_published_requires_reason(api, edu):
     _put(c, aid, _item(edu.e1, "80"))
     gid = Grade.objects.get().pk
     assert api(edu.cur_user).post(f"/api/v1/assessments/{aid}/publish/").status_code == 403
-    assert c.post(f"/api/v1/assessments/{aid}/publish/").data["status"] == "published"
+    assert c.post(f"/api/v1/assessments/{aid}/publish/").status_code == 409  # сначала held и grading
+    assert _publish(c, aid).data["status"] == "published"
     assert c.post(f"/api/v1/assessments/{aid}/publish/").status_code == 409
     no_reason = c.patch(f"/api/v1/grades/{gid}/", {"score": "85", "lock_version": 1}, format="json")
     assert no_reason.status_code == 400 and "grades.0.reason" in no_reason.data["error"]["details"]

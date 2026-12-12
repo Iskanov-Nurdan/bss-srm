@@ -84,6 +84,7 @@ def course_payload(c):
         "duration_hours": c.duration_hours,
         "base_price": c.base_price,
         "is_active": c.is_active,
+        "min_attendance_percent": c.min_attendance_percent,
     }
 
 

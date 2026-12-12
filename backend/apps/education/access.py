@@ -139,11 +139,19 @@ def attendance_for(user):
 
 
 def assessments_for(user):
-    return _by_group(Assessment.objects.all(), user, "education.grades.view", "group")
+    return _by_group(Assessment.objects.all(), user, "education.assessments.view", "group")
 
 
 def grades_for(user):
     return _by_group(Grade.objects.all(), user, "education.grades.view", "assessment__group")
+
+
+def can_grade(actor, group, perm):
+    """Писать в группе (оценки, контрольные точки, задания, материалы): право в филиале группы и сама группа
+    доступна целиком (менеджер) или ведётся пользователем (преподаватель)."""
+    require_in_branch(actor, perm, group.branch_id)
+    if not can_access_group(actor, group):
+        raise permission_denied()
 
 
 def is_manager(user, branch_id):

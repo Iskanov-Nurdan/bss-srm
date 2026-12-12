@@ -3,13 +3,13 @@
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from apps.audit import services as audit
-from apps.common.exceptions import conflict, permission_denied, validation_error
+from apps.common.exceptions import conflict, validation_error
 
-from .access import can_access_group, is_manager, require_in_branch
+from .access import can_grade, require_in_branch
 from .models import (
     Assessment,
     AssessmentStatus,
@@ -20,6 +20,7 @@ from .models import (
     LessonAttendance,
     LessonStatus,
 )
+from .services_exams import check_can_grade
 from .services_lessons import _lock, authorize_lesson
 from .services_people import _soft_delete
 
@@ -82,39 +83,62 @@ def mark_attendance(actor, lesson, records):
 
 
 # ------------------------------------------------------------------ контрольные точки
-def can_grade(actor, group, perm):
-    """Ставить и менять оценки может менеджер филиала или преподаватель этой группы."""
-    require_in_branch(actor, perm, group.branch_id)
-    if not can_access_group(actor, group):
-        raise permission_denied()
+ASSESSMENT_TRANSITIONS = {
+    AssessmentStatus.PLANNED: {AssessmentStatus.HELD},
+    AssessmentStatus.HELD: {AssessmentStatus.GRADING},
+    AssessmentStatus.GRADING: {AssessmentStatus.PUBLISHED},
+    AssessmentStatus.PUBLISHED: set(),
+}
+MAX_WEIGHT_SUM = Decimal(100)
+
+
+def _check_weights(group, weight, exclude=None):
+    """Сумма весов контрольных точек группы (без пересдач) не больше 100%."""
+    others = Assessment.objects.filter(group=group, retake_of__isnull=True)
+    if exclude is not None:
+        others = others.exclude(pk=exclude.pk)
+    total = others.aggregate(t=Sum("weight"))["t"] or Decimal(0)
+    if total + weight > MAX_WEIGHT_SUM:
+        raise conflict(
+            f"Сумма весов не может быть больше {MAX_WEIGHT_SUM}%: уже занято {total}%.",
+            code="weight_sum_exceeded",
+            details={"used": str(total), "limit": str(MAX_WEIGHT_SUM)},
+        )
 
 
 @transaction.atomic
 def create_assessment(actor, group, data):
     group = Group.objects.select_for_update().select_related("branch").get(pk=group.pk)
-    can_grade(actor, group, "education.grades.create")
+    can_grade(actor, group, "education.assessments.create")
+    weight = data.get("weight", Decimal(1))
+    _check_weights(group, weight)
     assessment = Assessment.objects.create(
         group=group,
         kind=data.get("kind") or "test",
         title=data["title"].strip(),
         max_score=data.get("max_score", Decimal(100)),
-        weight=data.get("weight", Decimal(1)),
+        weight=weight,
         held_at=data.get("held_at"),
         created_by=actor,
     )
-    audit.log("assessment.created", assessment, actor, {"group": str(group.pk)})
+    audit.log("assessment.created", assessment, actor, {"group": str(group.pk), "weight": str(weight)})
     return assessment
 
 
 @transaction.atomic
 def update_assessment(actor, assessment, data):
     assessment = Assessment.objects.select_for_update().select_related("group__branch").get(pk=assessment.pk)
-    can_grade(actor, assessment.group, "education.grades.update")
+    Group.objects.select_for_update().get(pk=assessment.group_id)  # веса группы считаются под блокировкой
+    can_grade(actor, assessment.group, "education.assessments.update")
     published = assessment.status == AssessmentStatus.PUBLISHED
     if published and set(data) & {"max_score", "weight", "kind"}:
         raise conflict(
             "Результаты опубликованы: максимальный балл и вес менять нельзя.", code="invalid_state"
         )
+    if assessment.retake_of_id and set(data) & {"weight", "kind"}:
+        raise conflict("У пересдачи вес и вид задаются исходной точкой.", code="invalid_state")
+    if "weight" in data:
+        _check_weights(assessment.group, data["weight"], exclude=assessment)
     if "max_score" in data:
         top = (
             assessment.grades.exclude(score__isnull=True)
@@ -135,12 +159,35 @@ def update_assessment(actor, assessment, data):
     return assessment
 
 
+def _invalid_transition(assessment, to_status):
+    return conflict(
+        f"Переход «{assessment.status}» → «{to_status}» невозможен.",
+        code="invalid_state",
+        details={"allowed": sorted(ASSESSMENT_TRANSITIONS[assessment.status])},
+    )
+
+
+@transaction.atomic
+def transition_assessment(actor, assessment, to_status):
+    """planned → held → grading; публикация - отдельным действием `publish_assessment`."""
+    assessment = Assessment.objects.select_for_update().select_related("group__branch").get(pk=assessment.pk)
+    can_grade(actor, assessment.group, "education.assessments.update")
+    if to_status == AssessmentStatus.PUBLISHED or to_status not in ASSESSMENT_TRANSITIONS[assessment.status]:
+        raise _invalid_transition(assessment, to_status)
+    old, assessment.status = assessment.status, to_status
+    if to_status == AssessmentStatus.HELD and assessment.held_at is None:
+        assessment.held_at = timezone.now()
+    assessment.save(update_fields=["status", "held_at", "updated_at"])
+    audit.log("assessment.status_changed", assessment, actor, {"status": [old, to_status]})
+    return assessment
+
+
 @transaction.atomic
 def publish_assessment(actor, assessment):
     assessment = Assessment.objects.select_for_update().select_related("group__branch").get(pk=assessment.pk)
-    can_grade(actor, assessment.group, "education.grades.update")
-    if assessment.status == AssessmentStatus.PUBLISHED:
-        raise conflict("Результаты уже опубликованы.", code="invalid_state")
+    can_grade(actor, assessment.group, "education.assessments.update")
+    if assessment.status != AssessmentStatus.GRADING:
+        raise _invalid_transition(assessment, AssessmentStatus.PUBLISHED)
     assessment.status, assessment.published_at = AssessmentStatus.PUBLISHED, timezone.now()
     assessment.save(update_fields=["status", "published_at", "updated_at"])
     audit.log("assessment.published", assessment, actor, {})
@@ -150,11 +197,11 @@ def publish_assessment(actor, assessment):
 @transaction.atomic
 def archive_assessment(actor, assessment):
     assessment = Assessment.objects.select_for_update().select_related("group__branch").get(pk=assessment.pk)
-    if not is_manager(actor, assessment.group.branch_id):
-        raise permission_denied()
-    if assessment.grades.exists():
-        raise conflict("По контрольной точке уже есть оценки.", code="invalid_state")
+    require_in_branch(actor, "education.assessments.archive", assessment.group.branch_id)
+    if assessment.grades.exists() or assessment.retakes.exists():
+        raise conflict("По контрольной точке уже есть оценки или пересдачи.", code="invalid_state")
     _soft_delete(assessment, actor)
+    audit.log("assessment.archived", assessment, actor, {})
 
 
 # ------------------------------------------------------------------ оценки
@@ -171,11 +218,16 @@ def set_grades(actor, assessment, items, *, create_only=False):
     """Пакетная запись оценок: всё или ничего. Существующую оценку меняют только с актуальным lock_version
     (иначе 409 version_conflict); в опубликованной контрольной точке любое изменение требует причины.
     Каждое изменение пишется в неизменяемую GradeHistory и в аудит."""
-    assessment = Assessment.objects.select_for_update().select_related("group__branch").get(pk=assessment.pk)
+    assessment = (
+        Assessment.objects.select_for_update(of=("self",))
+        .select_related("group__branch", "group__course")
+        .get(pk=assessment.pk)
+    )
     can_grade(actor, assessment.group, "education.grades.update")
     valid = {e.pk: e for e in Enrollment.objects.filter(group=assessment.group)}
     existing = {g.enrollment_id: g for g in Grade.objects.select_for_update().filter(assessment=assessment)}
     published = assessment.status == AssessmentStatus.PUBLISHED
+    check_can_grade(assessment, [i["enrollment_id"] for i in items if i["enrollment_id"] in valid])
     seen, saved = set(), []
     for i, item in enumerate(items):
         eid = item["enrollment_id"]

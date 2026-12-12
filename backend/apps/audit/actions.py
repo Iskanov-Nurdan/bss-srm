@@ -34,6 +34,11 @@ OBJECT_TYPES = [
     "lesson_attendance",
     "assessment",
     "grade",
+    "exam_admission",
+    "program",
+    "assignment",
+    "submission",
+    "learning_material",
 ]
 
 ACTIONS = [
@@ -69,6 +74,14 @@ ACTIONS = [
     "lesson_attendance.marked", "lesson_attendance.changed",
     "assessment.created", "assessment.updated", "assessment.published",
     "grade.set", "grade.changed",
+    "assessment.status_changed", "assessment.archived", "assessment.retake_created",
+    "exam_admission.decided",
+    "program.created", "program.updated", "program.archived",
+    "assignment.created", "assignment.updated", "assignment.archived", "assignment.file_added",
+    "assignment.file_removed", "assignment.file_downloaded",
+    "submission.submitted", "submission.returned", "submission.accepted", "submission.file_downloaded",
+    "learning_material.created", "learning_material.updated", "learning_material.archived",
+    "learning_material.downloaded",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
 ]  # fmt: skip
 
@@ -107,6 +120,11 @@ _PREFIX_TYPE = {
     "lesson_attendance": "lesson_attendance",
     "assessment": "assessment",
     "grade": "grade",
+    "exam_admission": "exam_admission",
+    "program": "program",
+    "assignment": "assignment",
+    "submission": "submission",
+    "learning_material": "learning_material",
 }
 
 
