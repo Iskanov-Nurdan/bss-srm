@@ -281,6 +281,16 @@ const STATES = [
   { id: "work-absences-balances", url: "/work/absences?tab=balances" },
   { id: "work-absence-dialog", url: "/work/absences", act: clickName(/Оформить отсутствие/) },
   { id: "search-ctrl-k", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(600); } },
+  { id: "search-palette-typed", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(400); await page.keyboard.type("зад", { delay: 30 }); await sleep(1200); } },
+  { id: "department-drawer", url: "/departments", act: clickName(/Создать отдел/) },
+  { id: "employees-sorted", url: "/employees", act: async (page) => {
+    const b = page.getByRole("columnheader", { name: /ФИО/ }).getByRole("button");
+    if (await b.count()) { await b.click(); await sleep(800); }
+  } },
+  { id: "workspace-switcher", url: "/tasks/all", act: async (page) => {
+    const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
+    await b.click(); await sleep(500);
+  } },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },
