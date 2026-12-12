@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { KeyRound, MapPin, Pencil, Plus, QrCode as QrIcon } from "lucide-react";
+import { KeyRound, MapPin, MonitorSmartphone, Pencil, Plus } from "lucide-react";
 import { workforceApi, type Checkpoint } from "@/api/workforce";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -14,9 +13,10 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { usePageAction } from "@/app/pageAction";
 import { applyApiErrors, toastError } from "@/lib/form";
-import { useCan, useDocumentTitle } from "@/lib/hooks";
+import { useDocumentTitle } from "@/lib/hooks";
 import { t } from "@/i18n";
 import { useBranches } from "./common";
+import { KiosksDialog } from "./KiosksDialog";
 
 const coord = (min: number, max: number) =>
   z
@@ -126,11 +126,10 @@ function CheckpointDialog({
 
 export default function CheckpointsPage() {
   useDocumentTitle(t("nav.checkpoints"));
-  const qc = useQueryClient();
-  const canDisplay = useCan("checkpoints.display");
   const branches = useBranches();
   const [editing, setEditing] = useState<Checkpoint | "new" | null>(null);
   const [rotating, setRotating] = useState<Checkpoint | null>(null);
+  const [kiosksOf, setKiosksOf] = useState<Checkpoint | null>(null);
   const canCreate = !!branches.data?.length;
   usePageAction(canCreate ? { icon: Plus, label: t("cp.create"), onClick: () => setEditing("new") } : null);
   const q = useQuery({ queryKey: ["checkpoints"], queryFn: () => workforceApi.checkpoints() });
@@ -139,7 +138,6 @@ export default function CheckpointsPage() {
     onSuccess: () => {
       toast.success(t("cp.rotated"));
       setRotating(null);
-      void qc.invalidateQueries({ queryKey: ["checkpoint-qr"] });
     },
     onError: toastError,
   });
@@ -198,15 +196,10 @@ export default function CheckpointsPage() {
                 <KeyRound className="size-4" aria-hidden />
                 {t("cp.rotate")}
               </Button>
-              {canDisplay && c.is_active && (
-                <Link
-                  to={`/work/qr?point=${c.id}`}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-primary hover:bg-primary-soft/70 max-md:h-11"
-                >
-                  <QrIcon className="size-4" aria-hidden />
-                  {t("cp.show_qr")}
-                </Link>
-              )}
+              <Button variant="ghost" size="sm" onClick={() => setKiosksOf(c)}>
+                <MonitorSmartphone className="size-4" aria-hidden />
+                {t("cp.kiosks")}
+              </Button>
             </div>
           </Card>
         ))}
@@ -216,6 +209,7 @@ export default function CheckpointsPage() {
         onOpenChange={(o) => !o && setEditing(null)}
         cp={editing && editing !== "new" ? editing : undefined}
       />
+      {kiosksOf && <KiosksDialog cp={kiosksOf} onClose={() => setKiosksOf(null)} />}
       <ConfirmDialog
         open={!!rotating}
         onOpenChange={(o) => !o && setRotating(null)}

@@ -1294,7 +1294,7 @@ WebSocket: `/ws/notifications/` (§14).
 
 Общие правила (§0) действуют без изменений: UUID, UTC ISO 8601 с `Z`, ошибки `{"error": {code, message, details}}`, невидимое → 404, видимое без права → 403. Даты (`date`) — `ГГГГ-ММ-ДД` в поясе организации, месяц — `ГГГГ-ММ`. Списки этого раздела **не пагинируются** (ограничены периодом и лимитом в ответе). Новые коды ошибок: `409 period_closed` (месяц табеля закрыт), `409 shift_exists`, `409 assignment_overlap`, `409 swap_pending`, `409 duplicate_mark`, `409 shift_cancelled`, `409 invalid_state`.
 
-Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `checkpoints.display`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
+Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
 
 ### 16.1 Компании и филиалы
 ```ts
@@ -1316,15 +1316,19 @@ BranchShort { id; name }
 ### 16.2 Точки отметки и QR
 ```ts
 Checkpoint { id; name; branch: BranchShort; latitude: number|null; longitude: number|null; radius_m: number; is_active; created_at }
-CheckpointQr { checkpoint: Checkpoint; token: string /*16 симв.*/; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
+Kiosk { id; name; last_seen_at: string|null; created_at }
+KioskQr { checkpoint: { id; name }; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
 ```
 | Метод | Путь | Права | Ответ |
 |---|---|---|---|
-| GET | /checkpoints/ | `checkpoints.manage` или `checkpoints.display` | `?is_active&branch` → `Checkpoint[]` |
+| GET | /checkpoints/ | `checkpoints.manage` | `?is_active&branch` → `Checkpoint[]` |
 | POST | /checkpoints/ | `checkpoints.manage` | `{branch_id, name, latitude?, longitude?, radius_m? (20–5000)}` → 201 |
 | PATCH | /checkpoints/{id}/ | `checkpoints.manage` | → `Checkpoint` |
 | POST | /checkpoints/{id}/rotate-secret/ | `checkpoints.manage` | → `Checkpoint` (все ранее показанные QR перестают работать) |
-| GET | /checkpoints/{id}/qr/ | `checkpoints.display` | → `CheckpointQr`. Фронт запрашивает заново каждые 25 с; токен действует ~60 с. Неактивная точка → 400 |
+| GET | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | действующие экраны точки → `Kiosk[]` |
+| POST | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | `{name}` → 201 `Kiosk & { key }`. `key` отдаётся один раз, хранится только хеш. Не больше 10 экранов на точку, иначе 409 |
+| DELETE | /checkpoints/{id}/kiosks/{kiosk_id}/ | `checkpoints.manage` | отключить экран → 204 |
+| GET | /kiosk/qr/ | заголовок `Authorization: Kiosk <key>` | → `KioskQr`. Единственный способ получить QR: учётные записи сюда не подходят (401 `kiosk_invalid`). Экран запрашивает заново каждые 25 с; токен действует ~60 с. Точка отключена → 400 |
 
 ### 16.3 Графики работы
 ```ts

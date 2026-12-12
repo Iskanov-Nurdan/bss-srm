@@ -7,6 +7,7 @@ const get = async <R>(url: string, params?: object): Promise<R> =>
   (await api.get<R>(url, { params: cleanParams(params as Record<string, unknown> | undefined) })).data;
 const post = async <R>(url: string, body: unknown = {}): Promise<R> => (await api.post<R>(url, body)).data;
 const patch = async <R>(url: string, body: unknown): Promise<R> => (await api.patch<R>(url, body)).data;
+const del = async <R>(url: string): Promise<R> => (await api.delete<R>(url)).data;
 
 // ---------- §16.1 ----------
 export interface Company {
@@ -63,12 +64,15 @@ export interface CheckpointWrite {
   radius_m?: number;
   is_active?: boolean;
 }
-export interface CheckpointQr {
-  checkpoint: Checkpoint;
-  token: string;
-  path: string;
-  expires_in: number;
-  server_time: ISODateTime;
+export interface Kiosk {
+  id: UUID;
+  name: string;
+  last_seen_at: ISODateTime | null;
+  created_at: ISODateTime;
+}
+/** Ключ приходит только в ответе на создание, повторно его получить нельзя. */
+export interface KioskCreated extends Kiosk {
+  key: string;
 }
 
 // ---------- §16.3 ----------
@@ -381,7 +385,11 @@ export const workforceApi = {
   patchCheckpoint: (id: UUID, body: Partial<CheckpointWrite>) =>
     patch<Checkpoint>(`/checkpoints/${id}/`, body),
   rotateCheckpoint: (id: UUID) => post<Checkpoint>(`/checkpoints/${id}/rotate-secret/`),
-  checkpointQr: (id: UUID) => get<CheckpointQr>(`/checkpoints/${id}/qr/`),
+  kiosks: (checkpointId: UUID) => get<Kiosk[]>(`/checkpoints/${checkpointId}/kiosks/`),
+  addKiosk: (checkpointId: UUID, name: string) =>
+    post<KioskCreated>(`/checkpoints/${checkpointId}/kiosks/`, { name }),
+  revokeKiosk: (checkpointId: UUID, kioskId: UUID) =>
+    del<void>(`/checkpoints/${checkpointId}/kiosks/${kioskId}/`),
 
   schedules: (params?: { is_active?: boolean }) => get<WorkSchedule[]>("/schedules/", params),
   createSchedule: (body: ScheduleWrite) => post<WorkSchedule>("/schedules/", body),

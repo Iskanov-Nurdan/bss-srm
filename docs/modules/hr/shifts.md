@@ -10,7 +10,7 @@
 
 ## 2. Бизнес-проблема
 
-Реализовано; QR можно получить удалённо тем, кто имеет checkpoints.display.
+Реализовано; QR получает только экран, подключённый к точке (FIX-06).
 
 ## 3. Пользовательские роли
 
@@ -58,7 +58,7 @@
 | POST | `/api/v1/checkpoints/` | см. `docs/api-contract.md` | есть |
 | PATCH | `/api/v1/checkpoints/{pk}/` | см. `docs/api-contract.md` | есть |
 | POST | `/api/v1/checkpoints/{pk}/rotate-secret/` | см. `docs/api-contract.md` | есть |
-| GET | `/api/v1/checkpoints/{pk}/qr/` | см. `docs/api-contract.md` | есть |
+| GET | `/api/v1/kiosk/qr/` | см. `docs/api-contract.md` | есть |
 | GET | `/api/v1/shifts/` | см. `docs/api-contract.md` | есть |
 | POST | `/api/v1/shifts/` | см. `docs/api-contract.md` | есть |
 | POST | `/api/v1/shifts/generate/` | см. `docs/api-contract.md` | есть |
@@ -80,7 +80,7 @@
 
 ## 11. Permissions
 
-Существующие коды: `schedules.manage`, `checkpoints.manage`, `checkpoints.display`
+Существующие коды: `schedules.manage`, `checkpoints.manage`
 
 ## 12. Уведомления
 
