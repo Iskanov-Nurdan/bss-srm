@@ -245,6 +245,110 @@ describe("GroupDetailPage", () => {
   });
 });
 
+describe("Цена зачисления без education.enrollments.manage", () => {
+  const studentRoute = { route: "/education/students/student/s1", path: "/education/students/student/:id" };
+
+  it("карточка студента и форма зачисления: цены нет и она не отправляется", async () => {
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.get(api("/students/s1/"), () => HttpResponse.json(student())),
+      http.get(api("/groups/"), () => HttpResponse.json(page([group({ id: "g2", name: "ENG-2" })]))),
+      http.post(api("/enrollments/"), async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({}, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp(<StudentDetailPage />, {
+      ...studentRoute,
+      me: scoped("education.students.view", "education.enrollments.create"),
+    });
+    await user.click(await screen.findByRole("button", { name: "Зачислить" }));
+    expect(screen.queryByText(/KGS/)).toBeNull();
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).queryByLabelText(/Цена/)).toBeNull();
+    await within(dlg).findByRole("option", { name: /ENG-2/ });
+    await user.selectOptions(within(dlg).getByLabelText(/Группа/), "g2");
+    await user.click(within(dlg).getByRole("button", { name: "Зачислить" }));
+    await waitFor(() => expect(body).toEqual({ student_id: "s1", group_id: "g2" }));
+  });
+
+  it("с manage цена видна и в карточке, и в форме", async () => {
+    server.use(http.get(api("/students/s1/"), () => HttpResponse.json(student())));
+    const user = userEvent.setup();
+    renderApp(<StudentDetailPage />, {
+      ...studentRoute,
+      me: scoped("education.students.view", "education.enrollments.manage"),
+    });
+    expect(await screen.findByText(/KGS/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Зачислить" }));
+    expect(within(await screen.findByRole("dialog")).getByLabelText(/Цена/)).toBeInTheDocument();
+  });
+});
+
+describe("Зачисление из карточки группы", () => {
+  const mount = (me: ReturnType<typeof scoped>) =>
+    renderApp(<GroupDetailPage />, {
+      me,
+      route: "/education/groups/group/g1",
+      path: "/education/groups/group/:id",
+    });
+
+  it("выбор студента: только доступные и ещё не зачисленные; 409 не закрывает форму", async () => {
+    const bodies: unknown[] = [];
+    const item = (id: string, full_name: string, status = "active") => ({
+      ...student(),
+      id,
+      full_name,
+      status,
+    });
+    server.use(
+      http.get(api("/groups/g1/"), () => HttpResponse.json(group())),
+      http.get(api("/groups/g1/students/"), () => HttpResponse.json(student().enrollments)),
+      http.get(api("/students/"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("branch")).toBe("b1");
+        return HttpResponse.json(
+          page([
+            item("s1", "Уже Зачисленный"),
+            item("s2", "Беков Бек"),
+            item("s3", "Выпускник В", "graduated"),
+          ]),
+        );
+      }),
+      http.post(api("/enrollments/"), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(
+          { error: { code: "group_full", message: "мест нет", details: {} } },
+          { status: 409 },
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    mount(scoped("education.groups.view", "education.enrollments.view", "education.enrollments.create"));
+    expect(await screen.findByRole("link", { name: "Асанова Айгуль" })).toBeInTheDocument();
+    expect(screen.queryByText(/KGS/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Зачислить" }));
+    const dlg = await screen.findByRole("dialog");
+    expect(within(dlg).queryByLabelText(/Цена/)).toBeNull();
+    await within(dlg).findByRole("option", { name: /Беков/ });
+    expect(within(dlg).queryByRole("option", { name: /Зачисленный|Выпускник/ })).toBeNull();
+    await user.selectOptions(within(dlg).getByLabelText(/^Студент/), "s2");
+    await user.click(within(dlg).getByRole("button", { name: "Зачислить" }));
+    await waitFor(() => expect(bodies).toEqual([{ student_id: "s2", group_id: "g1" }]));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("нет кнопки без права и в заполненной группе", async () => {
+    server.use(
+      http.get(api("/groups/g1/"), () => HttpResponse.json(group({ taken: 10, free: 0 }))),
+      http.get(api("/groups/g1/students/"), () => HttpResponse.json([])),
+    );
+    mount(scoped("education.groups.view", "education.enrollments.create"));
+    expect(await screen.findByText("В группе пока нет студентов")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Зачислить" })).toBeNull();
+  });
+});
+
 describe("CoursesPage", () => {
   it("список и создание только с правом manage", async () => {
     server.use(

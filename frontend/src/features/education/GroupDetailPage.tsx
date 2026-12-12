@@ -12,6 +12,7 @@ import { formatPlainDate } from "@/lib/dates";
 import { toastError } from "@/lib/form";
 import { useDocumentTitle } from "@/lib/hooks";
 import { CloseEnrollmentDialog } from "./CloseEnrollmentDialog";
+import { EnrollDrawer } from "./EnrollDrawer";
 import { EduBadge, GROUP_TRANSITIONS, money, useEduCan } from "./common";
 import { GroupFormDrawer } from "./GroupFormDrawer";
 import { t } from "@/i18n";
@@ -25,6 +26,7 @@ export default function GroupDetailPage() {
   useDocumentTitle(q.data?.name ?? t("nav.groups"));
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState<GroupStatus | null>(null);
+  const [enrolling, setEnrolling] = useState(false);
   const [closing, setClosing] = useState<EduEnrollment | null>(null);
 
   if (q.isLoading) return <PageLoader />;
@@ -35,6 +37,7 @@ export default function GroupDetailPage() {
       </Card>
     );
   const g = q.data;
+  const canEnroll = can.enroll && (g.status === "planned" || g.status === "active") && g.free > 0;
   const next = can.manageGroups ? GROUP_TRANSITIONS[g.status] : [];
   const pct = g.capacity ? Math.min(100, Math.round((g.taken / g.capacity) * 100)) : 0;
 
@@ -103,7 +106,10 @@ export default function GroupDetailPage() {
         </dl>
       </Card>
       <Card>
-        <h2 className="px-5 pt-5 text-lg font-semibold">{t("edu.group.roster")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
+          <h2 className="text-lg font-semibold">{t("edu.group.roster")}</h2>
+          {canEnroll && <Button onClick={() => setEnrolling(true)}>{t("edu.enroll")}</Button>}
+        </div>
         {roster.isLoading ? (
           <PageLoader />
         ) : roster.isError ? (
@@ -117,7 +123,8 @@ export default function GroupDetailPage() {
                     {e.student.full_name}
                   </Link>
                   <p className="text-xs text-muted-foreground">
-                    {formatPlainDate(e.start_date)} · {money(e.price)}
+                    {formatPlainDate(e.start_date)}
+                    {can.setPrice && ` · ${money(e.price)}`}
                   </p>
                 </div>
                 <EduBadge kind="enrollment" status={e.status} />
@@ -142,6 +149,9 @@ export default function GroupDetailPage() {
         destructive={pending === "cancelled"}
         onConfirm={() => pending && void run(pending)}
       />
+      {canEnroll && (
+        <EnrollDrawer group={g} enrolledIds={(roster.data ?? []).filter((e) => e.status === "active").map((e) => e.student.id)} open={enrolling} onOpenChange={setEnrolling} />
+      )}
       <CloseEnrollmentDialog enrollment={closing} onClose={() => setClosing(null)} />
     </div>
   );

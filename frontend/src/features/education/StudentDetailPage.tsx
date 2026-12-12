@@ -163,7 +163,8 @@ export default function StudentDetailPage() {
                 <div className="min-w-0 flex-1">
                   <p className="font-medium break-words">{e.group.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {formatPlainDate(e.start_date)} — {e.end_date ? formatPlainDate(e.end_date) : "…"} · {money(e.price)}
+                    {formatPlainDate(e.start_date)} — {e.end_date ? formatPlainDate(e.end_date) : "…"}
+                    {can.setPrice && ` · ${money(e.price)}`}
                   </p>
                 </div>
                 <EduBadge kind="enrollment" status={e.status} />
