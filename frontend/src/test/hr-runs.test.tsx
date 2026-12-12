@@ -4,8 +4,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ChecklistItem, ChecklistRun } from "@/api/hr";
 import type { PermissionCode } from "@/api/types";
-import { OffboardingRunPage } from "@/features/hr/RunDetailPage";
-import { OffboardingPage } from "@/features/hr/RunsPage";
+import { OffboardingRunPage, OnboardingRunPage } from "@/features/hr/RunDetailPage";
+import { OffboardingPage, OnboardingPage } from "@/features/hr/RunsPage";
 import { makeMe, user } from "./factories";
 import { server } from "./server";
 import { api, renderApp } from "./utils";
@@ -164,5 +164,53 @@ describe("Увольнения", () => {
       "/hr/offboarding/r9",
     );
     expect(sent).toEqual([{ kind: "offboarding", user_id: "u7", ends_on: "2099-01-31" }]);
+  });
+});
+
+describe("Приём", () => {
+  const onboarding = run({
+    kind: "onboarding",
+    user_id: "u1",
+    ends_on: null,
+    approval_status: null,
+    items: [item({ action: null, assignee_kind: "employee", title: "Пройти вводное обучение" })],
+  });
+  const employee = makeMe({ permissions: ["hr.onboarding.view"] as PermissionCode[] });
+
+  it("сотрудник видит свой чек-лист без действий", async () => {
+    server.use(
+      http.get(api("/checklist-runs/"), ({ request }) => {
+        expect(new URL(request.url).searchParams.get("kind")).toBe("onboarding");
+        return HttpResponse.json({ count: 1, next: null, previous: null, results: [onboarding] });
+      }),
+    );
+    const { unmount } = renderApp(<OnboardingPage />, { route: "/hr/onboarding", path: "/hr/onboarding", me: employee });
+    expect(await screen.findByRole("heading", { name: "Моя адаптация" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Начать приём" })).not.toBeInTheDocument();
+    unmount();
+
+    server.use(http.get(api("/checklist-runs/r1/"), () => HttpResponse.json(onboarding)));
+    renderApp(<OnboardingRunPage />, { route: "/hr/onboarding/r1", path: "/hr/onboarding/:id", me: employee });
+    expect(await screen.findByText("Пройти вводное обучение")).toBeInTheDocument();
+    for (const name of ["Завершить", "Изменить", "Отметить выполненным", "Отозвать доступ"])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+
+  it("HR закрывает пункт с примечанием", async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.get(api("/checklist-runs/r1/"), () => HttpResponse.json(onboarding)),
+      http.post(api("/checklist-runs/r1/items/it1/complete/"), async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(onboarding);
+      }),
+    );
+    const hrUser = makeMe({ id: "u5", permissions: ["hr.onboarding.view", "hr.onboarding.update"] as PermissionCode[] });
+    renderApp(<OnboardingRunPage />, { route: "/hr/onboarding/r1", path: "/hr/onboarding/:id", me: hrUser });
+    await userEvent.click(await screen.findByRole("button", { name: "Отметить выполненным" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText("Примечание"), "Готово");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Отметить выполненным" }));
+    await waitFor(() => expect(sent).toEqual([{ note: "Готово" }]));
   });
 });
