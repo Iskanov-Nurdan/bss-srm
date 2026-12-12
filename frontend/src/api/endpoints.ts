@@ -22,6 +22,9 @@ export const authApi = {
   me: () => get<T.Me>("/auth/me/"),
   patchMe: (body: T.MePatch) => patch<T.Me>("/auth/me/", body),
   changePassword: (body: T.ChangePasswordRequest) => post<void>("/auth/change-password/", body),
+  /** Всегда 202, даже если адреса нет в системе (§5.7a). */
+  passwordReset: (body: T.PasswordResetRequest) => post<void>("/auth/password-reset/", body),
+  passwordResetConfirm: (body: T.PasswordResetConfirmRequest) => post<void>("/auth/password-reset/confirm/", body),
   wsTicket: () => post<T.WsTicketResponse>("/auth/ws-ticket/", {}),
 };
 
@@ -58,6 +61,8 @@ export const usersApi = {
   setActive: (id: string, body: { is_active: boolean; reason?: string }) =>
     post<T.UserDetail>(`/users/${id}/set-active/`, body),
   resetPassword: (id: string, new_password: string) => post<void>(`/users/${id}/reset-password/`, { new_password }),
+  /** Повторное приглашение; 409 already_accepted, если пароль уже задан (§5.7a). */
+  invite: (id: string) => post<void>(`/users/${id}/invite/`, {}),
   putAccess: (id: string, body: T.UserAccessPut) => put<T.UserDetail>(`/users/${id}/access/`, body),
   stats: (id: string, params?: { date_from?: string; date_to?: string }) =>
     get<T.UserStats>(`/users/${id}/stats/`, params),

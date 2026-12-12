@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Camera, KeyRound, Pencil, ShieldOff, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Camera, KeyRound, Mail, Pencil, ShieldOff, ShieldCheck } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -98,6 +98,20 @@ export default function EmployeeDetailPage() {
   const u = q.data;
   useDocumentTitle(u?.full_name ?? t("nav.employees"));
 
+  const canManageUsers = useCan("users.manage");
+  const invite = useMutation({
+    mutationFn: () => usersApi.invite(id),
+    onSuccess: () => toast.success(t("emp.invite_sent")),
+    onError: (e) => {
+      if (isApiError(e) && e.code === "already_accepted") {
+        toast.info(t("emp.invite_already_accepted"));
+        void qc.invalidateQueries({ queryKey: ["user", id] });
+        return;
+      }
+      toastError(e);
+    },
+  });
+
   const setActive = useMutation({
     mutationFn: (active: boolean) => usersApi.setActive(id, { is_active: active, reason: reason.trim() || undefined }),
     onSuccess: (res) => {
@@ -146,7 +160,7 @@ export default function EmployeeDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/employees" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/employees" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden />
         {t("nav.employees")}
       </Link>
@@ -191,6 +205,15 @@ export default function EmployeeDetailPage() {
                 {t("emp.remove_avatar")}
               </Button>
             )}
+          </div>
+        )}
+        {u.invite_pending && canManageUsers && (
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+            <Badge className="border-warning/40 bg-warning/10 text-warning">{t("emp.invite_pending")}</Badge>
+            <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-full py-2 whitespace-normal md:min-h-9" loading={invite.isPending} onClick={() => invite.mutate()}>
+              <Mail className="size-4" aria-hidden />
+              {t("emp.invite_resend")}
+            </Button>
           </div>
         )}
       </Card>
