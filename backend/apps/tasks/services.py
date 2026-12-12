@@ -15,6 +15,7 @@ from apps.common.exceptions import ApiError, conflict, not_found, permission_den
 from apps.notifications.services import department_managers_for_notify, notify
 from apps.organizations.models import Department, Organization
 from apps.organizations.working_time import compute_remind_at
+from apps.platform_events import services as platform_events
 
 from . import events
 from .models import (
@@ -112,7 +113,7 @@ def _participants(task):
 
 
 def _active_user(user_id, field):
-    u = User.objects.select_related("profile").filter(pk=user_id, is_active=True).first()
+    u = User.staff.select_related("profile").filter(pk=user_id, is_active=True).first()
     if u is None:
         raise validation_error({field: ["Пользователь не найден или неактивен."]})
     return u
@@ -120,7 +121,7 @@ def _active_user(user_id, field):
 
 def _active_users(ids, field):
     ids = list(dict.fromkeys(ids))
-    users = {u.pk: u for u in User.objects.select_related("profile").filter(pk__in=ids, is_active=True)}
+    users = {u.pk: u for u in User.staff.select_related("profile").filter(pk__in=ids, is_active=True)}
     errors = {}
     for i, uid in enumerate(ids):
         if uid not in users:
@@ -193,7 +194,7 @@ def create_task(actor, data):
         if is_mgr:
             reviewer = actor
         elif dept.head_id:
-            reviewer = User.objects.filter(pk=dept.head_id, is_active=True).first()
+            reviewer = User.staff.filter(pk=dept.head_id, is_active=True).first()
         if reviewer is not None and assignee is not None and reviewer.pk == assignee.pk:
             reviewer = None
     if requires_review and reviewer and assignee and reviewer.pk == assignee.pk:
@@ -291,6 +292,12 @@ def create_task(actor, data):
                 actor=actor,
             )
         events.publish(task, "created")
+        platform_events.publish(
+            "task.created",
+            {"task_id": str(task.pk), "department_id": str(dept.pk), "creator_id": str(actor.pk)},
+            aggregate_type="task",
+            aggregate_id=task.pk,
+        )
     return task
 
 

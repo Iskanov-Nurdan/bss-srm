@@ -30,7 +30,7 @@ def _get_user(user_id):
     if not user_id:
         return None
     try:
-        return User.objects.select_related("role", "profile").filter(pk=user_id, is_active=True).first()
+        return User.staff.select_related("role", "profile").filter(pk=user_id, is_active=True).first()
     except Exception:  # noqa: BLE001
         return None
 

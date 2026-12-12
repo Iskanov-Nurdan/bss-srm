@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { authApi, orgApi, rolesApi } from "@/api/endpoints";
-import type { PermissionCode, Role } from "@/api/types";
+import type { Organization, PermissionCode, Role } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Card, ErrorState, PageHeader, Skeleton } from "@/components/ui/misc";
@@ -183,8 +183,21 @@ function HolidaysCard() {
 }
 
 function OrganizationTab() {
-  const qc = useQueryClient();
   const org = useOrganization();
+  if (org.isLoading) return <Skeleton className="h-48" />;
+  if (org.isError || !org.data) return <ErrorState onRetry={() => org.refetch()} />;
+  return <OrganizationForm org={org.data} />;
+}
+
+function orgFormValues(o: Organization): OrgValues {
+  return { name: o.name, timezone: o.timezone, working_days: [...o.working_days], workday_start: o.workday_start.slice(0, 5), workday_end: o.workday_end.slice(0, 5) };
+}
+
+// Форма монтируется только с загруженной организацией: defaultValues заполнены с первого рендера
+// (раньше `values` применялся в эффекте и working_days был undefined -> TypeError, пустая страница).
+function OrganizationForm({ org }: { org: Organization }) {
+  const qc = useQueryClient();
+  const formValues = useMemo(() => orgFormValues(org), [org]);
   const zones: string[] = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["Asia/Bishkek", "UTC"];
   const {
     register,
@@ -194,9 +207,8 @@ function OrganizationTab() {
     formState: { errors, isSubmitting, isDirty },
   } = useForm<OrgValues>({
     resolver: zodResolver(orgSchema),
-    values: org.data
-      ? { name: org.data.name, timezone: org.data.timezone, working_days: org.data.working_days, workday_start: org.data.workday_start.slice(0, 5), workday_end: org.data.workday_end.slice(0, 5) }
-      : undefined,
+    defaultValues: formValues,
+    values: formValues,
   });
   const onSubmit = async (v: OrgValues) => {
     try {
@@ -209,8 +221,6 @@ function OrganizationTab() {
       applyApiErrors<OrgValues>(e, setError);
     }
   };
-  if (org.isLoading) return <Skeleton className="h-48" />;
-  if (org.isError) return <ErrorState onRetry={() => org.refetch()} />;
   return (
     <div className="space-y-5">
       <Card className="p-5">
@@ -245,10 +255,10 @@ function OrganizationTab() {
               control={control}
               name="working_days"
               render={({ field }) => (
-                <div className="flex flex-wrap gap-3">
+                <div className="flex flex-wrap gap-x-4">
                   {DAYS.map((d) => (
-                    <label key={d} className="flex items-center gap-1.5 text-sm">
-                      <Checkbox checked={field.value.includes(d)} onChange={(e) => field.onChange(e.target.checked ? [...field.value, d].sort() : field.value.filter((x) => x !== d))} />
+                    <label key={d} className="flex min-h-11 min-w-11 cursor-pointer items-center gap-1.5 text-sm">
+                      <Checkbox checked={field.value.includes(d)} onChange={(e) => field.onChange(e.target.checked ? [...field.value, d].sort((a, b) => a - b) : field.value.filter((x) => x !== d))} />
                       {t(`day.${d}`)}
                     </label>
                   ))}

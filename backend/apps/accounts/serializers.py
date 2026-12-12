@@ -33,8 +33,13 @@ def build_me(user):
         "avatar_url": avatar_url(user),
         "position": profile.position if profile else "",
         "department": user_department(user),
-        "role": {"code": user.role.code, "name": user.role.name},
+        "role": (
+            {"code": "portal", "name": "Портал"}
+            if user.is_portal
+            else {"code": user.role.code, "name": user.role.name}
+        ),
         "permissions": perms,
+        "scoped_permissions": sorted(ctx.scoped_permissions),
         "role_rank": ctx.rank,
         "managed_department_ids": sorted(ctx.managed, key=str),
         "supervised_department_ids": sorted(ctx.supervised, key=str),
@@ -63,6 +68,10 @@ def user_list_item(u):
     return data
 
 
+def _ref(obj):
+    return {"id": obj.pk, "name": obj.name} if obj else None
+
+
 def user_detail(viewer, u, supervised=None):
     p = getattr(u, "profile", None)
     ctx = get_access_context(viewer)
@@ -81,6 +90,8 @@ def user_detail(viewer, u, supervised=None):
         "avatar_url": avatar_url(u),
         "position": p.position if p else "",
         "department": user_department(u),
+        "company": _ref(p.company if p else None),
+        "branch": _ref(p.branch if p else None),
         "manager": user_short(p.manager) if p and p.manager_id else None,
         "role": {"code": u.role.code, "name": ROLE_NAME.get(u.role.code, u.role.name), "rank": u.role.rank},
         "supervised_departments": [dept_short(d) for d in supervised],
@@ -92,6 +103,7 @@ def user_detail(viewer, u, supervised=None):
         "date_joined": u.date_joined,
         "deactivated_at": u.deactivated_at,
         "can_edit": can_edit,
+        "invite_pending": bool(can_edit and u.is_active and not u.has_usable_password()),
         "can_manage_access": can_access,
     }
 
@@ -103,12 +115,15 @@ class UserCreateSerializer(serializers.Serializer):
     middle_name = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     position = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
+    company_id = serializers.UUIDField(required=False, allow_null=True)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
     manager_id = serializers.UUIDField(required=False, allow_null=True)
     role = serializers.CharField()
     supervised_department_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     hire_date = serializers.DateField(required=False, allow_null=True)
-    password = serializers.CharField(trim_whitespace=False)
+    # без пароля сотрудник получает приглашение по почте и задаёт пароль сам
+    password = serializers.CharField(trim_whitespace=False, required=False, allow_null=True)
 
 
 class UserPatchSerializer(serializers.Serializer):
@@ -118,9 +133,19 @@ class UserPatchSerializer(serializers.Serializer):
     middle_name = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
     position = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     department_id = serializers.UUIDField(required=False, allow_null=True)
+    company_id = serializers.UUIDField(required=False, allow_null=True)
+    branch_id = serializers.UUIDField(required=False, allow_null=True)
     manager_id = serializers.UUIDField(required=False, allow_null=True)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True, allow_null=True)
     hire_date = serializers.DateField(required=False, allow_null=True)
+
+
+class AssignmentSerializer(serializers.Serializer):
+    role = serializers.CharField()
+    scope_type = serializers.ChoiceField(choices=["organization", "company", "branch", "department"])
+    scope_id = serializers.UUIDField(required=False, allow_null=True)
+    valid_from = serializers.DateField(required=False, allow_null=True)
+    valid_to = serializers.DateField(required=False, allow_null=True)
 
 
 class SetActiveSerializer(serializers.Serializer):

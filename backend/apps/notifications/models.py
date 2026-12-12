@@ -20,6 +20,24 @@ class NotificationType(models.TextChoices):
     DOCUMENT_UPLOADED = "document_uploaded"
     EVENT_INVITED = "event_invited"
     EVENT_REMINDER = "event_reminder"
+    SHIFT_ASSIGNED = "shift_assigned"
+    SHIFT_CHANGED = "shift_changed"
+    SWAP_REQUESTED = "swap_requested"
+    SWAP_PEER_ACCEPTED = "swap_peer_accepted"
+    SWAP_DECIDED = "swap_decided"
+    OVERTIME_REQUESTED = "overtime_requested"
+    OVERTIME_DECIDED = "overtime_decided"
+    ATTENDANCE_MISSING = "attendance_missing"
+    ABSENCE_REQUESTED = "absence_requested"
+    ABSENCE_DECIDED = "absence_decided"
+    ABSENCE_CANCELLED = "absence_cancelled"
+    APPROVAL_REQUESTED = "approval_requested"
+    APPROVAL_DECIDED = "approval_decided"
+    APPROVAL_OVERDUE = "approval_overdue"
+    APPROVAL_ESCALATED = "approval_escalated"
+    LESSON_CANCELLED = "lesson_cancelled"
+    LESSON_RESCHEDULED = "lesson_rescheduled"
+    LESSON_SUBSTITUTED = "lesson_substituted"
 
 
 # Типы, которые дублируются на email (ARCHITECTURE §8.1)
@@ -32,6 +50,13 @@ EMAIL_TYPES = {
     "task_review_requested",
     "task_returned",
     "event_invited",
+    "swap_decided",
+    "overtime_decided",
+    "absence_decided",
+    "absence_cancelled",
+    "approval_requested",
+    "approval_decided",
+    "approval_escalated",
 }
 
 

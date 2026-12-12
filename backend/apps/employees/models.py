@@ -9,6 +9,12 @@ class EmployeeProfile(models.Model):
     department = models.ForeignKey(
         "organizations.Department", null=True, blank=True, on_delete=models.PROTECT, related_name="profiles"
     )
+    company = models.ForeignKey(
+        "organizations.Company", null=True, blank=True, on_delete=models.PROTECT, related_name="profiles"
+    )
+    branch = models.ForeignKey(
+        "organizations.Branch", null=True, blank=True, on_delete=models.PROTECT, related_name="profiles"
+    )
     position = models.CharField(max_length=150, blank=True, default="")
     manager = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -22,7 +22,7 @@ def _load_state(user):
     from apps.accounts.models import User
     from apps.notifications.models import Notification
 
-    fresh = User.objects.select_related("role", "profile").filter(pk=user.pk, is_active=True).first()
+    fresh = User.staff.select_related("role", "profile").filter(pk=user.pk, is_active=True).first()
     if fresh is None:
         return None
     ctx = get_access_context(fresh)

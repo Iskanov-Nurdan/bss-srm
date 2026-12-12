@@ -56,7 +56,7 @@ class SearchView(APIView):
             "users": None,
         }
         if get_access_context(user).has_perm("users.view"):
-            uq = User.objects.filter(is_active=True).select_related("profile__department")
+            uq = User.staff.filter(is_active=True).select_related("profile__department")
             for w in q.split():
                 uq = uq.filter(
                     Q(first_name__icontains=w)

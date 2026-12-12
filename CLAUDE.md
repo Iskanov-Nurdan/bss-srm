@@ -3,6 +3,7 @@
 Внутренняя CRM для одной организации: около 50 сотрудников, 3 отдела (IT, Бухгалтерия, Юристы). Здесь задачи и их контроль, документы с разграничением доступа, календарь, уведомления, отчёты и аудит. Модульный монолит.
 
 ## Документы (читать перед работой)
+- `docs/handoff/HANDOFF_MASTER.md` — **начинать отсюда**: развитие в BSC ONE, текущее состояние, следующие шаги.
 - `docs/TZ.md` — техническое задание (исходник, не править).
 - `docs/ARCHITECTURE.md` — архитектура, модели, права, state machine, решения. Профиль: **full**.
 - `docs/api-contract.md` — **единственный источник правды по API** для backend и frontend.
@@ -11,7 +12,7 @@
 
 ## Стек
 - **Backend:** Python 3.12, Django 5.2 LTS, DRF, simplejwt (blacklist), drf-spectacular, django-filter, django-environ, Channels 4 + channels-redis, redis-py, Celery 5 (+ Beat), django-storages (S3/MinIO), python-magic, openpyxl, WeasyPrint, Pillow. gunicorn обслуживает HTTP, uvicorn — единственный WS-канал `/ws/notifications/`.
-- **API:** 79 REST-эндпоинтов + 1 WebSocket (сводка — `docs/api-contract.md` §15).
+- **API:** REST + 1 WebSocket (сводка — `docs/api-contract.md` §15; рабочее время — §16).
 - **Инфраструктура:** PostgreSQL 16, Redis 7, MinIO, Nginx, Docker Compose, Mailpit (dev).
 - **Frontend:** Node 22 LTS, React 18 + TypeScript + Vite, Tailwind CSS 4, shadcn/ui, React Router, TanStack Query, Zustand, axios, React Hook Form + Zod, Recharts, FullCalendar, date-fns-tz.
 - **Тесты и линт:** pytest + pytest-django + factory_boy, ruff; Vitest + RTL + msw, ESLint, Prettier, tsc; Locust.
@@ -19,7 +20,8 @@
 ## Структура
 ```
 backend/   config/ (settings/{base,dev,prod,test}, urls, asgi, celery, routing)
-           apps/{common,accounts,organizations,employees,tasks,documents,calendar_events,notifications,reports,audit}
+           apps/{common,accounts,directory,organizations,employees,tasks,documents,calendar_events,timekeeping,
+                 notifications,reports,audit}
 frontend/  src/{app,api,features,components,stores,lib,i18n}
 deploy/    nginx/, backup/, deploy.sh
 loadtest/  locustfile.py
@@ -39,8 +41,8 @@ docker compose exec backend python manage.py createsuperuser
 docker compose exec backend pytest                     # тесты backend
 docker compose exec backend pytest --cov=apps
 # В изолированном контейнере (crm-backend:dev) обязательно: DJANGO_SETTINGS_MODULE=config.settings.test
-# (образ задаёт prod-настройки и перекрывает pyproject), PostgreSQL + Redis + MinIO с бакетом crm-files
-# (без MinIO ~75 тестов падают с botocore; без test-настроек запросы получают 301 из-за SECURE_SSL_REDIRECT).
+# (образ задаёт prod-настройки и перекрывает pyproject), PostgreSQL + Redis. MinIO тестам не нужен
+# (InMemoryStorage); без test-настроек запросы получают 301 из-за SECURE_SSL_REDIRECT.
 docker compose exec backend ruff check . && docker compose exec backend ruff format --check .
 docker compose exec backend python manage.py makemigrations --check
 docker compose logs -f backend asgi worker beat
@@ -61,6 +63,8 @@ docker compose -f docker-compose.prod.yml config       # проверка про
 - Контракт API менять только через architect (возражения — в `docs/discussion-*.md`).
 
 **Backend**
+- Людей в доменном коде искать только через `User.staff`: `User.objects` — для аутентификации (есть сторожевой тест). Внешние (`account_type=portal`) учётки закрыты на всём API, кроме `/api/v1/portal/`.
+- Новое физическое лицо — это `directory.Person`; ФИО не заводить заново в доменных моделях.
 - Бизнес-логика живёт в `apps/<app>/services.py`, views тонкие. Права — в `apps/<app>/permissions.py`. Видимость берётся **только** через `Model.objects.visible_to(user)` и функции `accounts/scopes.py`.
 - Невидимый объект → 404, видимый объект без права на действие → 403. Ошибки всегда в формате `{"error": {code, message, details}}`.
 - Смена статуса задачи — только через `tasks.services.transition()`; **все** мутации задачи — через `tasks/services.py` (atomic + `select_for_update` на Task). Каждое существенное изменение пишет TaskHistory и/или AuditLog.

@@ -90,6 +90,17 @@ export const NOTIFICATION_TYPES = [
   "document_uploaded",
   "event_invited",
   "event_reminder",
+  "shift_assigned",
+  "shift_changed",
+  "swap_requested",
+  "swap_peer_accepted",
+  "swap_decided",
+  "overtime_requested",
+  "overtime_decided",
+  "attendance_missing",
+  "absence_requested",
+  "absence_decided",
+  "absence_cancelled",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -114,6 +125,13 @@ export const PERMISSION_CODES = [
   "reports.export",
   "audit.view",
   "dashboard.org",
+  "companies.manage",
+  "checkpoints.manage",
+  "schedules.manage",
+  "timesheet.view",
+  "timesheet.manage",
+  "overtime.approve",
+  "absences.approve",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
@@ -138,6 +156,16 @@ export const AUDIT_OBJECT_TYPES = [
   "category",
   "report",
   "auth",
+  "company",
+  "branch",
+  "checkpoint",
+  "schedule",
+  "shift",
+  "attendance",
+  "timesheet",
+  "overtime",
+  "swap",
+  "absence",
 ] as const;
 export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];
 
@@ -178,6 +206,36 @@ export const AUDIT_ACTIONS = [
   "category.updated",
   "category.access_changed",
   "report.exported",
+  "company.created",
+  "company.updated",
+  "branch.created",
+  "branch.updated",
+  "checkpoint.created",
+  "checkpoint.updated",
+  "checkpoint.secret_rotated",
+  "checkpoint.kiosk_added",
+  "checkpoint.kiosk_revoked",
+  "schedule.created",
+  "schedule.updated",
+  "schedule.assigned",
+  "schedule.unassigned",
+  "shift.created",
+  "shift.updated",
+  "shift.cancelled",
+  "shift.generated",
+  "shift.imported",
+  "shift.exported",
+  "attendance.manual_mark",
+  "timesheet.adjusted",
+  "timesheet.period_closed",
+  "timesheet.period_reopened",
+  "timesheet.exported",
+  "overtime.decided",
+  "swap.decided",
+  "absence.created",
+  "absence.decided",
+  "absence.cancelled",
+  "absence.balance_updated",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -248,6 +306,8 @@ export interface Me {
   department: DepartmentShort | null;
   role: { code: RoleCode; name: string };
   permissions: PermissionCode[];
+  /** Права только в части филиалов (§1.4): их учитывает useCanAnywhere. */
+  scoped_permissions?: PermissionCode[];
   role_rank: number;
   managed_department_ids: UUID[];
   supervised_department_ids: UUID[];
@@ -372,6 +432,8 @@ export interface UserDetail {
   avatar_url: string | null;
   position: string | null;
   department: DepartmentShort | null;
+  company: { id: UUID; name: string } | null;
+  branch: { id: UUID; name: string } | null;
   manager: UserShort | null;
   role: { code: RoleCode; name: string; rank: number };
   supervised_departments: DepartmentShort[];
@@ -389,6 +451,8 @@ export interface UserDetail {
 }
 export interface UserCreate {
   email: string;
+  company_id?: UUID | null;
+  branch_id?: UUID | null;
   first_name: string;
   last_name: string;
   middle_name: string | null;
@@ -402,6 +466,8 @@ export interface UserCreate {
   password: string;
 }
 export interface UserPatch {
+  company_id?: UUID | null;
+  branch_id?: UUID | null;
   first_name?: string;
   last_name?: string;
   middle_name?: string | null;
@@ -765,6 +831,13 @@ export interface NotificationPayload {
   version?: number;
   event_id?: UUID;
   start_at?: ISODateTime;
+  shift_id?: UUID;
+  date?: ISODate;
+  swap_id?: UUID;
+  overtime_id?: UUID;
+  absence_id?: UUID;
+  approver?: boolean;
+  status?: string;
 }
 export interface AppNotification {
   id: UUID;

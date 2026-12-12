@@ -20,16 +20,19 @@ from apps.audit import services as audit
 from apps.common.exceptions import ApiError, csrf_error, validation_error
 from apps.common.throttles import (
     LoginIPThrottle,
+    PasswordLinkThrottle,
     RefreshThrottle,
     check_email_failures,
+    hit,
     register_email_failure,
     reset_email_failures,
 )
-from apps.common.utils import redis_client
+from apps.common.utils import client_ip, redis_client
 
 from .models import User
 from .serializers import MePatchSerializer, build_me
-from .services import check_password_strength, revoke_user_tokens
+from .services import check_password_strength, revoke_user_tokens, set_password_by_link
+from .tasks import send_password_reset_email
 
 DUMMY_HASH = "pbkdf2_sha256$600000$dummy$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 
@@ -89,7 +92,8 @@ class LoginView(APIView):
         ser.is_valid(raise_exception=True)
         email = ser.validated_data["email"].strip().lower()
         password = ser.validated_data["password"]
-        check_email_failures(email)
+        ip = client_ip(request)
+        check_email_failures(email, ip)
         user = User.objects.select_related("role", "profile__department").filter(email__iexact=email).first()
         if user is None:
             check_password(password, DUMMY_HASH)
@@ -98,7 +102,7 @@ class LoginView(APIView):
             return self._fail(email)
         if not user.is_active:
             raise ApiError(401, "account_disabled", "Аккаунт деактивирован.")
-        reset_email_failures(email)
+        reset_email_failures(email, ip)
         user.last_login = timezone.now()
         user.save(update_fields=["last_login"])
         audit.log("auth.login", user, user, {})
@@ -109,7 +113,7 @@ class LoginView(APIView):
         return resp
 
     def _fail(self, email):
-        register_email_failure(email)
+        register_email_failure(email, client_ip(self.request))
         audit.log("auth.login_failed", None, None, {"email": email}, object_type="auth")
         raise ApiError(401, "invalid_credentials", "Неверный email или пароль.")
 
@@ -236,6 +240,48 @@ class ChangePasswordView(APIView):
                 pass
         revoke_user_tokens(user, except_jti=current_jti)
         audit.log("auth.password_changed", user, user, {})
+        return Response(status=204)
+
+
+class PasswordResetSerializer(serializers.Serializer):
+    email = serializers.EmailField(max_length=254)
+
+
+class PasswordResetView(APIView):
+    """Ответ одинаков для существующего и несуществующего email."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordLinkThrottle]
+
+    @extend_schema(request=PasswordResetSerializer, responses={202: None}, auth=[])
+    def post(self, request):
+        ser = PasswordResetSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        email = ser.validated_data["email"].strip().lower()
+        allowed, _ = hit("password_reset_email", email)
+        if allowed:  # лишние письма на один адрес молча не отправляются
+            send_password_reset_email.delay(email, client_ip(request))
+        return Response(status=202)
+
+
+class PasswordLinkSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=100)
+    token = serializers.CharField(max_length=100)
+    new_password = serializers.CharField(trim_whitespace=False)
+
+
+class PasswordLinkConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [PasswordLinkThrottle]
+
+    @extend_schema(request=PasswordLinkSerializer, responses={204: None}, auth=[])
+    def post(self, request):
+        ser = PasswordLinkSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        set_password_by_link(d["uid"], d["token"], d["new_password"])
         return Response(status=204)
 
 

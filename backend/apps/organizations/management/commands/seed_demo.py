@@ -209,8 +209,88 @@ class Command(BaseCommand):
                     "visibility": "organization",
                 },
             )
+        self._seed_workforce(org, director, heads, emps)
         self.stdout.write(
             self.style.SUCCESS(
                 "Демо-данные готовы. Логины: director@corp.kg, admin@corp.kg, head.it@corp.kg ..."
             )
         )
+
+    def _seed_workforce(self, org, director, heads, emps):
+        """Компания, филиалы, точка отметки, графики, смены и отметки за текущий месяц (WORKFORCE §3)."""
+        from apps.employees.models import EmployeeProfile
+        from apps.organizations.models import Branch, Company
+        from apps.timekeeping import services as tk
+        from apps.timekeeping.models import AttendanceMark, Checkpoint, ScheduleAssignment, WorkSchedule
+
+        company, _ = Company.objects.get_or_create(
+            name="ОсОО Пример", defaults={"organization": org, "legal_name": "ОсОО «Пример»"}
+        )
+        main, _ = Branch.objects.get_or_create(
+            company=company, name="Главный офис", defaults={"address": "Бишкек, пр. Чуй, 1"}
+        )
+        Branch.objects.get_or_create(
+            company=company, name="Филиал Ош", defaults={"address": "Ош, ул. Ленина, 5"}
+        )
+        Checkpoint.objects.get_or_create(
+            branch=main,
+            name="Главный вход",
+            defaults={"latitude": "42.874600", "longitude": "74.612000", "radius_m": 150},
+        )
+        five, _ = WorkSchedule.objects.get_or_create(
+            name="Пятидневка 9:00–18:00",
+            defaults={
+                "kind": "weekly",
+                "weekdays": [1, 2, 3, 4, 5],
+                "start_time": dt.time(9),
+                "end_time": dt.time(18),
+                "break_minutes": 60,
+            },
+        )
+        two, _ = WorkSchedule.objects.get_or_create(
+            name="2/2 дневная 8:00–20:00",
+            defaults={
+                "kind": "cycle",
+                "cycle_pattern": [True, True, False, False],
+                "start_time": dt.time(8),
+                "end_time": dt.time(20),
+                "break_minutes": 60,
+            },
+        )
+        staff = list(heads.values()) + [u for lst in emps.values() for u in lst]
+        EmployeeProfile.objects.filter(user__in=staff + [director]).update(company=company, branch=main)
+        today = tk.local_date(timezone.now())
+        first = today.replace(day=1)
+        for u in staff:
+            sched = two if u in emps["it"][2:] else five
+            if not ScheduleAssignment.objects.filter(user=u).exists():
+                ScheduleAssignment.objects.create(
+                    user=u,
+                    schedule=sched,
+                    branch=main,
+                    valid_from=first,
+                    cycle_anchor=first,
+                    created_by=director,
+                )
+        tk.generate_shifts(director, first, today + dt.timedelta(days=14), staff)
+        if AttendanceMark.objects.exists():
+            return
+        from apps.timekeeping.models import Shift
+
+        now = timezone.now()
+        for i, sh in enumerate(
+            Shift.objects.filter(user__in=staff, date__lt=today, status="planned").order_by("id")
+        ):
+            roll = (i * 37) % 100
+            if roll < 6:
+                continue  # прогул
+            late = 25 if roll < 18 else -((roll % 10) + 2)
+            early = 40 if roll > 94 else -((roll % 7) + 1)
+            t_in = sh.start_at + dt.timedelta(minutes=late)
+            t_out = sh.end_at - dt.timedelta(minutes=early)
+            AttendanceMark.objects.create(user=sh.user, kind="in", at=t_in, method="qr", shift=sh)
+            if roll < 97:
+                AttendanceMark.objects.create(
+                    user=sh.user, kind="out", at=min(t_out, now), method="qr", shift=sh
+                )
+            tk.recompute_day(sh.user, sh.date)

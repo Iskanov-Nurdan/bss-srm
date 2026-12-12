@@ -44,7 +44,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
                 <D.Description className="sr-only">{title}</D.Description>
               )}
             </div>
-            <D.Close className="rounded-full bg-muted/70 p-2 max-md:p-3 text-muted-foreground transition hover:bg-primary-soft hover:text-primary" aria-label={t("common.close")}>
+            <D.Close className="grid size-10 shrink-0 place-items-center rounded-full bg-muted/70 text-muted-foreground max-md:size-11 transition hover:bg-primary-soft hover:text-primary" aria-label={t("common.close")}>
               <X className="size-4" aria-hidden />
             </D.Close>
           </div>

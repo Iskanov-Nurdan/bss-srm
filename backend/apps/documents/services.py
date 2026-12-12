@@ -124,11 +124,11 @@ def document_audience(doc, exclude_user):
     from apps.tasks.models import TaskMember
 
     candidates = {}
-    for u in User.objects.filter(is_active=True, profile__department_id=doc.department_id).select_related(
+    for u in User.staff.filter(is_active=True, profile__department_id=doc.department_id).select_related(
         "role", "profile"
     ):
         candidates[u.pk] = u
-    for u in User.objects.filter(is_active=True, role__code="director").select_related("role", "profile"):
+    for u in User.staff.filter(is_active=True, role__code="director").select_related("role", "profile"):
         candidates[u.pk] = u
     for g in DocumentAccess.objects.filter(document=doc).select_related("user__role", "user__profile"):
         if g.user.is_active:
@@ -138,9 +138,9 @@ def document_audience(doc, exclude_user):
         if g.user_id and g.user.is_active:
             candidates[g.user_id] = g.user
         elif g.department_id:
-            for u in User.objects.filter(
-                is_active=True, profile__department_id=g.department_id
-            ).select_related("role", "profile"):
+            for u in User.staff.filter(is_active=True, profile__department_id=g.department_id).select_related(
+                "role", "profile"
+            ):
                 candidates[u.pk] = u
     for m in TaskMember.objects.filter(task__document_links__document=doc, role="watcher").select_related(
         "user__role", "user__profile"
@@ -418,7 +418,7 @@ def _apply_grants(actor, doc, grants, my_rank):
             errors[f"grants.{i}"] = ["Дублирующийся пользователь."]
             continue
         seen.add(uid)
-        u = User.objects.filter(pk=uid, is_active=True).first()
+        u = User.staff.filter(pk=uid, is_active=True).first()
         if u is None:
             errors[f"grants.{i}.user_id"] = ["Пользователь не найден или неактивен."]
             continue
@@ -448,7 +448,7 @@ def _apply_grants(actor, doc, grants, my_rank):
 
 
 def _audit_grant(doc, actor, user_id, old, new):
-    target = User.objects.filter(pk=user_id).first()
+    target = User.staff.filter(pk=user_id).first()
     audit.log(
         "document.access_changed",
         doc,
@@ -521,7 +521,7 @@ def replace_category_grants(actor, cat, grants):
                 errors[f"grants.{i}"] = ["Дублирующийся пользователь."]
                 continue
             seen_u.add(uid)
-            if not User.objects.filter(pk=uid, is_active=True).exists():
+            if not User.staff.filter(pk=uid, is_active=True).exists():
                 errors[f"grants.{i}.user_id"] = ["Пользователь не найден или неактивен."]
                 continue
         else:
@@ -563,7 +563,7 @@ def replace_category_grants(actor, cat, grants):
 
 
 def _audit_cat(cat, actor, key, old, new, conf):
-    target = User.objects.filter(pk=key[0]).first() if key[0] else None
+    target = User.staff.filter(pk=key[0]).first() if key[0] else None
     changes = {"level": [old, new]}
     if key[1]:
         changes["department_id"] = str(key[1])

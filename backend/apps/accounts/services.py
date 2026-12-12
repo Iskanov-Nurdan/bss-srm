@@ -1,7 +1,9 @@
 """Бизнес-логика пользователей и сессий."""
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -10,10 +12,11 @@ from apps.audit import services as audit
 from apps.common.exceptions import ApiError, conflict, permission_denied, validation_error
 from apps.employees.models import EmployeeProfile
 from apps.notifications import ws
-from apps.organizations.models import Department
+from apps.organizations.models import Branch, Company, Department
 
+from . import links
 from .catalog import DIRECTOR, SUPER_ADMIN
-from .models import Role, User, UserDepartmentScope
+from .models import Role, RoleAssignment, ScopeType, User, UserDepartmentScope
 from .scopes import can_act_on_user, get_access_context, invalidate_user
 
 HEAD_RANK = 40
@@ -71,6 +74,27 @@ def _resolve_departments(ids, field):
     return depts
 
 
+def resolve_placement(data, company=None, branch=None):
+    """Компания и филиал сотрудника после изменения. Филиал всегда принадлежит компании."""
+    if "company_id" in data and data["company_id"] != (company.pk if company else None):
+        company = None
+        if data["company_id"]:
+            company = Company.objects.filter(pk=data["company_id"]).first()
+            if company is None or not company.is_active:
+                raise validation_error({"company_id": ["Компания не найдена или неактивна."]})
+    if "branch_id" in data and data["branch_id"] != (branch.pk if branch else None):
+        branch = None
+        if data["branch_id"]:
+            branch = Branch.objects.select_related("company").filter(pk=data["branch_id"]).first()
+            if branch is None or not branch.is_active:
+                raise validation_error({"branch_id": ["Филиал не найден или неактивен."]})
+            if "company_id" not in data:
+                company = branch.company
+    if branch is not None and (company is None or branch.company_id != company.pk):
+        raise validation_error({"branch_id": ["Филиал не относится к выбранной компании."]})
+    return company, branch
+
+
 def create_user(actor, data):
     ctx = get_access_context(actor)
     role = Role.objects.filter(code=data["role"]).first()
@@ -96,21 +120,26 @@ def create_user(actor, data):
     scope_depts = _resolve_departments(supervised, "supervised_department_ids")
     manager = None
     if data.get("manager_id"):
-        manager = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+        manager = User.staff.filter(pk=data["manager_id"], is_active=True).first()
         if manager is None:
             raise validation_error({"manager_id": ["Руководитель не найден."]})
-    check_password_strength(data["password"], field="password")
+    company, branch = resolve_placement(data)
+    password = data.get("password") or None
+    if password:
+        check_password_strength(password, field="password")
     try:
         with transaction.atomic():
             user = User.objects.create_user(
                 email=data["email"],
-                password=data["password"],
+                password=password,
                 role=role,
                 first_name=data["first_name"],
                 last_name=data["last_name"],
                 middle_name=data.get("middle_name") or "",
-                must_change_password=True,
+                must_change_password=bool(password),
                 department=department,
+                company=company,
+                branch=branch,
                 position=data.get("position") or "",
                 phone=data.get("phone") or "",
                 hire_date=data.get("hire_date"),
@@ -129,6 +158,8 @@ def create_user(actor, data):
                 },
                 target_user=user,
             )
+            if not password:
+                _queue_invite(actor, user)
     except IntegrityError:
         raise conflict("Пользователь с таким email уже существует.")
     return user
@@ -174,10 +205,17 @@ def update_user(actor, target, data):
             changes["department_id"] = [profile.department_id, data["department_id"]]
             profile.department = new_dept
             dept_changed = True
+        if "company_id" in data or "branch_id" in data:
+            company, branch = resolve_placement(data, profile.company, profile.branch)
+            for field, value in (("company_id", company), ("branch_id", branch)):
+                new_id = value.pk if value else None
+                if new_id != getattr(profile, field):
+                    changes[field] = [getattr(profile, field), new_id]
+                    setattr(profile, field, new_id)
         if "manager_id" in data and data["manager_id"] != profile.manager_id:
             mgr = None
             if data["manager_id"]:
-                mgr = User.objects.filter(pk=data["manager_id"], is_active=True).first()
+                mgr = User.staff.filter(pk=data["manager_id"], is_active=True).first()
                 if mgr is None:
                     raise validation_error({"manager_id": ["Руководитель не найден."]})
             changes["manager_id"] = [profile.manager_id, data["manager_id"]]
@@ -244,6 +282,90 @@ def reset_password(actor, target, new_password):
         audit.log("auth.password_reset_by_admin", target, actor, {}, target_user=target)
 
 
+def _queue_invite(actor, user):
+    from .tasks import send_invite_email
+
+    audit.log("user.invited", user, actor, {"email": user.email}, target_user=user)
+    transaction.on_commit(lambda: send_invite_email.delay(str(user.pk)))
+
+
+def invite_user(actor, target):
+    """Повторное приглашение. Только пока человек не установил пароль: потом есть сброс."""
+    with transaction.atomic():
+        target = User.staff.select_for_update(of=("self",)).get(pk=target.pk)
+        if not target.is_active:
+            raise conflict("Пользователь деактивирован.")
+        if target.has_usable_password():
+            raise conflict("Пользователь уже установил пароль.", code="already_accepted")
+        _queue_invite(actor, target)
+
+
+def send_invite(user_id):
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None or user.has_usable_password():
+        return False
+    days = settings.PASSWORD_LINK_INVITE_SECONDS // 86400
+    send_mail(
+        "Приглашение в CRM",
+        f"Здравствуйте, {user.first_name}!\n\n"
+        "Для вас создана учётная запись. Чтобы начать работу, установите пароль по ссылке:\n"
+        f"{links.build_link(user, links.invite_token)}\n\n"
+        f"Ссылка действует {days} дн. и только один раз. Если она устарела, попросите новую у администратора.",
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+    )
+    return True
+
+
+def send_password_reset(email, ip=""):
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    if user is None:
+        return False
+    minutes = settings.PASSWORD_LINK_RESET_SECONDS // 60
+    send_mail(
+        "Сброс пароля в CRM",
+        f"Здравствуйте, {user.first_name}!\n\n"
+        "Чтобы установить новый пароль, перейдите по ссылке:\n"
+        f"{links.build_link(user, links.reset_token)}\n\n"
+        f"Ссылка действует {minutes} мин. и только один раз. "
+        "Если вы не запрашивали сброс, ничего не делайте: пароль останется прежним.",
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+    )
+    audit.log("auth.password_reset_requested", user, None, {"ip": ip}, target_user=user)
+    return True
+
+
+def set_password_by_link(uid, token, new_password):
+    """Установка пароля по ссылке сброса или приглашения. Все открытые сессии завершаются."""
+    invalid = ApiError(400, "link_invalid", "Ссылка недействительна или устарела. Запросите новую.")
+    pk = links.user_pk_from_uid(uid)
+    with transaction.atomic():
+        try:
+            # блокировка не даёт использовать одну ссылку дважды параллельно
+            user = User.objects.select_for_update(of=("self",)).filter(pk=pk).first()
+        except (DjangoValidationError, ValueError):
+            user = None
+        if user is None or not user.is_active:
+            raise invalid
+        invited = links.invite_token.check_token(user, token)
+        if not invited and not links.reset_token.check_token(user, token):
+            raise invalid
+        check_password_strength(new_password, user, field="new_password")
+        user.set_password(new_password)
+        user.must_change_password = False
+        user.save(update_fields=["password", "must_change_password"])
+        revoke_user_tokens(user)
+        audit.log(
+            "auth.password_set_by_link",
+            user,
+            user,
+            {"kind": "invite" if invited else "reset"},
+            target_user=user,
+        )
+    return user
+
+
 def change_access(actor, target, role_code, supervised_ids):
     """PUT /users/{id}/access/."""
     role = Role.objects.filter(code=role_code).first()
@@ -292,6 +414,76 @@ def change_access(actor, target, role_code, supervised_ids):
         invalidate_user(target.pk)
         notify_me_changed(target.pk)
     return target, warnings
+
+
+def _check_scope(scope_type, scope_id):
+    if scope_type == ScopeType.ORGANIZATION:
+        if scope_id is not None:
+            raise validation_error({"scope_id": ["Для всей организации идентификатор не указывается."]})
+        return
+    model = {
+        ScopeType.COMPANY: Company,
+        ScopeType.BRANCH: Branch,
+        ScopeType.DEPARTMENT: Department,
+    }[scope_type]
+    obj = model.objects.filter(pk=scope_id).first() if scope_id else None
+    if obj is None or not obj.is_active:
+        raise validation_error({"scope_id": ["Область не найдена или неактивна."]})
+
+
+def add_assignment(actor, target, data):
+    """POST /users/{id}/assignments/ — дополнительная роль в области."""
+    if target.is_portal:
+        raise validation_error({"role": ["Внешней учётке нельзя назначать внутренние роли."]})
+    role = Role.objects.filter(code=data["role"]).first()
+    if role is None:
+        raise validation_error({"role": ["Неизвестная роль."]})
+    if actor.role.code != SUPER_ADMIN and not role.rank < get_access_context(actor).rank:
+        raise permission_denied("Нельзя назначить роль не ниже вашей.")
+    scope_type, scope_id = data["scope_type"], data.get("scope_id")
+    _check_scope(scope_type, scope_id)
+    start, end = data.get("valid_from"), data.get("valid_to")
+    if start and end and end < start:
+        raise validation_error({"valid_to": ["Конец срока раньше начала."]})
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                assignment = RoleAssignment.objects.create(
+                    user=target,
+                    role=role,
+                    scope_type=scope_type,
+                    scope_id=scope_id,
+                    valid_from=start,
+                    valid_to=end,
+                    granted_by=actor,
+                )
+        except IntegrityError:
+            raise conflict("Такое назначение уже есть.")
+        audit.log(
+            "user.assignment_added",
+            target,
+            actor,
+            {"role": role.code, "scope_type": scope_type, "scope_id": str(scope_id) if scope_id else None},
+            target_user=target,
+        )
+        invalidate_user(target.pk)
+        notify_me_changed(target.pk)
+    return assignment
+
+
+def remove_assignment(actor, target, assignment):
+    if actor.role.code != SUPER_ADMIN and not assignment.role.rank < get_access_context(actor).rank:
+        raise permission_denied("Нельзя снять роль не ниже вашей.")
+    with transaction.atomic():
+        info = {
+            "role": assignment.role.code,
+            "scope_type": assignment.scope_type,
+            "scope_id": str(assignment.scope_id) if assignment.scope_id else None,
+        }
+        assignment.delete()
+        audit.log("user.assignment_removed", target, actor, info, target_user=target)
+        invalidate_user(target.pk)
+        notify_me_changed(target.pk)
 
 
 def ensure_can_act(actor, target):

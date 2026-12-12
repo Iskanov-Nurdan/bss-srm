@@ -183,7 +183,7 @@ export interface BinaryResult {
   contentType: string;
 }
 
-async function binary(url: string, params?: Params, timeout = 0): Promise<BinaryResult> {
+export async function binary(url: string, params?: Params, timeout = 0): Promise<BinaryResult> {
   const res = await api.get<Blob>(url, { params: cleanParams(params), responseType: "blob", timeout });
   const contentType = String(res.headers["content-type"] ?? res.data.type ?? "application/octet-stream");
   return {
