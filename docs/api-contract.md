@@ -460,6 +460,26 @@ Auth: сам пользователь или `users.manage` + правило р�
 
 ---
 
+## 5b. Справочник лиц (Person)
+
+Один человек — одна запись. Учётная запись, сотрудник, студент и представитель ссылаются на неё. Записи с контактами; доступ к лицу не раскрывает его роли в других модулях.
+
+**Person**: `{ id, last_name, first_name, middle_name, full_name, birth_date, contacts: [{kind, value, is_primary}], merged_into_id, created_at }`. `kind`: `phone | email | telegram | whatsapp | address`. Контакты сравниваются в нормализованном виде (телефон — цифры в формате `996…`, email — нижний регистр).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/persons/` | `platform.identity.view` | список; `search` — по ФИО, контакту или телефону в любом написании; `ordering`: `last_name`, `created_at` |
+| POST | `/persons/` | `platform.identity.create` | создать; тело — поля Person без `id` + `force` |
+| GET | `/persons/lookup/` | `platform.identity.view` | возможные дубли: `phone`, `email`, `telegram` или `last_name`+`first_name`+`birth_date` |
+| GET | `/persons/{id}/` | `platform.identity.view` | карточка (объединённая отдаёт `merged_into_id`) |
+| PATCH | `/persons/{id}/` | `platform.identity.update` | изменить; `contacts` заменяет список целиком |
+| DELETE | `/persons/{id}/` | `platform.identity.archive` | в архив; `409`, если у лица есть учётка или связи |
+| POST | `/persons/{id}/merge/` | `platform.identity.update` | `{ "target_id": "…" }`: перенести ссылки и контакты на целевое лицо |
+
+`POST /persons/` без `force` отвечает `409 possible_duplicate` (`details.person_ids`), если совпал контакт либо ФИО вместе с датой рождения; повтор с `force: true` создаёт лицо. Слияние возвращает `409`, если у обоих лиц есть учётная запись одного типа. Аудит: `person.created`, `person.updated`, `person.archived`, `person.merged`. Модули регистрируют свои ссылки на Person в `directory.references`, и слияние переносит их все. Права по умолчанию: `director` — все; `super_admin`, `deputy_director` — просмотр; остальные роли появятся вместе со своими модулями.
+
+---
+
 ## 6. Задачи
 
 **TaskListItem** (для списков и Kanban)

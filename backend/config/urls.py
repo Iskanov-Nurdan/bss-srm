@@ -56,6 +56,7 @@ api = [
     path("audit/", AuditView.as_view(), name="audit"),
     path("search/", SearchView.as_view(), name="search"),
     path("health/", HealthView.as_view(), name="health"),
+    path("", include("apps.directory.urls")),
     path("", include("apps.tasks.urls")),
     path("", include("apps.documents.urls")),
     path("", include("apps.timekeeping.urls")),

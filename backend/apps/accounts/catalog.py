@@ -45,6 +45,11 @@ PERMISSIONS = [
     ("timesheet.manage", "Управление табелем", "Корректировки, ручные отметки, закрытие месяца"),
     ("overtime.approve", "Согласование сверхурочных", "Решения по сверхурочным и обменам сменами"),
     ("absences.approve", "Согласование отсутствий", "Отпуска, больничные, отгулы и остатки отпуска"),
+    # Справочник лиц (docs/modules/platform/identity.md)
+    ("platform.identity.view", "Просмотр справочника лиц", "Поиск и карточки физических лиц"),
+    ("platform.identity.create", "Создание лиц", "Новое физическое лицо с контактами"),
+    ("platform.identity.update", "Изменение лиц", "ФИО, дата рождения, контакты; слияние дублей"),
+    ("platform.identity.archive", "Архивация лиц", "Убрать лицо из справочника"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -73,4 +78,8 @@ DEFAULT_MATRIX = {
     "timesheet.manage": [DIRECTOR, DEPUTY, HEAD],
     "overtime.approve": [DIRECTOR, DEPUTY, HEAD],
     "absences.approve": [DIRECTOR, DEPUTY, HEAD],
+    "platform.identity.view": [SUPER_ADMIN, DIRECTOR, DEPUTY],
+    "platform.identity.create": [DIRECTOR],
+    "platform.identity.update": [DIRECTOR],
+    "platform.identity.archive": [DIRECTOR],
 }

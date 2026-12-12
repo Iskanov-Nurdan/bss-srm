@@ -20,11 +20,13 @@ OBJECT_TYPES = [
     "overtime",
     "swap",
     "absence",
+    "person",
 ]
 
 ACTIONS = [
     "auth.login", "auth.login_failed", "auth.logout", "auth.password_changed", "auth.password_reset_by_admin",
-    "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed", "user.deactivated", "user.activated",
+    "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed",
+    "person.created", "person.updated", "person.archived", "person.merged", "user.deactivated", "user.activated",
     "role.permissions_changed", "department.created", "department.updated", "org.updated", "holidays.updated",
     "task.created", "task.updated", "task.assigned", "task.status_changed", "task.deleted",
     "task.attachment_downloaded",
