@@ -87,6 +87,7 @@ def course_payload(c):
         "duration_hours": c.duration_hours,
         "base_price": c.base_price,
         "is_active": c.is_active,
+        "min_attendance_percent": c.min_attendance_percent,
     }
 
 
@@ -106,6 +107,7 @@ def group_payload(g):
         "end_date": g.end_date,
         "status": g.status,
         "curator_id": g.curator_id,
+        "program_id": g.program_id,
     }
 
 

@@ -41,6 +41,9 @@ class CourseSerializer(serializers.Serializer):
     duration_hours = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     base_price = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, min_value=0)
     is_active = serializers.BooleanField(required=False)
+    min_attendance_percent = serializers.IntegerField(
+        required=False, allow_null=True, min_value=0, max_value=100
+    )
 
 
 class GroupCreateSerializer(serializers.Serializer):
@@ -51,6 +54,7 @@ class GroupCreateSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     curator_id = serializers.UUIDField(required=False, allow_null=True)
+    program_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class GroupPatchSerializer(serializers.Serializer):
@@ -59,6 +63,7 @@ class GroupPatchSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     curator_id = serializers.UUIDField(required=False, allow_null=True)
+    program_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class GroupTransitionSerializer(serializers.Serializer):
@@ -219,7 +224,9 @@ class AssessmentCreateSerializer(serializers.Serializer):
     max_score = serializers.DecimalField(
         max_digits=12, decimal_places=3, min_value=Decimal("0.001"), required=False
     )
-    weight = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=0, required=False)
+    weight = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, max_value=100, required=False
+    )
     held_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
@@ -229,7 +236,9 @@ class AssessmentPatchSerializer(serializers.Serializer):
     max_score = serializers.DecimalField(
         max_digits=12, decimal_places=3, min_value=Decimal("0.001"), required=False
     )
-    weight = serializers.DecimalField(max_digits=12, decimal_places=3, min_value=0, required=False)
+    weight = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, max_value=100, required=False
+    )
     held_at = serializers.DateTimeField(required=False, allow_null=True)
 
 
@@ -256,3 +265,97 @@ class GradePatchSerializer(serializers.Serializer):
     comment = serializers.CharField(max_length=500, required=False, allow_blank=True)
     lock_version = serializers.IntegerField(min_value=1)
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class AssessmentTransitionSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=["held", "grading"])
+
+
+class AdmissionItemSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    admitted = serializers.BooleanField()
+    reason = serializers.CharField(max_length=500)
+
+
+class AdmissionDecisionSerializer(serializers.Serializer):
+    overrides = AdmissionItemSerializer(many=True, allow_empty=False, max_length=200)
+
+
+class RetakeSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False)
+    held_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class ProgramCourseSerializer(serializers.Serializer):
+    course_id = serializers.UUIDField()
+    is_required = serializers.BooleanField(required=False, default=True)
+
+    def validate(self, attrs):
+        # при PATCH вложенный сериализатор тоже partial: обязательность проверяем сами
+        if "course_id" not in attrs:
+            raise serializers.ValidationError({"course_id": ["Обязательное поле."]})
+        return attrs
+
+
+class ProgramCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True)
+    duration_hours = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    completion_rules = serializers.CharField(required=False, allow_blank=True)
+    courses = ProgramCourseSerializer(many=True, required=False, max_length=50)
+
+
+class ProgramPatchSerializer(ProgramCreateSerializer):
+    name = serializers.CharField(max_length=200, required=False)
+    is_active = serializers.BooleanField(required=False)
+
+
+class AssignmentCreateSerializer(serializers.Serializer):
+    group_id = serializers.UUIDField()
+    lesson_id = serializers.UUIDField(required=False, allow_null=True)
+    title = serializers.CharField(max_length=255)
+    description = serializers.CharField(required=False, allow_blank=True)
+    due_at = serializers.DateTimeField(required=False, allow_null=True)
+    max_score = serializers.DecimalField(
+        max_digits=12, decimal_places=3, min_value=0, required=False, allow_null=True
+    )
+
+
+class AssignmentPatchSerializer(AssignmentCreateSerializer):
+    group_id = None
+    title = serializers.CharField(max_length=255, required=False)
+
+
+class SubmitSerializer(serializers.Serializer):
+    enrollment_id = serializers.UUIDField()
+    text = serializers.CharField(required=False, allow_blank=True, max_length=20000)
+
+
+class ReviewSerializer(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["return", "accept"])
+    feedback = serializers.CharField(required=False, allow_blank=True, max_length=5000)
+    score = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+
+
+class MaterialCreateSerializer(serializers.Serializer):
+    group_id = serializers.UUIDField(required=False, allow_null=True)
+    course_id = serializers.UUIDField(required=False, allow_null=True)
+    title = serializers.CharField(max_length=255)
+    description = serializers.CharField(required=False, allow_blank=True)
+    kind = serializers.ChoiceField(choices=["file", "link"])
+    url = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    is_visible = serializers.BooleanField(required=False)
+    available_from = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if bool(attrs.get("group_id")) == bool(attrs.get("course_id")):
+            raise serializers.ValidationError({"group_id": "Укажите либо группу, либо курс."})
+        return attrs
+
+
+class MaterialPatchSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False)
+    description = serializers.CharField(required=False, allow_blank=True)
+    url = serializers.CharField(max_length=1000, required=False)
+    is_visible = serializers.BooleanField(required=False)
+    available_from = serializers.DateTimeField(required=False, allow_null=True)

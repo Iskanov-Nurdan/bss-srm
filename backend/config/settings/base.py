@@ -248,6 +248,10 @@ CELERY_BEAT_SCHEDULE = {
     "outbox-cleanup": {"task": "platform_events.cleanup", "schedule": crontab(hour=3, minute=30)},
     "finance-mark-overdue": {"task": "finance.mark_overdue", "schedule": crontab(hour=0, minute=15)},
     "workflow-deadlines": {"task": "workflow.check_deadlines", "schedule": crontab(minute="*/5")},
+    "employees-process-due-offboarding": {
+        "task": "employees.process_due_offboarding",
+        "schedule": crontab(minute="*/30"),
+    },
     "cleanup-orphan-files": {
         "task": "common.cleanup_orphan_files",
         "schedule": crontab(hour=4, minute=0, day_of_week="sunday"),

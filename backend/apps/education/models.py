@@ -73,11 +73,18 @@ class Course(_Base):
     duration_hours = models.PositiveIntegerField(null=True, blank=True)
     base_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)  # KGS
     is_active = models.BooleanField(default=True)
+    # допуск к экзамену: минимальный процент посещаемости (None - без требования)
+    min_attendance_percent = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta(_Base.Meta):
         ordering = ["name"]
         constraints = [
             models.CheckConstraint(condition=models.Q(base_price__gte=0), name="course_price_not_negative"),
+            models.CheckConstraint(
+                condition=models.Q(min_attendance_percent__isnull=True)
+                | models.Q(min_attendance_percent__lte=100),
+                name="course_min_attendance_range",
+            ),
             models.UniqueConstraint(
                 fields=["name"], condition=models.Q(is_deleted=False), name="uniq_course_name_alive"
             ),
@@ -108,6 +115,9 @@ class Group(_Base):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="curated_groups",
+    )
+    program = models.ForeignKey(
+        "education.Program", null=True, blank=True, on_delete=models.PROTECT, related_name="groups"
     )
 
     class Meta(_Base.Meta):
@@ -448,6 +458,10 @@ class Assessment(_Base):
         max_length=10, choices=AssessmentStatus.choices, default=AssessmentStatus.PLANNED
     )
     published_at = models.DateTimeField(null=True, blank=True)
+    # пересдача: контрольная точка заменяет оценки исходной (вес 0, исходная не учитывается дважды)
+    retake_of = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="retakes"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -457,6 +471,7 @@ class Assessment(_Base):
         constraints = [
             models.CheckConstraint(condition=models.Q(max_score__gt=0), name="assessment_max_positive"),
             models.CheckConstraint(condition=models.Q(weight__gte=0), name="assessment_weight_not_negative"),
+            models.CheckConstraint(condition=models.Q(weight__lte=100), name="assessment_weight_max_100"),
         ]
 
 
@@ -495,3 +510,178 @@ class GradeHistory(ImmutableModel):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class ExamAdmission(TimeStampedModel):
+    """Решение менеджера о допуске студента к экзамену вопреки (или в подтверждение) расчёту по правилам курса."""
+
+    assessment = models.ForeignKey(Assessment, on_delete=models.PROTECT, related_name="admissions")
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="admissions")
+    admitted = models.BooleanField()
+    reason = models.CharField(max_length=500)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assessment", "enrollment"], name="uniq_admission_assessment_enrollment"
+            )
+        ]
+
+
+# ================================================================== программы
+class Program(_Base):
+    """Образовательная программа: набор курсов с условиями завершения. Не привязана к филиалу."""
+
+    name = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default="")
+    duration_hours = models.PositiveIntegerField(null=True, blank=True)
+    completion_rules = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(_Base.Meta):
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name"], condition=models.Q(is_deleted=False), name="uniq_program_name_alive"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class ProgramCourse(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    program = models.ForeignKey(Program, on_delete=models.CASCADE, related_name="program_courses")
+    course = models.ForeignKey(Course, on_delete=models.PROTECT, related_name="program_links")
+    position = models.PositiveSmallIntegerField(default=1)
+    is_required = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [models.UniqueConstraint(fields=["program", "course"], name="uniq_program_course")]
+
+
+# ================================================================== задания и материалы
+class _StoredFile(models.Model):
+    """Метаданные файла в S3 (запись и проверка типа - через apps.common.files / apps.common.storage)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    storage_key = models.CharField(max_length=255)
+    original_filename = models.CharField(max_length=255)
+    mime_type = models.CharField(max_length=127)
+    size = models.BigIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+        ordering = ["created_at", "id"]
+
+
+class Assignment(_Base):
+    group = models.ForeignKey(Group, on_delete=models.PROTECT, related_name="assignments")
+    lesson = models.ForeignKey(
+        Lesson, null=True, blank=True, on_delete=models.PROTECT, related_name="assignments"
+    )
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
+    due_at = models.DateTimeField(null=True, blank=True)
+    max_score = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(_Base.Meta):
+        ordering = ["-created_at"]
+
+
+class AssignmentFile(_StoredFile):
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="files")
+
+
+class SubmissionStatus(models.TextChoices):
+    SUBMITTED = "submitted", "Сдано"
+    RETURNED = "returned", "Возвращено"
+    ACCEPTED = "accepted", "Принято"
+
+
+class Submission(_Base):
+    """Сдача задания студентом (пока вносит преподаватель: портала нет)."""
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.PROTECT, related_name="submissions")
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="submissions")
+    status = models.CharField(
+        max_length=10, choices=SubmissionStatus.choices, default=SubmissionStatus.SUBMITTED
+    )
+    text = models.TextField(blank=True, default="")
+    attempt = models.PositiveSmallIntegerField(default=1)
+    submitted_at = models.DateTimeField()
+    score = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    feedback = models.TextField(blank=True, default="")
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    entered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(_Base.Meta):
+        ordering = ["-submitted_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assignment", "enrollment"],
+                condition=models.Q(is_deleted=False),
+                name="uniq_submission_assignment_enrollment",
+            )
+        ]
+
+
+class SubmissionFile(_StoredFile):
+    submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="files")
+    attempt = models.PositiveSmallIntegerField(default=1)
+
+
+class MaterialKind(models.TextChoices):
+    FILE = "file", "Файл"
+    LINK = "link", "Ссылка"
+
+
+class LearningMaterial(_Base):
+    """Материал курса или группы: файл или ссылка; скрыт, пока не открыт вручную или по дате."""
+
+    course = models.ForeignKey(
+        Course, null=True, blank=True, on_delete=models.PROTECT, related_name="materials"
+    )
+    group = models.ForeignKey(
+        Group, null=True, blank=True, on_delete=models.PROTECT, related_name="materials"
+    )
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True, default="")
+    kind = models.CharField(max_length=5, choices=MaterialKind.choices)
+    url = models.URLField(max_length=1000, blank=True, default="")
+    is_visible = models.BooleanField(default=False)
+    available_from = models.DateTimeField(null=True, blank=True)
+    storage_key = models.CharField(max_length=255, blank=True, default="")
+    original_filename = models.CharField(max_length=255, blank=True, default="")
+    mime_type = models.CharField(max_length=127, blank=True, default="")
+    size = models.BigIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(_Base.Meta):
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(course__isnull=False) | models.Q(group__isnull=False),
+                name="material_has_owner",
+            )
+        ]

@@ -13,6 +13,7 @@ CHIEF_ACCOUNTANT = "chief_accountant"
 SALES_MANAGER = "sales_manager"
 TEACHER = "teacher"
 CURATOR = "curator"
+HR_MANAGER = "hr_manager"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -28,6 +29,7 @@ ROLES = [
     (SALES_MANAGER, "Менеджер по продажам", "Лиды, клиенты и сделки своего филиала; контрагенты", 25),
     (TEACHER, "Преподаватель", "Только свои группы: занятия, посещаемость, оценки", 12),
     (CURATOR, "Куратор", "Просмотр своих групп", 12),
+    (HR_MANAGER, "HR-менеджер", "Штатное расписание, приём и увольнение; без ролей и зарплат", 35),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -177,6 +179,41 @@ PERMISSIONS = [
     ("education.grades.create", "Выставление оценок", "Новая оценка, контрольная точка"),
     ("education.grades.update", "Изменение оценок", "Исправление оценки с причиной"),
     ("education.grades.export", "Экспорт оценок", "Выгрузка оценок"),
+    ("education.assessments.view", "Просмотр контрольных точек", "Контрольные точки, веса, публикация"),
+    ("education.assessments.create", "Создание контрольных точек", "Контрольные точки, веса, публикация"),
+    ("education.assessments.update", "Изменение контрольных точек", "Контрольные точки, веса, публикация"),
+    ("education.assessments.archive", "Архивация контрольных точек", "Контрольные точки, веса, публикация"),
+    ("education.exams.view", "Просмотр экзаменов", "Допуск к экзамену и пересдачи"),
+    ("education.exams.create", "Создание экзаменов", "Допуск к экзамену и пересдачи"),
+    ("education.exams.update", "Изменение экзаменов", "Допуск к экзамену и пересдачи"),
+    ("education.exams.archive", "Архивация экзаменов", "Допуск к экзамену и пересдачи"),
+    ("education.programs.view", "Просмотр программ", "Образовательные программы"),
+    ("education.programs.create", "Создание программ", "Образовательные программы"),
+    ("education.programs.update", "Изменение программ", "Образовательные программы"),
+    ("education.programs.archive", "Архивация программ", "Образовательные программы"),
+    ("education.assignments.view", "Просмотр заданий", "Задания и сдачи"),
+    ("education.assignments.create", "Создание заданий", "Задания и сдачи"),
+    ("education.assignments.update", "Изменение заданий", "Задания и сдачи"),
+    ("education.assignments.archive", "Архивация заданий", "Задания и сдачи"),
+    ("education.learning_materials.view", "Просмотр учебных материалов", "Файлы и ссылки курсов и групп"),
+    ("education.learning_materials.create", "Создание учебных материалов", "Файлы и ссылки курсов и групп"),
+    ("education.learning_materials.update", "Изменение учебных материалов", "Файлы и ссылки курсов и групп"),
+    ("education.learning_materials.archive", "Архивация учебных материалов", "Файлы и ссылки курсов и групп"),
+    # Кадры (docs/modules/hr)
+    ("hr.positions.view", "Просмотр должностей", "Штатное расписание"),
+    ("hr.positions.create", "Создание должностей", "Новая должность и штатные единицы"),
+    ("hr.positions.update", "Изменение должностей", "Единицы, назначение сотрудников на должность"),
+    ("hr.positions.archive", "Архивация должностей", "Убрать должность из расписания"),
+    ("hr.positions.approve", "Утверждение штатного расписания", "Решения по изменению штата"),
+    ("hr.positions.export", "Экспорт штатного расписания", "Выгрузка расписания"),
+    ("hr.onboarding.view", "Просмотр чек-листов приёма", "Шаблоны и чек-листы адаптации"),
+    ("hr.onboarding.create", "Запуск приёма", "Шаблоны и запуск чек-листа приёма"),
+    ("hr.onboarding.update", "Выполнение чек-листа приёма", "Закрытие пунктов и завершение приёма"),
+    ("hr.onboarding.archive", "Архивация чек-листов приёма", "Убрать шаблон или чек-лист"),
+    ("hr.offboarding.view", "Просмотр увольнений", "Чек-листы увольнения"),
+    ("hr.offboarding.create", "Запуск увольнения", "Начать процедуру увольнения"),
+    ("hr.offboarding.update", "Ведение увольнения", "Пункты, отзыв доступов, передача задач, закрытие"),
+    ("hr.offboarding.approve", "Утверждение увольнения", "Решения директора по увольнению"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -297,6 +334,26 @@ DEFAULT_MATRIX = {
     "education.grades.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
     "education.grades.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
     "education.grades.export": [DIRECTOR, EDUCATION_MANAGER],
+    "education.assessments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.assessments.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.assessments.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.assessments.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.exams.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER],
+    "education.exams.create": [DIRECTOR, EDUCATION_MANAGER],
+    "education.exams.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.exams.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.programs.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER],
+    "education.programs.create": [DIRECTOR, EDUCATION_MANAGER],
+    "education.programs.update": [DIRECTOR, EDUCATION_MANAGER],
+    "education.programs.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.assignments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.assignments.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.assignments.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.assignments.archive": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.learning_materials.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.learning_materials.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.learning_materials.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.learning_materials.archive": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
 }
 # Возвраты и скидки (EDU-19, EDU-18). Согласует движок: согласующим нужны management.approvals.*.
 DEFAULT_MATRIX.update(
@@ -318,3 +375,23 @@ DEFAULT_MATRIX["platform.identity.view"].append(SALES_MANAGER)
 DEFAULT_MATRIX["platform.identity.create"].append(SALES_MANAGER)
 DEFAULT_MATRIX["education.students.create"].append(SALES_MANAGER)
 DEFAULT_MATRIX["education.courses.view"].append(SALES_MANAGER)
+# Кадры (docs/modules/hr). HR-менеджер видит справочник лиц, но не роли и не зарплаты.
+DEFAULT_MATRIX.update(
+    {
+        "hr.positions.view": [DIRECTOR, DEPUTY, HEAD, HR_MANAGER],
+        "hr.positions.create": [DIRECTOR, HR_MANAGER],
+        "hr.positions.update": [DIRECTOR, HR_MANAGER],
+        "hr.positions.archive": [DIRECTOR, HR_MANAGER],
+        "hr.positions.approve": [DIRECTOR],
+        "hr.positions.export": [DIRECTOR, HR_MANAGER],
+        "hr.onboarding.view": [DIRECTOR, HEAD, EMPLOYEE, HR_MANAGER],
+        "hr.onboarding.create": [DIRECTOR, HR_MANAGER],
+        "hr.onboarding.update": [DIRECTOR, HEAD, HR_MANAGER],
+        "hr.onboarding.archive": [DIRECTOR, HR_MANAGER],
+        "hr.offboarding.view": [DIRECTOR, HR_MANAGER],
+        "hr.offboarding.create": [DIRECTOR, HR_MANAGER],
+        "hr.offboarding.update": [DIRECTOR, HR_MANAGER],
+        "hr.offboarding.approve": [DIRECTOR],
+    }
+)
+DEFAULT_MATRIX["platform.identity.view"].append(HR_MANAGER)
