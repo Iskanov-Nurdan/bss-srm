@@ -116,6 +116,9 @@ class Group(_Base):
         on_delete=models.SET_NULL,
         related_name="curated_groups",
     )
+    program = models.ForeignKey(
+        "education.Program", null=True, blank=True, on_delete=models.PROTECT, related_name="groups"
+    )
 
     class Meta(_Base.Meta):
         ordering = ["name"]

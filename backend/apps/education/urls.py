@@ -4,6 +4,7 @@ from . import views as v
 from . import views_grades as g
 from . import views_lessons as ls
 from . import views_people as pe
+from . import views_programs as pr
 
 urlpatterns = [
     path("students/", v.StudentsView.as_view(), name="students"),
@@ -61,6 +62,9 @@ urlpatterns = [
     ),
     path("assessments/<uuid:pk>/retake/", g.AssessmentRetakeView.as_view(), name="assessment-retake"),
     path("groups/<uuid:pk>/final-grades/", g.GroupFinalGradesView.as_view(), name="group-final-grades"),
+    path("programs/", pr.ProgramsView.as_view(), name="programs"),
+    path("programs/<uuid:pk>/", pr.ProgramDetailView.as_view(), name="program-detail"),
+    path("programs/<uuid:pk>/progress/", pr.ProgramProgressView.as_view(), name="program-progress"),
     path("grades/", g.GradesView.as_view(), name="grades"),
     path("grades/<uuid:pk>/", g.GradeDetailView.as_view(), name="grade-detail"),
     path("grades/<uuid:pk>/history/", g.GradeHistoryView.as_view(), name="grade-history"),

@@ -104,6 +104,7 @@ def group_payload(g):
         "end_date": g.end_date,
         "status": g.status,
         "curator_id": g.curator_id,
+        "program_id": g.program_id,
     }
 
 

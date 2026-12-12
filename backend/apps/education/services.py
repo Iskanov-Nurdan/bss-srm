@@ -198,6 +198,12 @@ def archive_course(actor, course):
 
 
 # ------------------------------------------------------------------ группы
+def check_group_program(program_id, course):
+    from .services_programs import check_group_program as check
+
+    return check(program_id, course)
+
+
 def _check_curator(curator_id):
     if curator_id is None:
         return None
@@ -232,6 +238,7 @@ def create_group(actor, data):
         start_date=data.get("start_date"),
         end_date=data.get("end_date"),
         curator=_check_curator(data.get("curator_id")),
+        program=check_group_program(data.get("program_id"), course),
     )
     audit.log("group.created", group, actor, {"course": str(course.pk), "branch": str(branch.pk)})
     return group
@@ -256,6 +263,8 @@ def update_group(actor, group, data):
             raise conflict("В этом филиале уже есть группа с таким названием.")
     if "curator_id" in data:
         _check_curator(data["curator_id"])
+    if "program_id" in data:
+        check_group_program(data["program_id"], group.course)
     changes = {}
     for f, v in data.items():
         v = v.strip() if f == "name" else v

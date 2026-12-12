@@ -54,6 +54,7 @@ class GroupCreateSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     curator_id = serializers.UUIDField(required=False, allow_null=True)
+    program_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class GroupPatchSerializer(serializers.Serializer):
@@ -62,6 +63,7 @@ class GroupPatchSerializer(serializers.Serializer):
     start_date = serializers.DateField(required=False, allow_null=True)
     end_date = serializers.DateField(required=False, allow_null=True)
     curator_id = serializers.UUIDField(required=False, allow_null=True)
+    program_id = serializers.UUIDField(required=False, allow_null=True)
 
 
 class GroupTransitionSerializer(serializers.Serializer):
@@ -282,3 +284,21 @@ class AdmissionDecisionSerializer(serializers.Serializer):
 class RetakeSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=255, required=False)
     held_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class ProgramCourseSerializer(serializers.Serializer):
+    course_id = serializers.UUIDField()
+    is_required = serializers.BooleanField(required=False, default=True)
+
+
+class ProgramCreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    description = serializers.CharField(required=False, allow_blank=True)
+    duration_hours = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    completion_rules = serializers.CharField(required=False, allow_blank=True)
+    courses = ProgramCourseSerializer(many=True, required=False, max_length=50)
+
+
+class ProgramPatchSerializer(ProgramCreateSerializer):
+    name = serializers.CharField(max_length=200, required=False)
+    is_active = serializers.BooleanField(required=False)
