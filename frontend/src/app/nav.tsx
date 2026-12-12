@@ -32,6 +32,7 @@ import {
   Users,
   CalendarOff,
   ClipboardCheck,
+  ClipboardList,
   Palmtree,
   Home,
   BarChart3,
@@ -137,6 +138,7 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
       { id: "hr-positions", to: "/hr/positions", label: t("nav.hr_positions"), icon: <Network className={ic} />, perm: "hr.positions.view" },
       { id: "hr-onboarding", to: "/hr/onboarding", label: t("nav.hr_onboarding"), icon: <UserPlus className={ic} />, perm: "hr.onboarding.view" },
       { id: "hr-offboarding", to: "/hr/offboarding", label: t("nav.hr_offboarding"), icon: <UserMinus className={ic} />, perm: "hr.offboarding.view" },
+      { id: "hr-templates", to: "/hr/templates", label: t("nav.hr_templates"), icon: <ClipboardList className={ic} />, perm: "hr.onboarding.create" },
     ],
   },
   {

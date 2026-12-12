@@ -95,6 +95,14 @@ export interface PositionWrite {
   is_active?: boolean;
 }
 
+export interface TemplateWrite {
+  kind?: ChecklistKind;
+  title: string;
+  department_id: UUID | null;
+  is_active?: boolean;
+  items: ChecklistTemplateItem[];
+}
+
 export const hrApi = {
   positions: (params: { department_id?: UUID; is_active?: boolean; page?: number; page_size?: number }) =>
     get<Paginated<Position>>("/positions/", params),
@@ -116,6 +124,11 @@ export const hrApi = {
   complete: (id: UUID) => post<ChecklistRun>(`/checklist-runs/${id}/complete/`),
   cancel: (id: UUID) => post<ChecklistRun>(`/checklist-runs/${id}/cancel/`),
   revokeAccess: (id: UUID) => post<ChecklistRun>(`/checklist-runs/${id}/revoke-access/`),
-  templates: (params: { kind?: ChecklistKind; page_size?: number }) =>
+  templates: (params: { kind?: ChecklistKind; page?: number; page_size?: number }) =>
     get<Paginated<ChecklistTemplate>>("/checklist-templates/", params),
+  createTemplate: (body: TemplateWrite) => post<ChecklistTemplate>("/checklist-templates/", body),
+  patchTemplate: (id: UUID, body: TemplateWrite) => patch<ChecklistTemplate>(`/checklist-templates/${id}/`, body),
+  archiveTemplate: async (id: UUID) => {
+    await api.delete(`/checklist-templates/${id}/`);
+  },
 };

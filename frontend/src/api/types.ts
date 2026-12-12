@@ -148,6 +148,8 @@ export const PERMISSION_CODES = [
   "hr.offboarding.view",
   "hr.offboarding.create",
   "hr.offboarding.update",
+  "hr.offboarding.approve",
+  "hr.onboarding.archive",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
