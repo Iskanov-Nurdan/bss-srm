@@ -298,8 +298,8 @@ def authorize_lesson(actor, lesson, *, manager_only=False):
 
 def _lock(lesson):
     return (
-        Lesson.objects.select_for_update()
-        .select_related("group__branch", "teacher__employee")
+        Lesson.objects.select_for_update(of=("self",))  # nullable-связи не блокируются
+        .select_related("group__branch", "group__curator", "teacher__employee")
         .get(pk=lesson.pk)
     )
 
