@@ -269,3 +269,18 @@ ALLOWED_EXTENSIONS_DISPLAY_ORDER = [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods",
     "txt", "csv", "rtf", "png", "jpg", "jpeg", "gif", "webp",
 ]  # fmt: skip
+
+# --- Мониторинг (CORE-09): трекинг ошибок включается только при заданном SENTRY_DSN ---
+SENTRY_DSN = env("SENTRY_DSN", default="")
+SENTRY_ENVIRONMENT = env("SENTRY_ENVIRONMENT", default="production")
+SENTRY_RELEASE = env("SENTRY_RELEASE", default="")
+SENTRY_TRACES_SAMPLE_RATE = env.float("SENTRY_TRACES_SAMPLE_RATE", default=0.0)
+
+from apps.common.monitoring import init_sentry  # noqa: E402
+
+init_sentry(
+    dsn=SENTRY_DSN,
+    environment=SENTRY_ENVIRONMENT,
+    release=SENTRY_RELEASE,
+    traces_sample_rate=SENTRY_TRACES_SAMPLE_RATE,
+)
