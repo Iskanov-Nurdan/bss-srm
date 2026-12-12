@@ -40,6 +40,7 @@ const StudentDetailPage = lazy(() => import("@/features/education/StudentDetailP
 const CoursesPage = lazy(() => import("@/features/education/CoursesPage"));
 const GroupsPage = lazy(() => import("@/features/education/GroupsPage"));
 const GroupDetailPage = lazy(() => import("@/features/education/GroupDetailPage"));
+const GroupGradesPage = lazy(() => import("@/features/lessons/GroupGradesPage"));
 const LessonsPage = lazy(() => import("@/features/lessons/LessonsPage"));
 const LessonDetailPage = lazy(() => import("@/features/lessons/LessonDetailPage"));
 const AbsencesPage = lazy(() => import("@/features/workforce/AbsencesPage"));
@@ -67,6 +68,7 @@ export function AppRoutes() {
           <Route path="/education/courses" element={<RequirePermission perm="education.courses.view" scoped><CoursesPage /></RequirePermission>} />
           <Route path="/education/groups" element={<RequirePermission perm="education.groups.view" scoped><GroupsPage /></RequirePermission>} />
           <Route path="/education/groups/group/:id" element={<RequirePermission perm="education.groups.view" scoped><GroupDetailPage /></RequirePermission>} />
+          <Route path="/education/groups/group/:id/grades" element={<RequirePermission perm="education.grades.view" scoped><GroupGradesPage /></RequirePermission>} />
           <Route path="/education/lessons" element={<RequirePermission perm="education.lessons.view" scoped><LessonsPage /></RequirePermission>} />
           <Route path="/education/lessons/lesson/:id" element={<RequirePermission perm="education.lessons.view" scoped><LessonDetailPage /></RequirePermission>} />
           <Route path="/employees/employee/:id" element={<EmployeeDetailPage />} />

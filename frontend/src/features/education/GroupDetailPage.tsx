@@ -15,6 +15,7 @@ import { CloseEnrollmentDialog } from "./CloseEnrollmentDialog";
 import { EnrollDrawer } from "./EnrollDrawer";
 import { EduBadge, GROUP_TRANSITIONS, money, useEduCan } from "./common";
 import { GroupFormDrawer } from "./GroupFormDrawer";
+import { GroupLessonLinks } from "@/features/lessons/GroupLessonLinks";
 import { t } from "@/i18n";
 
 export default function GroupDetailPage() {
@@ -107,6 +108,7 @@ export default function GroupDetailPage() {
           </div>
         </dl>
       </Card>
+      <GroupLessonLinks groupId={g.id} />
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
           <h2 className="text-lg font-semibold">{t("edu.group.roster")}</h2>
