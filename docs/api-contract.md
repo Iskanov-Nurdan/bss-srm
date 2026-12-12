@@ -1683,3 +1683,55 @@ Discount { id; enrollment_id; branch_id; kind: "percent"|"amount"; value; amount
 Расчёт возврата (**ASSUMPTION**, формула владельцем не названа): `оплачено по зачислению − цена × доля отработанного периода`, минус удержание `FINANCE_REFUND_PENALTY_PERCENT` (по умолчанию 0), не больше остатка по платежу; доля отработанного — линейно по дням между `start_date` и `end_date` группы, дат конца нет — период считается отработанным. Ошибки: 409 `refund_exceeds_payment` (больше оплаченного по платежу с учётом других возвратов), `refund_exceeds_calculation`, `nothing_to_refund`, `discount_exceeds_amount`, `discount_applied`, `no_approvers`, `invalid_state`. Скидка: до `FINANCE_DISCOUNT_AUTO_PERCENT` (10 %) утверждается сразу, сверх — согласование, от `FINANCE_DISCOUNT_DIRECTOR_PERCENT` (30 %) ещё директор; возвраты от `FINANCE_REFUND_DIRECTOR_THRESHOLD` (50 000 сом) — ещё директор. Утверждённая скидка срезает неоплаченные счета графика по срокам, оплаченные не меняет; без графика входит в него при создании. `GET /students/{id}/balance/` дополнен `refunded`. Новые права: `education.refunds.{view,create,update,approve,export}`, `education.discounts.{view,create,approve}`; главный бухгалтер получил `management.approvals.{view,approve}`. Действия аудита `finance.refund_*`, `finance.discount_*`. Итого раздел 20 добавляет **7** эндпоинтов.
 
 Пороги согласования считаются по сумме всех скидок и всех возвратов зачисления, а не по одной заявке. Платёж, по которому есть неотклонённый возврат, сторнировать нельзя: `409 payment_has_refund`. Сторно самой выплаты возвращает заявлению статус `approved`, его можно выплатить снова.
+
+---
+
+## 21. Кадры: штатное расписание, приём и увольнение (HR-04..06; `apps/employees`)
+
+Невидимое → 404, видимое без права → 403; если права нет вовсе, 403 возвращается до поиска объекта. Даты «сегодня» считаются в поясе организации. `super_admin` (техническая роль) прав кадров не имеет.
+
+**Области.** `director` и основная роль `hr_manager` — вся организация. Начальник отдела (в том числе по назначению) — должности и чек-листы приёма своего отдела. Сотрудник — только свой чек-лист приёма. Увольнения видят только директор и HR; своё увольнение нельзя вести, отменять и откладывать. Шаблоны читаются и правятся только в области всей организации.
+
+```ts
+Position { id; title; company_id|null; department_id|null; headcount; filled; note|null; is_active }
+ChecklistTemplate { id; kind: "onboarding"|"offboarding"; title; department_id|null; is_active;
+  items: { order; title; assignee_kind: "hr"|"manager"|"it"|"employee"; is_blocking;
+           action: "revoke_access"|"handover_tasks"|"assets"|null; due_offset_days }[] }
+ChecklistRun { id; kind; status: "active"|"done"|"cancelled"; user_id; user_name; starts_on; ends_on|null;
+  handover_to_id|null; approval_status: "pending"|"approved"|null; approved_by_id|null;
+  access_revoked_at|null; completed_at|null; note|null; progress: { done; total };
+  items: { id; order; title; assignee_kind; assignee_id|null; is_blocking; action|null; due_on|null;
+           done_at|null; done_by_id|null; note|null }[] }
+```
+
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | `/positions/` | `hr.positions.view` | `?department_id&is_active=true\|false`; пагинация |
+| POST | `/positions/` | `hr.positions.create` | `{title, company_id?, department_id?, headcount=1, note?}` → `201` |
+| GET | `/positions/{id}/` | `hr.positions.view` | |
+| PATCH | `/positions/{id}/` | `hr.positions.update` | `{title?, headcount?, note?, is_active?}`; новое название переносится в профили |
+| DELETE | `/positions/{id}/` | `hr.positions.archive` | `204`, soft delete |
+| POST | `/positions/{id}/assign/` | `hr.positions.update` | `{user_id}` → `Position & { warnings: ["over_headcount"]? }`; превышение штата — предупреждение; сотрудник другого отдела → 400 |
+| POST | `/positions/{id}/unassign/` | `hr.positions.update` | `{user_id}` |
+| GET | `/checklist-templates/` | `hr.onboarding.view` | `?kind`; пагинация; вне области организации список пуст |
+| POST | `/checklist-templates/` | `hr.<kind>.create` | `{kind, title, department_id?, items[]}`; `action` только у увольнения → `201` |
+| GET | `/checklist-templates/{id}/` | `hr.onboarding.view` | |
+| PATCH | `/checklist-templates/{id}/` | `hr.<kind>.update` | `{title?, department_id?, is_active?, items?}`; запущенные чек-листы не меняются |
+| DELETE | `/checklist-templates/{id}/` | приём — `hr.onboarding.archive`, увольнение — `hr.offboarding.approve` | `204` |
+| GET | `/checklist-runs/` | `hr.<kind>.view` | `?kind&status&user_id`; пагинация |
+| POST | `/checklist-runs/` | `hr.<kind>.create` | `{kind, user_id, template_id?, starts_on?, ends_on?, handover_to_id?, note?}` → `201`; `ends_on` обязателен для увольнения, не в прошлом и не раньше `starts_on`; без `template_id` берётся шаблон отдела, затем общий, затем встроенный набор |
+| GET | `/checklist-runs/{id}/` | `hr.<kind>.view` | |
+| PATCH | `/checklist-runs/{id}/` | `hr.<kind>.update` | `{note?, ends_on?, handover_to_id?}` (два последних — только увольнение) |
+| DELETE | `/checklist-runs/{id}/` | приём — `hr.onboarding.archive`, увольнение — `hr.offboarding.approve` | `204`; только закрытый или отменённый |
+| POST | `/checklist-runs/{id}/items/{item_id}/complete/` | `hr.<kind>.update` | `{note?}`; повтор ничего не меняет |
+| POST | `/checklist-runs/{id}/complete/` | `hr.<kind>.update` | все блокирующие пункты закрыты; увольнение — передаёт задачи и отключает учётку |
+| POST | `/checklist-runs/{id}/cancel/` | `hr.<kind>.update` | отзыв идущего согласования — инициатор или директор |
+| POST | `/checklist-runs/{id}/revoke-access/` | `hr.offboarding.update` | досрочная передача задач и отключение учётки; идемпотентно |
+
+**Согласование увольнения.** Если запускающий сам вправе действовать над учётной записью (ранги ролей), увольнение согласовано сразу. Иначе (HR) запускается процесс `offboarding_approval` (§17, шаг директора, 24 ч): `approval_status: "pending"`, отключение и закрытие дают `409 approval_required`. Отклонение, возврат или отзыв согласования отменяют чек-лист. HR не может начать увольнение директора и `super_admin` (403).
+
+**Отключение по сроку.** Задача `employees.process_due_offboarding` (каждые 30 минут) отключает учётку согласованного увольнения, когда наступил `ends_on` (в этот же день). Чек-лист остаётся `active`; если задачи передать не удалось, пункт передачи остаётся открытым. Отключение отзывает refresh-токены.
+
+Ошибки `409`: `position_exists`, `position_in_use`, `position_inactive`, `checklist_exists` (`details.run_id`), `self_offboarding`, `no_approvers`, `approval_required`, `blocking_items_open`, `assets_not_returned`, `handover_required`, `handover_failed`, `system_item` (пункты отзыва доступа и передачи задач закрывает система), `run_closed`, `run_active`, `run_locked` (дата ухода после отключения), `wrong_kind`, `access_already_revoked`.
+
+Права: `hr.positions.{view,create,update,archive,approve,export}`, `hr.onboarding.{view,create,update,archive}`, `hr.offboarding.{view,create,update,approve}`. Действия аудита `position.*`, `checklist_template.*`, `checklist_run.*`. Итого раздел 21 добавляет **21** эндпоинт.
