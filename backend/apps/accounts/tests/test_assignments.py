@@ -184,3 +184,29 @@ def test_list_and_remove_with_audit_and_cache_reset(api, world):
     assert api(world.sa).delete(f"/api/v1/users/{world.head_it.pk}/assignments/{aid}/").status_code == 404
     actions = set(AuditLog.objects.filter(target_user=world.head_it).values_list("action", flat=True))
     assert {"user.assignment_added", "user.assignment_removed"} <= actions
+
+
+def test_branch_assignment_opens_scoped_modules_only(api, world, places):
+    """Право на филиал открывает модули с проверкой филиала и не открывает старые модули."""
+    user = world.emp_it
+    client = api(user)
+    assert client.get("/api/v1/persons/").status_code == 403
+    for role in ("education_manager", "director"):
+        res = _assign(api, world.sa, user, role=role, scope_type="branch", scope_id=str(places["a"].pk))
+        assert res.status_code == 201, res.data
+    assert client.get("/api/v1/persons/").status_code == 200
+    ctx = _ctx(user)
+    assert ctx.has_perm_anywhere("users.manage") and not ctx.has_perm("users.manage")
+    # роль директора на один филиал не даёт организационных прав
+    for url in ("/api/v1/audit/", "/api/v1/checkpoints/"):
+        assert client.get(url).status_code == 403, url
+    assert client.post("/api/v1/departments/", {"name": "X", "code": "x"}, format="json").status_code == 403
+    me = client.get("/api/v1/auth/me/").json()
+    assert "platform.identity.view" in me["scoped_permissions"]
+    assert "users.manage" not in me["permissions"]
+    assert not set(me["scoped_permissions"]) & set(me["permissions"])
+
+
+def test_scoped_permissions_are_empty_without_branch_roles(api, world):
+    for who in (world.sa, world.director, world.head_it, world.emp_it):
+        assert api(who).get("/api/v1/auth/me/").json()["scoped_permissions"] == []
