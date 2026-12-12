@@ -24,5 +24,5 @@ def forwards(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [("accounts", "0012_education_roles_permissions")]
+    dependencies = [("accounts", "0013_remove_checkpoints_display")]
     operations = [migrations.RunPython(forwards, migrations.RunPython.noop)]

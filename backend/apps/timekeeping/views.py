@@ -7,6 +7,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -14,7 +15,7 @@ from apps.accounts.models import User
 from apps.accounts.permissions import HasPerm, IsActiveAuthenticated
 from apps.accounts.presenters import user_short
 from apps.accounts.scopes import get_access_context
-from apps.common.exceptions import not_found, permission_denied, validation_error
+from apps.common.exceptions import ApiError, not_found, permission_denied, validation_error
 from apps.common.filters import parse_bool
 from apps.common.limits import TRUNCATED_HEADER, capped_response
 from apps.common.throttles import ScopedThrottle
@@ -256,21 +257,11 @@ class CheckpointWriteSerializer(serializers.Serializer):
     is_active = serializers.BooleanField(required=False)
 
 
-def _can_see_checkpoints(user):
-    ctx = get_access_context(user)
-    return ctx.has_perm("checkpoints.manage") or ctx.has_perm("checkpoints.display")
-
-
 class CheckpointsView(APIView):
-    def get_permissions(self):
-        return (
-            [IsActiveAuthenticated()] if self.request.method == "GET" else [HasPerm("checkpoints.manage")()]
-        )
+    permission_classes = [HasPerm("checkpoints.manage")]
 
     @extend_schema(responses={200: list})
     def get(self, request):
-        if not _can_see_checkpoints(request.user):
-            raise permission_denied()
         qs = Checkpoint.objects.select_related("branch")
         active = parse_bool(request.query_params.get("is_active"))
         if active is not None:
@@ -314,24 +305,68 @@ class CheckpointRotateView(APIView):
         return Response(checkpoint_payload(services.rotate_checkpoint_secret(request.user, _checkpoint(pk))))
 
 
-class CheckpointQrView(APIView):
-    permission_classes = [HasPerm("checkpoints.display")]
+class KioskWriteSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+
+
+def kiosk_payload(k):
+    return {"id": k.pk, "name": k.name, "last_seen_at": k.last_seen_at, "created_at": k.created_at}
+
+
+class CheckpointKiosksView(APIView):
+    permission_classes = [HasPerm("checkpoints.manage")]
+
+    @extend_schema(responses={200: list})
+    def get(self, request, pk):
+        return Response([kiosk_payload(k) for k in _checkpoint(pk).kiosks.filter(revoked_at__isnull=True)])
+
+    @extend_schema(request=KioskWriteSerializer, responses={201: dict})
+    def post(self, request, pk):
+        cp = _checkpoint(pk)
+        ser = KioskWriteSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        kiosk, key = services.add_kiosk(request.user, cp, ser.validated_data["name"])
+        return Response({**kiosk_payload(kiosk), "key": key}, status=201)
+
+
+class CheckpointKioskDetailView(APIView):
+    permission_classes = [HasPerm("checkpoints.manage")]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk, kiosk_id):
+        kiosk = _checkpoint(pk).kiosks.filter(pk=kiosk_id, revoked_at__isnull=True).first()
+        if kiosk is None:
+            raise not_found()
+        services.revoke_kiosk(request.user, kiosk)
+        return Response(status=204)
+
+
+class KioskQrView(APIView):
+    """QR только для экрана, привязанного к точке (SEC-03). Учётная запись сотрудника сюда не подходит."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
 
     @extend_schema(responses={200: dict})
-    def get(self, request, pk):
-        cp = _checkpoint(pk)
+    def get(self, request):
+        scheme, _, key = request.headers.get("Authorization", "").partition(" ")
+        kiosk = services.kiosk_by_key(key.strip()) if scheme.lower() == "kiosk" else None
+        if kiosk is None:
+            raise ApiError(401, "kiosk_invalid", "Экран не подключён или отключён администратором.")
+        cp = kiosk.checkpoint
         if not cp.is_active or not cp.branch.is_active:
             raise validation_error({"checkpoint_id": ["Точка отметки отключена."]})
         token = qr.token_for(cp)
-        return Response(
+        res = Response(
             {
-                "checkpoint": checkpoint_payload(cp),
-                "token": token,
+                "checkpoint": {"id": cp.pk, "name": cp.name},
                 "path": f"/checkin?c={cp.pk}&t={token}",
                 "expires_in": qr.expires_in(),
                 "server_time": timezone.now(),
             }
         )
+        res["Cache-Control"] = "no-store"
+        return res
 
 
 # ---------------------------------------------------------------- графики

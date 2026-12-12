@@ -21,7 +21,6 @@
 | `dashboard.org` | ✓ | ✓ | ✓ | ✓ |  | ✓ |
 | `companies.manage` | ✓ | ✓ |  |  |  |  |
 | `checkpoints.manage` | ✓ | ✓ |  |  |  |  |
-| `checkpoints.display` | ✓ | ✓ | ✓ | ✓ |  |  |
 | `schedules.manage` | ✓ | ✓ | ✓ | ✓ |  |  |
 | `timesheet.view` |  | ✓ | ✓ | ✓ |  | ✓ |
 | `timesheet.manage` |  | ✓ | ✓ | ✓ |  |  |

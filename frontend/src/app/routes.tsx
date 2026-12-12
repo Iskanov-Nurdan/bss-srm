@@ -31,7 +31,7 @@ const BranchesPage = lazy(() => import("@/features/workforce/BranchesPage"));
 const ShiftsPage = lazy(() => import("@/features/workforce/ShiftsPage"));
 const TimesheetPage = lazy(() => import("@/features/workforce/TimesheetPage"));
 const SchedulesPage = lazy(() => import("@/features/workforce/SchedulesPage"));
-const QrDisplayPage = lazy(() => import("@/features/workforce/QrDisplayPage"));
+const KioskPage = lazy(() => import("@/features/workforce/KioskPage"));
 const CheckpointsPage = lazy(() => import("@/features/workforce/CheckpointsPage"));
 const OvertimePage = lazy(() => import("@/features/workforce/OvertimePage"));
 const MyAbsencesPage = lazy(() => import("@/features/workforce/MyAbsencesPage"));
@@ -42,6 +42,7 @@ export function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/kiosk" element={<KioskPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -71,7 +72,6 @@ export function AppRoutes() {
           <Route path="/work/shifts" element={<ShiftsPage />} />
           <Route path="/work/timesheet" element={<TimesheetPage />} />
           <Route path="/work/schedules" element={<RequirePermission perm="schedules.manage"><SchedulesPage /></RequirePermission>} />
-          <Route path="/work/qr" element={<RequirePermission perm="checkpoints.display"><QrDisplayPage /></RequirePermission>} />
           <Route path="/work/checkpoints" element={<RequirePermission perm="checkpoints.manage"><CheckpointsPage /></RequirePermission>} />
           <Route path="/work/overtime" element={<OvertimePage />} />
           <Route path="/work/swaps" element={<RequirePermission perm="overtime.approve"><SwapApprovalsPage /></RequirePermission>} />

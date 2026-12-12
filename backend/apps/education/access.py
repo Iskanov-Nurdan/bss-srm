@@ -19,7 +19,6 @@ from .models import (
     Student,
     Teacher,
 )
-from .permissions import has_perm_anywhere
 
 
 def _scoped(qs, user, view_perm, branch_lookup):
@@ -90,7 +89,7 @@ def teachers_for(user):
     scope = ctx.branches_for("education.teachers.view")
     if scope is not None and not scope:
         return Teacher.objects.none()
-    if not has_perm_anywhere(user, ALL_GROUPS):
+    if not get_access_context(user).has_perm_anywhere(ALL_GROUPS):
         return Teacher.objects.filter(employee_id=user.pk)
     return Teacher.objects.all()
 
