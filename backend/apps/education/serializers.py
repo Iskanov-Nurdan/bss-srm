@@ -329,3 +329,27 @@ class ReviewSerializer(serializers.Serializer):
     action = serializers.ChoiceField(choices=["return", "accept"])
     feedback = serializers.CharField(required=False, allow_blank=True, max_length=5000)
     score = serializers.DecimalField(max_digits=12, decimal_places=3, required=False, allow_null=True)
+
+
+class MaterialCreateSerializer(serializers.Serializer):
+    group_id = serializers.UUIDField(required=False, allow_null=True)
+    course_id = serializers.UUIDField(required=False, allow_null=True)
+    title = serializers.CharField(max_length=255)
+    description = serializers.CharField(required=False, allow_blank=True)
+    kind = serializers.ChoiceField(choices=["file", "link"])
+    url = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    is_visible = serializers.BooleanField(required=False)
+    available_from = serializers.DateTimeField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if bool(attrs.get("group_id")) == bool(attrs.get("course_id")):
+            raise serializers.ValidationError({"group_id": "Укажите либо группу, либо курс."})
+        return attrs
+
+
+class MaterialPatchSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False)
+    description = serializers.CharField(required=False, allow_blank=True)
+    url = serializers.CharField(max_length=1000, required=False)
+    is_visible = serializers.BooleanField(required=False)
+    available_from = serializers.DateTimeField(required=False, allow_null=True)

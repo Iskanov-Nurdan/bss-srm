@@ -4,6 +4,7 @@ from . import views as v
 from . import views_assignments as asg
 from . import views_grades as g
 from . import views_lessons as ls
+from . import views_materials as mat
 from . import views_people as pe
 from . import views_programs as pr
 
@@ -87,6 +88,13 @@ urlpatterns = [
         "submissions/<uuid:pk>/files/<uuid:file_id>/download/",
         asg.SubmissionFileDownloadView.as_view(),
         name="submission-file-download",
+    ),
+    path("learning-materials/", mat.MaterialsView.as_view(), name="learning-materials"),
+    path("learning-materials/<uuid:pk>/", mat.MaterialDetailView.as_view(), name="learning-material-detail"),
+    path(
+        "learning-materials/<uuid:pk>/download/",
+        mat.MaterialDownloadView.as_view(),
+        name="learning-material-download",
     ),
     path("grades/", g.GradesView.as_view(), name="grades"),
     path("grades/<uuid:pk>/", g.GradeDetailView.as_view(), name="grade-detail"),

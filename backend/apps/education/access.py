@@ -13,6 +13,7 @@ from .models import (
     Group,
     Guardian,
     GuardianLink,
+    LearningMaterial,
     Lesson,
     LessonAttendance,
     LessonSchedule,
@@ -180,3 +181,12 @@ def assignments_for(user):
 
 def submissions_for(user):
     return _by_group(Submission.objects.all(), user, "education.assignments.view", "assignment__group")
+
+
+def materials_for(user):
+    """Материалы групп - по области группы; материалы курса (без группы) видны при праве просмотра."""
+    perm = "education.learning_materials.view"
+    ctx = get_access_context(user)
+    if not ctx.has_perm_anywhere(perm):
+        return LearningMaterial.objects.none()
+    return LearningMaterial.objects.filter(Q(group__isnull=True) | _group_q(user, perm, "group__"))
