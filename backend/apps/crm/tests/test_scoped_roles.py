@@ -79,4 +79,6 @@ def test_counterparties_read_create_scoped_edit_unscoped(api, scoped):
     # изменение, архив и слияние общего справочника остаются на обычном праве роли
     assert c.patch(f"/api/v1/counterparties/{cid}/", {"address": "x"}, format="json").status_code == 403
     assert c.delete(f"/api/v1/counterparties/{cid}/").status_code == 403
-    assert c.post(f"/api/v1/counterparties/{cid}/merge/", {"target_id": cid}, format="json").status_code == 403
+    assert (
+        c.post(f"/api/v1/counterparties/{cid}/merge/", {"target_id": cid}, format="json").status_code == 403
+    )

@@ -50,7 +50,7 @@ def _person_for(actor, data):
         return person
     if not data.get("person"):
         raise validation_error({"person": ["Укажите person_id или данные человека."]})
-    if not get_access_context(actor).has_perm("platform.identity.create"):
+    if not get_access_context(actor).has_perm_anywhere("platform.identity.create"):
         raise permission_denied()
     return directory.create_person(actor, data["person"], force=bool(data.get("force")))
 
@@ -166,13 +166,13 @@ def _lost_values(source, target):
     return lost
 
 
-def _check_persons(source, target):
+def _check_persons(source, target, force=False):
     """Физлица сливаются только после слияния самих лиц: иначе связь с исходным Person потерялась бы."""
     if source.kind != CounterpartyKind.PERSON:
         return
     sp, tp = source.person, target.person
     linked = sp.pk == tp.pk or sp.merged_into_id == tp.pk or tp.merged_into_id == sp.pk
-    if not linked:
+    if not linked and not force:
         raise conflict(
             "У контрагентов разные физические лица: сначала объедините лица в справочнике.",
             code="persons_differ",
@@ -188,7 +188,7 @@ def _check_visible(actor, source):
 
 
 @transaction.atomic
-def merge_counterparties(actor, source, target):
+def merge_counterparties(actor, source, target, force=False):
     """Переносит ссылки с `source` на `target`; `source` архивируется и помечается объединённым."""
     if source.pk == target.pk:
         raise validation_error({"target_id": ["Нельзя объединить контрагента с самим собой."]})
@@ -203,7 +203,7 @@ def merge_counterparties(actor, source, target):
         raise conflict("Одна из записей уже объединена или в архиве.")
     if source.kind != target.kind:
         raise conflict("Нельзя объединить организацию с физическим лицом.", code="kind_mismatch")
-    _check_persons(source, target)
+    _check_persons(source, target, force)
     _check_visible(actor, source)
     lost = _lost_values(source, target)
     moved = {}
@@ -235,6 +235,13 @@ def merge_counterparties(actor, source, target):
         "counterparty.merged",
         target,
         actor,
-        {"source": str(source.pk), "target": str(target.pk), "moved": moved, "lost": lost},
+        {
+            "source": str(source.pk),
+            "target": str(target.pk),
+            "moved": moved,
+            "lost": lost,
+            "source_person_id": str(source.person_id) if source.person_id else None,
+            "target_person_id": str(target.person_id) if target.person_id else None,
+        },
     )
     return target

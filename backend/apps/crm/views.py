@@ -5,7 +5,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasScopedPerm
 from apps.common.exceptions import validation_error
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
@@ -32,12 +32,12 @@ from .serializers import (
 
 
 def _perm(request, read, write):
-    return [HasPerm(read if request.method == "GET" else write)()]
+    return [HasScopedPerm(read if request.method == "GET" else write)()]
 
 
 def _detail_perm(request, base):
     write = {"PATCH": "update", "DELETE": "archive"}
-    return [HasPerm(f"{base}.{write.get(request.method, 'view')}")()]
+    return [HasScopedPerm(f"{base}.{write.get(request.method, 'view')}")()]
 
 
 def _paged(request, qs, build):
@@ -345,7 +345,7 @@ class LeadDetailView(APIView):
 
 
 class LeadConvertView(APIView):
-    permission_classes = [HasPerm("crm.leads.update")]
+    permission_classes = [HasScopedPerm("crm.leads.update")]
 
     @extend_schema(request=LeadConvertSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -559,7 +559,7 @@ class DealDetailView(APIView):
 
 
 class DealMoveView(APIView):
-    permission_classes = [HasPerm("crm.deals.update")]
+    permission_classes = [HasScopedPerm("crm.deals.update")]
 
     @extend_schema(request=DealMoveSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -572,7 +572,7 @@ class DealMoveView(APIView):
 
 
 class DealWinView(APIView):
-    permission_classes = [HasPerm("crm.deals.update")]
+    permission_classes = [HasScopedPerm("crm.deals.update")]
 
     @extend_schema(request=DealWinSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -584,7 +584,7 @@ class DealWinView(APIView):
 
 
 class DealLoseView(APIView):
-    permission_classes = [HasPerm("crm.deals.update")]
+    permission_classes = [HasScopedPerm("crm.deals.update")]
 
     @extend_schema(request=DealLoseSerializer, responses={200: dict})
     def post(self, request, pk):

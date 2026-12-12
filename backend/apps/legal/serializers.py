@@ -46,3 +46,4 @@ class CounterpartyPatchSerializer(serializers.Serializer):
 
 class CounterpartyMergeSerializer(serializers.Serializer):
     target_id = serializers.UUIDField()
+    force = serializers.BooleanField(required=False, default=False)

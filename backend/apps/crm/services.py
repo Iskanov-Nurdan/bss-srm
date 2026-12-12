@@ -363,7 +363,7 @@ def convert_lead(actor, lead, data):
     if data.get("person_id") or lead.person_id:
         person = _person(data.get("person_id") or lead.person_id)
     else:
-        if not get_access_context(actor).has_perm("platform.identity.create"):
+        if not get_access_context(actor).has_perm_anywhere("platform.identity.create"):
             raise permission_denied()
         contacts = []
         if lead.raw_phone:
@@ -381,7 +381,7 @@ def convert_lead(actor, lead, data):
     else:
         counterparty = legal.counterparty_for_person(person)
         if counterparty is None:
-            if not get_access_context(actor).has_perm("legal.counterparties.create"):
+            if not get_access_context(actor).has_perm_anywhere("legal.counterparties.create"):
                 raise permission_denied()
             try:
                 counterparty = legal.create_counterparty(
@@ -537,7 +537,7 @@ def create_contact(actor, data):
         person_data = data.get("person")
         if not person_data:
             raise validation_error({"person": ["Укажите person_id или данные человека."]})
-        if not get_access_context(actor).has_perm("platform.identity.create"):
+        if not get_access_context(actor).has_perm_anywhere("platform.identity.create"):
             raise permission_denied()
         person = directory.create_person(actor, person_data, force=bool(data.get("force")))
     if customer.contacts.filter(person=person).exists():

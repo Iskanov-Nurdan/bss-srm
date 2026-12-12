@@ -3,7 +3,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasScopedPerm
 from apps.common.exceptions import not_found
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
@@ -52,7 +52,9 @@ def _flag(value):
 class CounterpartiesView(APIView):
     def get_permissions(self):
         code = "legal.counterparties.view" if self.request.method == "GET" else "legal.counterparties.create"
-        return [HasPerm(code)()]
+        return [
+            (HasScopedPerm if self.request.method == "GET" or code.endswith(".create") else HasPerm)(code)()
+        ]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -93,7 +95,10 @@ class CounterpartiesView(APIView):
 class CounterpartyDetailView(APIView):
     def get_permissions(self):
         write = {"PATCH": "legal.counterparties.update", "DELETE": "legal.counterparties.archive"}
-        return [HasPerm(write.get(self.request.method, "legal.counterparties.view"))()]
+        method = self.request.method
+        if method == "GET":
+            return [HasScopedPerm("legal.counterparties.view")()]
+        return [HasPerm(write[method])()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -124,4 +129,8 @@ class CounterpartyMergeView(APIView):
         ser = CounterpartyMergeSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         target = _get(ser.validated_data["target_id"])
-        return Response(counterparty_payload(services.merge_counterparties(request.user, source, target)))
+        return Response(
+            counterparty_payload(
+                services.merge_counterparties(request.user, source, target, force=ser.validated_data["force"])
+            )
+        )
