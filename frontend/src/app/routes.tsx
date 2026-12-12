@@ -35,6 +35,8 @@ const KioskPage = lazy(() => import("@/features/workforce/KioskPage"));
 const CheckpointsPage = lazy(() => import("@/features/workforce/CheckpointsPage"));
 const OvertimePage = lazy(() => import("@/features/workforce/OvertimePage"));
 const MyAbsencesPage = lazy(() => import("@/features/workforce/MyAbsencesPage"));
+const InvoicesPage = lazy(() => import("@/features/finance/InvoicesPage"));
+const StudentPaymentsPage = lazy(() => import("@/features/finance/StudentPaymentsPage"));
 const StudentsPage = lazy(() => import("@/features/education/StudentsPage"));
 const StudentDetailPage = lazy(() => import("@/features/education/StudentDetailPage"));
 const CoursesPage = lazy(() => import("@/features/education/CoursesPage"));
@@ -62,6 +64,9 @@ export function AppRoutes() {
           <Route path="/education" element={<Navigate to="/education/students" replace />} />
           <Route path="/education/students" element={<RequirePermission perm="education.students.view" scoped><StudentsPage /></RequirePermission>} />
           <Route path="/education/students/student/:id" element={<RequirePermission perm="education.students.view" scoped><StudentDetailPage /></RequirePermission>} />
+          <Route path="/finance" element={<Navigate to="/finance/invoices" replace />} />
+          <Route path="/finance/invoices" element={<RequirePermission perm="finance.invoices.view" scoped><InvoicesPage /></RequirePermission>} />
+          <Route path="/finance/students/:id" element={<RequirePermission perm="education.student_payments.view" scoped><StudentPaymentsPage /></RequirePermission>} />
           <Route path="/education/courses" element={<RequirePermission perm="education.courses.view" scoped><CoursesPage /></RequirePermission>} />
           <Route path="/education/groups" element={<RequirePermission perm="education.groups.view" scoped><GroupsPage /></RequirePermission>} />
           <Route path="/education/groups/group/:id" element={<RequirePermission perm="education.groups.view" scoped><GroupDetailPage /></RequirePermission>} />

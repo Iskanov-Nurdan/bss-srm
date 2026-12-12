@@ -34,6 +34,8 @@ import {
   GraduationCap,
   BookOpen,
   UsersRound,
+  Receipt,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { tasksApi } from "@/api/endpoints";
@@ -42,12 +44,13 @@ import type { ThemeMode } from "@/stores/ui";
 import { t } from "@/i18n";
 
 /** Рабочие пространства (docs/design/NAVIGATION_STRUCTURE.md). Добавляются только реализованные направления. */
-export type WorkspaceId = "my" | "work" | "education" | "staff" | "analytics";
+export type WorkspaceId = "my" | "work" | "education" | "finance" | "staff" | "analytics";
 
 export const WORKSPACES: { id: WorkspaceId; label: string; icon: LucideIcon }[] = [
   { id: "my", label: t("workspace.my"), icon: Home },
   { id: "work", label: t("workspace.work"), icon: Briefcase },
   { id: "education", label: t("workspace.education"), icon: GraduationCap },
+  { id: "finance", label: t("workspace.finance"), icon: Wallet },
   { id: "staff", label: t("workspace.staff"), icon: Users },
   { id: "analytics", label: t("workspace.analytics"), icon: BarChart3 },
 ];
@@ -130,6 +133,11 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
       { id: "courses", to: "/education/courses", label: t("nav.courses"), icon: <BookOpen className={ic} />, perm: "education.courses.view", scoped: true },
       { id: "groups", to: "/education/groups", label: t("nav.groups"), icon: <UsersRound className={ic} />, perm: "education.groups.view", scoped: true },
     ],
+  },
+  {
+    title: t("nav.group_finance"),
+    workspace: "finance",
+    items: [{ id: "invoices", to: "/finance/invoices", label: t("nav.invoices"), icon: <Receipt className={ic} />, perm: "finance.invoices.view", scoped: true }],
   },
   {
     title: t("nav.group_staff"),

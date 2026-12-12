@@ -13,6 +13,8 @@ import { formatDateTime, formatPlainDate } from "@/lib/dates";
 import { toastError } from "@/lib/form";
 import { useDocumentTitle } from "@/lib/hooks";
 import { usePageAction } from "@/app/pageAction";
+import { StudentPayments } from "@/features/finance/StudentPayments";
+import { useFinCan } from "@/features/finance/common";
 import { CloseEnrollmentDialog } from "./CloseEnrollmentDialog";
 import { EduBadge, money, STUDENT_TRANSITIONS, useEduCan } from "./common";
 import { EnrollDrawer } from "./EnrollDrawer";
@@ -85,6 +87,7 @@ function StatusDialog({ id, current, open, onOpenChange }: { id: string; current
 export default function StudentDetailPage() {
   const { id = "" } = useParams();
   const can = useEduCan();
+  const canPayments = useFinCan().viewBalance;
   const q = useQuery({ queryKey: ["student", id], queryFn: () => educationApi.student(id) });
   useDocumentTitle(q.data?.full_name ?? t("nav.students"));
   const [enrolling, setEnrolling] = useState(false);
@@ -177,6 +180,7 @@ export default function StudentDetailPage() {
           </ul>
         )}
       </Card>
+      {canPayments && <StudentPayments studentId={s.id} enrollments={s.enrollments} />}
       <Card>
         <h2 className="px-5 pt-5 text-lg font-semibold">{t("edu.student.history")}</h2>
         {s.history.length === 0 ? (
