@@ -2,21 +2,26 @@
 выплаты и расчёт при увольнении не автоматизированы (пункт остаётся ручным)."""
 
 import datetime as dt
+import logging
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.accounts import services as accounts
+from apps.accounts.catalog import DIRECTOR, ROLE_RANK
 from apps.accounts.models import User
 from apps.accounts.scopes import can_act_on_user
 from apps.audit import services as audit
 from apps.common.exceptions import ApiError, conflict, permission_denied, validation_error
-from apps.organizations.models import Company, Department
+from apps.organizations.models import Company, Department, Organization
+from apps.workflow import services as workflow
+from apps.workflow.models import InstanceStatus, WorkflowAssignee
 
 from . import access
 from .access import require_org, require_run
 from .models import (
+    ApprovalStatus,
     AssigneeKind,
     ChecklistKind,
     ChecklistRun,
@@ -30,13 +35,17 @@ from .models import (
 )
 
 
+logger = logging.getLogger(__name__)
+
+
 def _soft_delete(obj, actor):
     obj.is_deleted, obj.deleted_at, obj.deleted_by = True, timezone.now(), actor
     obj.save(update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"])
 
 
 def _today():
-    return timezone.localdate()
+    """Дата в поясе организации: TIME_ZONE проекта - UTC."""
+    return timezone.localdate(timezone=Organization.objects.get_solo().tz)
 
 
 # ================================================================== должности
@@ -116,7 +125,11 @@ def update_position(actor, position, data):
         changes["is_active"] = [position.is_active, data["is_active"]]
         position.is_active = data["is_active"]
     if changes:
-        position.save()
+        try:
+            with transaction.atomic():
+                position.save()
+        except IntegrityError:
+            raise conflict("Такая должность уже есть.", code="position_exists")
         if "title" in changes:  # строка в профиле остаётся согласованной с названием должности
             position.profiles.update(position=position.title)
         audit.log("position.updated", position, actor, changes)
@@ -317,7 +330,7 @@ def start_run(actor, data):
     require_org(actor, f"hr.{kind}.create")
     user = (
         User.staff.filter(pk=data.get("user_id"), is_active=True)
-        .select_related("profile__department")
+        .select_related("role", "profile__department")
         .first()
     )
     if user is None:
@@ -327,12 +340,15 @@ def start_run(actor, data):
     if kind == ChecklistKind.OFFBOARDING:
         if user.pk == actor.pk:
             raise conflict("Нельзя запустить увольнение самого себя.", code="self_offboarding")
-        if not can_act_on_user(actor, user):
+        # HR не действует над учётками сам (ранги): увольнение согласует директор, поэтому цель - ниже директора
+        if not can_act_on_user(actor, user) and user.role.rank >= ROLE_RANK[DIRECTOR]:
             raise permission_denied()
         if ends_on is None:
             raise validation_error({"ends_on": ["Укажите последний рабочий день."]})
         if ends_on < _today():
             raise validation_error({"ends_on": ["Дата не может быть в прошлом."]})
+        if ends_on < starts_on:
+            raise validation_error({"ends_on": ["Дата ухода раньше начала процедуры."]})
         handover = _handover_target(user, data.get("handover_to_id"))
     elif data.get("ends_on") or data.get("handover_to_id"):
         raise validation_error({"ends_on": ["Дата ухода и передача задач относятся к увольнению."]})
@@ -374,7 +390,69 @@ def start_run(actor, data):
         for n, (title, who, blocking, action, offset) in enumerate(items, start=1)
     )
     audit.log("checklist_run.started", run, actor, {"kind": kind, "user": str(user.pk)})
+    if kind == ChecklistKind.OFFBOARDING:
+        _request_approval(actor, run)
     return run
+
+
+# ------------------------------------------------------------ согласование увольнения
+def _request_approval(actor, run):
+    """Кто сам вправе действовать над сотрудником, согласует запуском; иначе решает директор."""
+    if can_act_on_user(actor, run.user):
+        run.approval_status, run.approved_by = ApprovalStatus.APPROVED, actor
+    else:
+        instance = workflow.start(
+            "offboarding_approval",
+            object_type="checklist_run",
+            object_id=run.pk,
+            initiator=actor,
+            title=f"Увольнение: {run.user.full_name}",
+            context={"user_id": run.user_id, "ends_on": str(run.ends_on)},
+        )
+        if instance.status == InstanceStatus.FAILED:
+            raise conflict("Не найдены согласующие для увольнения.", code="no_approvers")
+        run.approval_status, run.workflow_instance_id = ApprovalStatus.PENDING, instance.pk
+    run.save(update_fields=["approval_status", "approved_by", "workflow_instance_id", "updated_at"])
+
+
+def _run_of(instance):
+    return (
+        ChecklistRun.all_objects.select_for_update(of=("self",))
+        .select_related("user__role", "user__profile")
+        .get(pk=instance.object_id)
+    )
+
+
+def on_offboarding_approved(instance):
+    run = _run_of(instance)
+    decision = (
+        WorkflowAssignee.objects.filter(step__instance=instance, decision="approved")
+        .select_related("user")
+        .order_by("-decided_at")
+        .first()
+    )
+    if run.user_id == decision.user_id or not can_act_on_user(decision.user, run.user):
+        raise permission_denied()
+    run.approval_status, run.approved_by = ApprovalStatus.APPROVED, decision.user
+    run.save(update_fields=["approval_status", "approved_by", "updated_at"])
+    audit.log("checklist_run.updated", run, decision.user, {"approval_status": ["pending", "approved"]})
+
+
+def on_offboarding_declined(instance):
+    """Отклонено, возвращено или отозвано: чек-лист отменяется, увольнение запускают заново."""
+    run = _run_of(instance)
+    if run.status != RunStatus.ACTIVE:
+        return
+    run.status = RunStatus.CANCELLED
+    run.save(update_fields=["status", "updated_at"])
+    audit.log("checklist_run.cancelled", run, None, {"kind": run.kind, "approval": instance.status})
+
+
+def register_handlers():
+    from apps.workflow.handlers import register_handler
+
+    register_handler("employees.offboarding.approved", on_offboarding_approved)
+    register_handler("employees.offboarding.declined", on_offboarding_declined)
 
 
 def _handover_target(user, handover_id):
@@ -387,7 +465,10 @@ def _handover_target(user, handover_id):
 
 
 def _locked_run(run):
-    return ChecklistRun.objects.select_for_update(of=("self",)).select_related("user__profile").get(pk=run.pk)
+    return access.get_or_404(
+        ChecklistRun.objects.select_for_update(of=("self",)).select_related("user__profile", "approved_by"),
+        run.pk,
+    )
 
 
 def _active(run):
@@ -401,8 +482,10 @@ def update_run(actor, run, data):
     require_run(actor, "update", run)
     _active(run)
     changes = {}
-    if run.kind == ChecklistKind.OFFBOARDING and run.access_revoked_at is None:
+    if run.kind == ChecklistKind.OFFBOARDING:
         if "ends_on" in data and data["ends_on"] != run.ends_on:
+            if run.access_revoked_at is not None:
+                raise conflict("Доступ уже отозван: дату ухода менять нельзя.", code="run_locked")
             if data["ends_on"] is None or data["ends_on"] < _today():
                 raise validation_error({"ends_on": ["Дата не может быть пустой или в прошлом."]})
             changes["ends_on"] = [str(run.ends_on), str(data["ends_on"])]
@@ -413,7 +496,7 @@ def update_run(actor, run, data):
                 changes["handover_to_id"] = [str(run.handover_to_id or ""), str(data["handover_to_id"] or "")]
                 run.handover_to = target
     elif {"ends_on", "handover_to_id"} & set(data):
-        raise conflict("Параметры ухода уже нельзя менять.", code="run_locked")
+        raise conflict("Параметры ухода есть только в увольнении.", code="wrong_kind")
     if "note" in data and (data["note"] or "") != run.note:
         changes["note"] = True
         run.note = (data["note"] or "")[:500]
@@ -446,7 +529,7 @@ def _open_tasks(user):
     return list(Task.objects.filter(assignee=user, status__in=ACTIVE_STATUSES).order_by("created_at"))
 
 
-def _handover_tasks(actor, run):
+def _handover_tasks(run):
     tasks = _open_tasks(run.user)
     if not tasks:
         return 0
@@ -460,7 +543,8 @@ def _handover_tasks(actor, run):
 
     for task in tasks:
         try:
-            task_services.assign_task(actor, task.pk, {"assignee_id": run.handover_to_id})
+            # задачей распоряжается её руководитель: передача идёт от имени согласовавшего увольнение
+            task_services.assign_task(run.approved_by, task.pk, {"assignee_id": run.handover_to_id})
         except ApiError as exc:
             raise conflict(
                 "Не удалось передать задачу: передайте её вручную или выберите другого сотрудника.",
@@ -475,32 +559,45 @@ def _mark_system_items(run, actor, actions):
     run.items.filter(action__in=actions, done_at__isnull=True).update(done_at=now, done_by=actor)
 
 
-def _revoke_access(actor, run, *, internal=False):
-    """Передача задач и деактивация учётной записи существующим сервисом accounts. Идемпотентно."""
+def _require_approved(run):
+    if run.approval_status != ApprovalStatus.APPROVED or run.approved_by is None:
+        raise conflict("Увольнение ещё не согласовано.", code="approval_required")
+
+
+def _handover(actor, run):
+    moved = _handover_tasks(run)
+    _mark_system_items(run, actor, [ItemAction.HANDOVER_TASKS])
+    return moved
+
+
+def _deactivate(actor, run):
+    """Отключение учётной записи существующим сервисом accounts. Идемпотентно. Ранги проверены при согласовании."""
+    _require_approved(run)
     if run.access_revoked_at is not None:
-        return False
-    if not internal:
-        if not can_act_on_user(actor, run.user):
-            raise permission_denied()
-    _handover_tasks(actor, run)
-    if run.user.is_active:
-        accounts.set_active(actor, run.user, False, reason="offboarding")
+        return
+    accounts.set_active(actor, run.user, False, reason="offboarding")
     run.access_revoked_at = timezone.now()
     run.save(update_fields=["access_revoked_at", "updated_at"])
-    _mark_system_items(run, actor, [ItemAction.REVOKE_ACCESS, ItemAction.HANDOVER_TASKS])
-    audit.log("checklist_run.access_revoked", run, actor, {"user": str(run.user_id)})
-    return True
+    _mark_system_items(run, actor, [ItemAction.REVOKE_ACCESS])
+    audit.log(
+        "checklist_run.access_revoked",
+        run,
+        actor,
+        {"user": str(run.user_id), "approved_by": str(run.approved_by_id)},
+    )
 
 
 @transaction.atomic
-def revoke_access(actor, run, *, internal=False):
+def revoke_access(actor, run):
     run = _locked_run(run)
-    if not internal:
-        require_run(actor, "update", run)
+    require_run(actor, "update", run)
     if run.kind != ChecklistKind.OFFBOARDING:
         raise conflict("Отзыв доступа есть только в увольнении.", code="wrong_kind")
     _active(run)
-    _revoke_access(actor, run, internal=internal)
+    _require_approved(run)
+    if run.access_revoked_at is None:
+        _handover(actor, run)
+        _deactivate(actor, run)
     return run
 
 
@@ -530,7 +627,9 @@ def complete_run(actor, run):
             details={"items": [i.title for i in pending]},
         )
     if run.kind == ChecklistKind.OFFBOARDING:
-        _revoke_access(actor, run)
+        _require_approved(run)
+        _handover(actor, run)  # и после отключения по сроку: задачи могли остаться непереданными
+        _deactivate(actor, run)
     run.status, run.completed_at = RunStatus.DONE, timezone.now()
     run.save(update_fields=["status", "completed_at", "updated_at"])
     audit.log("checklist_run.completed", run, actor, {"kind": run.kind, "user": str(run.user_id)})
@@ -546,6 +645,13 @@ def cancel_run(actor, run):
         raise conflict("Доступ уже отозван: отменить увольнение нельзя.", code="access_already_revoked")
     run.status = RunStatus.CANCELLED
     run.save(update_fields=["status", "updated_at"])
+    if run.approval_status == ApprovalStatus.PENDING:
+        try:
+            workflow.cancel(actor, run.workflow_instance_id, "Увольнение отменено")
+        except ApiError as exc:
+            if exc.status_code == 404:  # чужое согласование отзывает инициатор или директор
+                raise permission_denied()
+            raise
     audit.log("checklist_run.cancelled", run, actor, {"kind": run.kind})
     return run
 
@@ -561,21 +667,36 @@ def archive_run(actor, run):
     return run
 
 
+@transaction.atomic
+def _revoke_due(run):
+    run = _locked_run(run)
+    if run.status != RunStatus.ACTIVE or run.access_revoked_at is not None or run.ends_on > _today():
+        return False  # за время ожидания блокировки чек-лист закрыли или перенесли дату
+    try:
+        with transaction.atomic():
+            _handover(run.approved_by, run)
+    except ApiError as exc:
+        # непереданные задачи не оставляют уволенному доступ: пункт остаётся открытым до закрытия чек-листа
+        logger.warning("offboarding %s: задачи не переданы (%s)", run.pk, exc.code)
+    _deactivate(run.approved_by, run)
+    return True
+
+
 def process_due_offboarding():
-    """Beat: учётка отключается не позже `ends_on`, даже если пункты не закрыты (чек-лист остаётся активным)."""
+    """Beat: согласованное увольнение отключает учётку не позже `ends_on`, даже если пункты не закрыты
+    (чек-лист остаётся активным). Ошибка одного чек-листа не мешает остальным."""
     done = 0
     runs = ChecklistRun.objects.filter(
         kind=ChecklistKind.OFFBOARDING,
         status=RunStatus.ACTIVE,
+        approval_status=ApprovalStatus.APPROVED,
+        approved_by__isnull=False,
         access_revoked_at__isnull=True,
         ends_on__lte=_today(),
-    ).select_related("created_by")
+    )
     for run in runs:
-        if run.created_by is None or not run.created_by.is_active:
-            continue
         try:
-            revoke_access(run.created_by, run, internal=True)
-            done += 1
-        except ApiError:
-            continue  # например, не указан получатель задач: чек-лист остаётся в списке для HR
+            done += _revoke_due(run)
+        except Exception:
+            logger.exception("offboarding %s: доступ не отозван", run.pk)
     return done

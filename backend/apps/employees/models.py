@@ -136,6 +136,12 @@ class RunStatus(models.TextChoices):
     CANCELLED = "cancelled", "Отменён"
 
 
+class ApprovalStatus(models.TextChoices):
+    NONE = "", "Не требуется"
+    PENDING = "pending", "На согласовании"
+    APPROVED = "approved", "Согласовано"
+
+
 class ChecklistRun(_Base):
     template = models.ForeignKey(
         ChecklistTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="runs"
@@ -151,6 +157,14 @@ class ChecklistRun(_Base):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     note = models.CharField(max_length=500, blank=True, default="")
+    # увольнение: решение того, кто вправе действовать над учётной записью (ранги, can_act_on_user)
+    approval_status = models.CharField(
+        max_length=10, choices=ApprovalStatus.choices, blank=True, default=ApprovalStatus.NONE
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    workflow_instance_id = models.UUIDField(null=True, blank=True)
     access_revoked_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 

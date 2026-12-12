@@ -9,16 +9,18 @@ from apps.common.exceptions import not_found, permission_denied
 from .models import ChecklistKind, ChecklistRun, ChecklistTemplate, Position
 
 HR_MANAGER = "hr_manager"
-HEAD = "department_head"
 
 
 def _org_wide(ctx, code):
-    return ctx.is_org_wide or ctx.role_code == HR_MANAGER or ctx.branches_for(code) is None
+    """Основная роль hr_manager действует на всю организацию, но только своими правами (grants[0]):
+    право из назначения на отдел остаётся правом на отдел."""
+    own = ctx.role_code == HR_MANAGER and ctx.grants and code in ctx.grants[0].permissions
+    return ctx.is_org_wide or own or ctx.branches_for(code) is None
 
 
 def _departments(ctx, code):
-    """Отделы, которыми управляет начальник отдела."""
-    return set(ctx.managed) if ctx.role_code == HEAD else set()
+    """Управляемые отделы, где действует право (в том числе по назначению начальником или замом)."""
+    return {d for d in ctx.managed if ctx.has_perm_in(code, department_id=d)}
 
 
 def positions_for(user):
@@ -53,9 +55,9 @@ def runs_for(user):
             continue
         if _org_wide(ctx, code):
             q |= Q(kind=kind)
-        elif ctx.role_code == HEAD:
-            q |= Q(kind=kind, user__profile__department_id__in=_departments(ctx, code))
-        elif kind == ChecklistKind.ONBOARDING:
+            continue
+        q |= Q(kind=kind, user__profile__department_id__in=_departments(ctx, code))
+        if kind == ChecklistKind.ONBOARDING:
             q |= Q(kind=kind, user_id=user.pk)
     return ChecklistRun.objects.filter(q)
 
@@ -65,12 +67,12 @@ def can_act_on_run(user, code, run):
     ctx = get_access_context(user)
     if not ctx.has_perm(code):
         return False
+    if run.kind == ChecklistKind.OFFBOARDING and run.user_id == user.pk:
+        return False  # своё увольнение нельзя вести, отменить или отложить
     if _org_wide(ctx, code):
         return True
-    if ctx.role_code == HEAD:
-        dept = getattr(getattr(run.user, "profile", None), "department_id", None)
-        return dept in _departments(ctx, code)
-    return False
+    dept = getattr(getattr(run.user, "profile", None), "department_id", None)
+    return dept in _departments(ctx, code)
 
 
 def require_run(user, action, run):

@@ -16,7 +16,13 @@ from .hr_serializers import (
     TemplateCreateSerializer,
     TemplatePatchSerializer,
 )
-from .models import ChecklistTemplate
+from .models import ChecklistKind, ChecklistTemplate
+
+
+def _create_perm(request):
+    """Право по виду из тела; неверный вид отклонит сериализатор (400)."""
+    kind = request.data.get("kind") if isinstance(request.data, dict) else None
+    return HasScopedPerm(f"hr.{kind if kind in ChecklistKind.values else 'onboarding'}.create")()
 
 
 def _page(request, qs, payload):
@@ -69,6 +75,8 @@ def run_payload(r):
         "starts_on": r.starts_on,
         "ends_on": r.ends_on,
         "handover_to_id": r.handover_to_id,
+        "approval_status": r.approval_status or None,
+        "approved_by_id": r.approved_by_id,
         "access_revoked_at": r.access_revoked_at,
         "completed_at": r.completed_at,
         "note": r.note or None,
@@ -122,7 +130,7 @@ class PositionsView(APIView):
 
 class PositionDetailView(APIView):
     def get_permissions(self):
-        code = {"GET": "view", "PATCH": "update", "DELETE": "archive"}[self.request.method]
+        code = {"PATCH": "update", "DELETE": "archive"}.get(self.request.method, "view")
         return [HasScopedPerm(f"hr.positions.{code}")()]
 
     def _obj(self, request, pk):
@@ -174,7 +182,7 @@ class TemplatesView(APIView):
     def get_permissions(self):
         if self.request.method == "GET":
             return [HasScopedPerm("hr.onboarding.view")()]
-        return [HasScopedPerm(f"hr.{self.request.data.get('kind') or 'onboarding'}.create")()]
+        return [_create_perm(self.request)]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -225,7 +233,7 @@ class RunsView(APIView):
     def get_permissions(self):
         if self.request.method == "GET":
             return [HasScopedPerm("hr.onboarding.view")()]
-        return [HasScopedPerm(f"hr.{self.request.data.get('kind') or 'onboarding'}.create")()]
+        return [_create_perm(self.request)]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
