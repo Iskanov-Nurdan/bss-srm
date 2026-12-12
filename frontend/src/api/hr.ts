@@ -76,7 +76,36 @@ export interface ChecklistTemplate {
   items: ChecklistTemplateItem[];
 }
 
+export interface Position {
+  id: UUID;
+  title: string;
+  company_id: UUID | null;
+  department_id: UUID | null;
+  headcount: number;
+  filled: number;
+  note: string | null;
+  is_active: boolean;
+}
+export interface PositionWrite {
+  title: string;
+  company_id?: UUID;
+  department_id?: UUID;
+  headcount: number;
+  note: string;
+  is_active?: boolean;
+}
+
 export const hrApi = {
+  positions: (params: { department_id?: UUID; is_active?: boolean; page?: number; page_size?: number }) =>
+    get<Paginated<Position>>("/positions/", params),
+  createPosition: (body: PositionWrite) => post<Position>("/positions/", body),
+  patchPosition: (id: UUID, body: Partial<PositionWrite>) => patch<Position>(`/positions/${id}/`, body),
+  archivePosition: async (id: UUID) => {
+    await api.delete(`/positions/${id}/`);
+  },
+  assignPosition: (id: UUID, user_id: UUID) =>
+    post<Position & { warnings?: string[] }>(`/positions/${id}/assign/`, { user_id }),
+  unassignPosition: (id: UUID, user_id: UUID) => post<Position>(`/positions/${id}/unassign/`, { user_id }),
   runs: (params: { kind: ChecklistKind; status?: RunStatus; page?: number; page_size?: number }) =>
     get<Paginated<ChecklistRun>>("/checklist-runs/", params),
   run: (id: UUID) => get<ChecklistRun>(`/checklist-runs/${id}/`),

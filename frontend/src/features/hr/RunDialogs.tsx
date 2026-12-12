@@ -3,34 +3,16 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { hrApi, type ChecklistKind, type ChecklistRun, type ChecklistRunPatch } from "@/api/hr";
-import { isApiError, type ApiError } from "@/api/errors";
+import { isApiError } from "@/api/errors";
 import type { UserShort } from "@/api/types";
 import { UserIdPicker, UserPicker } from "@/components/UserPicker";
-import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { todayInTz, useOrgTz } from "@/lib/dates";
 import { toastError } from "@/lib/form";
 import { t } from "@/i18n";
 import { ActionError } from "./errors";
-
-const fieldError = (error: ApiError | null, name: string) => {
-  const v = error?.details[name];
-  return Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : undefined;
-};
-
-function Actions({ onClose, loading, disabled, submit, destructive }: { onClose: () => void; loading: boolean; disabled?: boolean; submit: string; destructive?: boolean }) {
-  return (
-    <div className="flex flex-col-reverse gap-2 pb-3 sm:flex-row sm:justify-end">
-      <Button variant="outline" onClick={onClose}>
-        {t("common.cancel")}
-      </Button>
-      <Button type="submit" variant={destructive ? "destructive" : "default"} loading={loading} disabled={disabled}>
-        {submit}
-      </Button>
-    </div>
-  );
-}
+import { Actions, fieldError } from "./form";
 
 /** Запуск чек-листа. Монтируется только открытым: состояние формы сбрасывается при закрытии. */
 export function StartRunDialog({ kind, canPickTemplate, onClose, onStarted }: { kind: ChecklistKind; canPickTemplate: boolean; onClose: () => void; onStarted: (run: ChecklistRun) => void }) {
