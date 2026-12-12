@@ -160,7 +160,7 @@ export default function EmployeeDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link to="/employees" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="/employees" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" aria-hidden />
         {t("nav.employees")}
       </Link>
@@ -208,9 +208,9 @@ export default function EmployeeDetailPage() {
           </div>
         )}
         {u.invite_pending && canManageUsers && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
             <Badge className="border-warning/40 bg-warning/10 text-warning">{t("emp.invite_pending")}</Badge>
-            <Button variant="outline" size="sm" loading={invite.isPending} onClick={() => invite.mutate()}>
+            <Button variant="outline" size="sm" className="h-auto min-h-11 max-w-full py-2 whitespace-normal md:min-h-9" loading={invite.isPending} onClick={() => invite.mutate()}>
               <Mail className="size-4" aria-hidden />
               {t("emp.invite_resend")}
             </Button>
