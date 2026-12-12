@@ -25,6 +25,7 @@ OBJECT_TYPES = [
     "course",
     "group",
     "enrollment",
+    "counterparty",
 ]
 
 ACTIONS = [
@@ -50,6 +51,7 @@ ACTIONS = [
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",
     "timesheet.exported",
     "overtime.decided", "swap.decided",
+    "counterparty.created", "counterparty.updated", "counterparty.archived", "counterparty.merged",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
 ]  # fmt: skip
 
@@ -79,6 +81,7 @@ _PREFIX_TYPE = {
     "course": "course",
     "group": "group",
     "enrollment": "enrollment",
+    "counterparty": "counterparty",
 }
 
 

@@ -8,6 +8,7 @@ EMPLOYEE = "employee"
 OBSERVER = "observer"
 EDUCATION_MANAGER = "education_manager"
 OPERATOR = "operator"
+SALES_MANAGER = "sales_manager"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -18,6 +19,7 @@ ROLES = [
     (OBSERVER, "Наблюдатель", "Чтение в своей области видимости", 10),
     (EDUCATION_MANAGER, "Менеджер по обучению", "Студенты, группы и зачисления своего филиала", 30),
     (OPERATOR, "Оператор", "Приём студентов и зачисления своего филиала", 15),
+    (SALES_MANAGER, "Менеджер по продажам", "Лиды, клиенты и сделки своего филиала; контрагенты", 25),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -65,6 +67,34 @@ PERMISSIONS = [
     ("education.groups.manage", "Управление группами", "Создание и изменение групп"),
     ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
     ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
+    # Контрагенты и продажи (docs/modules/legal/counterparties.md, docs/modules/crm)
+    ("legal.counterparties.view", "Просмотр контрагентов", "Единый справочник контрагентов"),
+    ("legal.counterparties.create", "Создание контрагентов", "Новый контрагент с проверкой ИНН"),
+    ("legal.counterparties.update", "Изменение контрагентов", "Реквизиты и признаки контрагента"),
+    ("legal.counterparties.archive", "Архивация и слияние контрагентов", "Архив и слияние дублей"),
+    ("crm.sales_pipeline.view", "Просмотр воронок", "Воронки и этапы продаж"),
+    ("crm.sales_pipeline.create", "Создание воронок", "Новая воронка с этапами"),
+    ("crm.sales_pipeline.update", "Изменение воронок", "Название, этапы, вероятности"),
+    ("crm.sales_pipeline.archive", "Архивация воронок", "Убрать воронку из работы"),
+    ("crm.leads.view", "Просмотр лидов", "Лиды своего филиала"),
+    ("crm.leads.create", "Создание лидов", "Приём обращений"),
+    ("crm.leads.update", "Изменение лидов", "Квалификация, назначение, конверсия"),
+    ("crm.leads.archive", "Архивация лидов", "Убрать лид из списков"),
+    ("crm.leads.export", "Экспорт лидов", "Выгрузка лидов"),
+    ("crm.contacts.view", "Просмотр контактов клиентов", "Контактные лица клиентов"),
+    ("crm.contacts.create", "Создание контактов клиентов", "Добавить контактное лицо"),
+    ("crm.contacts.update", "Изменение контактов клиентов", "Роль и основной контакт"),
+    ("crm.contacts.archive", "Архивация контактов клиентов", "Убрать контактное лицо"),
+    ("crm.customers.view", "Просмотр клиентов", "Карточки клиентов своего филиала"),
+    ("crm.customers.create", "Создание клиентов", "Новый клиент на базе контрагента"),
+    ("crm.customers.update", "Изменение клиентов", "Сегмент, ответственный, статус"),
+    ("crm.customers.archive", "Архивация клиентов", "Убрать клиента из списков"),
+    ("crm.customers.export", "Экспорт клиентов", "Выгрузка клиентов"),
+    ("crm.deals.view", "Просмотр сделок", "Сделки своего филиала"),
+    ("crm.deals.create", "Создание сделок", "Новая сделка в воронке"),
+    ("crm.deals.update", "Изменение сделок", "Данные, перенос по этапам, выигрыш, проигрыш"),
+    ("crm.deals.archive", "Архивация сделок", "Убрать сделку из списков"),
+    ("crm.deals.export", "Экспорт сделок", "Выгрузка сделок"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -107,4 +137,36 @@ DEFAULT_MATRIX = {
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
     "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "legal.counterparties.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR],
+    "legal.counterparties.create": [DIRECTOR, SALES_MANAGER],
+    "legal.counterparties.update": [DIRECTOR, SALES_MANAGER],
+    "legal.counterparties.archive": [DIRECTOR],
+    "crm.sales_pipeline.view": [DIRECTOR, DEPUTY, SALES_MANAGER],
+    "crm.sales_pipeline.create": [DIRECTOR],
+    "crm.sales_pipeline.update": [DIRECTOR, SALES_MANAGER],
+    "crm.sales_pipeline.archive": [DIRECTOR],
+    "crm.leads.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR, EDUCATION_MANAGER],
+    "crm.leads.create": [SALES_MANAGER, OPERATOR],
+    "crm.leads.update": [SALES_MANAGER, OPERATOR],
+    "crm.leads.archive": [SALES_MANAGER],
+    "crm.leads.export": [DIRECTOR, SALES_MANAGER],
+    "crm.contacts.view": [DIRECTOR, SALES_MANAGER, OPERATOR],
+    "crm.contacts.create": [SALES_MANAGER, OPERATOR],
+    "crm.contacts.update": [SALES_MANAGER, OPERATOR],
+    "crm.contacts.archive": [SALES_MANAGER],
+    "crm.customers.view": [DIRECTOR, DEPUTY, SALES_MANAGER],
+    "crm.customers.create": [SALES_MANAGER],
+    "crm.customers.update": [SALES_MANAGER],
+    "crm.customers.archive": [DIRECTOR],
+    "crm.customers.export": [DIRECTOR, SALES_MANAGER],
+    "crm.deals.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR],
+    "crm.deals.create": [SALES_MANAGER],
+    "crm.deals.update": [SALES_MANAGER],
+    "crm.deals.archive": [DIRECTOR],
+    "crm.deals.export": [DIRECTOR, SALES_MANAGER],
 }
+# Менеджер по продажам заводит людей и студентов (передача выигранной сделки в обучение).
+DEFAULT_MATRIX["platform.identity.view"].append(SALES_MANAGER)
+DEFAULT_MATRIX["platform.identity.create"].append(SALES_MANAGER)
+DEFAULT_MATRIX["education.students.create"].append(SALES_MANAGER)
+DEFAULT_MATRIX["education.courses.view"].append(SALES_MANAGER)
