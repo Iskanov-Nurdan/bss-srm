@@ -189,4 +189,7 @@ def materials_for(user):
     ctx = get_access_context(user)
     if not ctx.has_perm_anywhere(perm):
         return LearningMaterial.objects.none()
-    return LearningMaterial.objects.filter(Q(group__isnull=True) | _group_q(user, perm, "group__"))
+    in_groups = _group_q(user, perm, "group__")
+    if not in_groups:  # без ограничений; пустой Q() в объединении оставил бы только материалы курса
+        return LearningMaterial.objects.all()
+    return LearningMaterial.objects.filter(Q(group__isnull=True) | in_groups)
