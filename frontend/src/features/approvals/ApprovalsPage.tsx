@@ -85,7 +85,7 @@ function DueLabel({ item }: { item: ApprovalItem }) {
   return (
     <span className={cn("whitespace-nowrap tabular-nums", item.is_overdue && "font-medium text-destructive")}>
       {formatDateTime(item.due_at, tz)}
-      {item.is_overdue && <span className="ml-2 text-xs">{t("ap.overdue")}</span>}
+      {item.is_overdue && <span className="block text-xs">{t("ap.overdue")}</span>}
     </span>
   );
 }
@@ -94,7 +94,7 @@ function ApprovalList({ items, tab }: { items: ApprovalItem[]; tab: ApprovalTab 
   const tz = useOrgTz();
   return (
     <>
-      <Card className="max-md:hidden">
+      <Card className="max-xl:hidden">
         <TableWrap>
           <table className="w-full text-sm">
             <thead>
@@ -142,10 +142,10 @@ function ApprovalList({ items, tab }: { items: ApprovalItem[]; tab: ApprovalTab 
           </table>
         </TableWrap>
       </Card>
-      <ul className="space-y-3 md:hidden">
+      <ul className="space-y-3 xl:hidden">
         {items.map((it) => (
-          <li key={it.id}>
-            <Card className="space-y-2 p-4">
+          <li key={it.id} className="min-w-0">
+            <Card className="min-w-0 space-y-2 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <ApprovalInstanceBadge status={it.instance_status} />
                 {tab === "decided" && <DecisionBadge decision={it.my_decision} />}

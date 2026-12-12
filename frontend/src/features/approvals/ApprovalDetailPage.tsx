@@ -166,7 +166,7 @@ export default function ApprovalDetailPage() {
             <dt className="text-muted-foreground">{t("ap.col_due")}</dt>
             <dd>{card.due_at ? formatDateTime(card.due_at, tz) : t("ap.no_due")}</dd>
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-muted-foreground">{t("ap.col_initiator")}</dt>
             <dd>
               <UserChip user={card.initiator} />
@@ -250,7 +250,7 @@ function ContextList({ context }: { context: Record<string, unknown> }) {
     <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
       {entries.map(([k, v]) => (
         <div key={k}>
-          <dt className="text-muted-foreground">{t(`ap.ctx.${k}`)}</dt>
+          <dt className="text-muted-foreground">{codeLabel("ctx", k)}</dt>
           <dd className="break-words">{contextValue(v)}</dd>
         </div>
       ))}
@@ -282,12 +282,16 @@ function StepCard({ step }: { step: ApprovalStep }) {
             key={a.user.id}
             className="flex flex-col gap-1 rounded-md border p-3 text-sm sm:flex-row sm:items-start sm:justify-between"
           >
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <UserChip user={a.user} />
               {a.is_escalation && <span className="text-xs text-muted-foreground">{t("ap.escalation")}</span>}
-              {a.comment && <p className="whitespace-pre-line text-muted-foreground">{a.comment}</p>}
+              {a.comment && (
+                <p className="whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]">
+                  {a.comment}
+                </p>
+              )}
             </div>
-            <div className="flex flex-col items-start gap-1 sm:items-end">
+            <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
               {a.decision ? (
                 <DecisionBadge decision={a.decision} />
               ) : (

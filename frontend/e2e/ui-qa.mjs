@@ -252,6 +252,8 @@ const STATES = [
   { id: "document", url: "$doc" },
   { id: "calendar", url: "/calendar" },
   { id: "calendar-event-dialog", url: "/calendar", act: clickName(/Создать событие/) },
+  { id: "approvals", url: "/approvals" },
+  { id: "approvals-decided", url: "/approvals?tab=decided" },
   { id: "reports", url: "/reports" },
   { id: "notifications", url: "/notifications" },
   { id: "audit", url: "/audit" },

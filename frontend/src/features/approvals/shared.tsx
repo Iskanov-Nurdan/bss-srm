@@ -28,7 +28,7 @@ const STEP_TONE: Record<ApprovalStepStatus, string> = {
 };
 
 /** Коды движка → подписи; неизвестный код показывается как есть. */
-export function codeLabel(kind: "process" | "stepkey" | "event", code: string): string {
+export function codeLabel(kind: "process" | "stepkey" | "event" | "ctx", code: string): string {
   const key = `ap.${kind}.${code}`;
   const text = t(key);
   return text === key ? code : text;
