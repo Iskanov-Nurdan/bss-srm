@@ -1,6 +1,8 @@
 """Бизнес-логика рабочего времени. Все мутации - atomic; табель пересчитывается в той же транзакции."""
 
 import datetime as dt
+import hashlib
+import secrets
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q, Sum
@@ -22,6 +24,7 @@ from .models import (
     AbsenceRequest,
     AttendanceMark,
     Checkpoint,
+    CheckpointKiosk,
     DayStatus,
     MarkKind,
     MarkMethod,
@@ -115,6 +118,61 @@ def rotate_checkpoint_secret(actor, cp):
     cp.save(update_fields=["qr_secret", "updated_at"])
     audit.log("checkpoint.secret_rotated", cp, actor)
     return cp
+
+
+# ---------------------------------------------------------------- киоски
+KIOSKS_PER_CHECKPOINT = 10
+KIOSK_SEEN_EVERY = dt.timedelta(minutes=1)
+
+
+def _kiosk_hash(key):
+    # ключ - 256 случайных бит, поэтому медленный хеш, как для паролей, не нужен
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+@transaction.atomic
+def add_kiosk(actor, cp, name):
+    """Возвращает (киоск, ключ). Ключ виден только здесь: в БД остаётся хеш."""
+    cp = Checkpoint.objects.select_for_update().get(pk=cp.pk)
+    if cp.kiosks.filter(revoked_at__isnull=True).count() >= KIOSKS_PER_CHECKPOINT:
+        raise conflict(f"К точке можно подключить не больше {KIOSKS_PER_CHECKPOINT} экранов.")
+    key = secrets.token_urlsafe(32)
+    kiosk = CheckpointKiosk.objects.create(
+        checkpoint=cp, name=name, key_hash=_kiosk_hash(key), created_by=actor
+    )
+    audit.log("checkpoint.kiosk_added", cp, actor, {"kiosk": str(kiosk.pk), "name": name})
+    return kiosk, key
+
+
+@transaction.atomic
+def revoke_kiosk(actor, kiosk):
+    kiosk = CheckpointKiosk.objects.select_for_update().get(pk=kiosk.pk)
+    if kiosk.revoked_at is None:
+        kiosk.revoked_at = timezone.now()
+        kiosk.save(update_fields=["revoked_at", "updated_at"])
+        audit.log(
+            "checkpoint.kiosk_revoked",
+            kiosk.checkpoint,
+            actor,
+            {"kiosk": str(kiosk.pk), "name": kiosk.name},
+        )
+    return kiosk
+
+
+def kiosk_by_key(key):
+    """Действующий киоск по ключу или None."""
+    if not key or len(key) > 100:
+        return None
+    kiosk = (
+        CheckpointKiosk.objects.select_related("checkpoint__branch")
+        .filter(key_hash=_kiosk_hash(key), revoked_at__isnull=True)
+        .first()
+    )
+    if kiosk is not None:
+        now = timezone.now()
+        if kiosk.last_seen_at is None or now - kiosk.last_seen_at > KIOSK_SEEN_EVERY:
+            CheckpointKiosk.objects.filter(pk=kiosk.pk).update(last_seen_at=now)
+    return kiosk
 
 
 # ---------------------------------------------------------------- графики

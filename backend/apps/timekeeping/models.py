@@ -149,6 +149,23 @@ class Checkpoint(TimeStampedModel):
         self.qr_secret = _secret()
 
 
+class CheckpointKiosk(TimeStampedModel):
+    """Экран у входа: единственный получатель QR своей точки. Хранится только хеш ключа."""
+
+    checkpoint = models.ForeignKey(Checkpoint, on_delete=models.PROTECT, related_name="kiosks")
+    name = models.CharField(max_length=100)
+    key_hash = models.CharField(max_length=64, unique=True, editable=False)
+    created_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name="+")
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.checkpoint}: {self.name}"
+
+
 class MarkKind(models.TextChoices):
     IN = "in"
     OUT = "out"

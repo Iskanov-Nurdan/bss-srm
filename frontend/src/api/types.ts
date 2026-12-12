@@ -127,7 +127,6 @@ export const PERMISSION_CODES = [
   "dashboard.org",
   "companies.manage",
   "checkpoints.manage",
-  "checkpoints.display",
   "schedules.manage",
   "timesheet.view",
   "timesheet.manage",
@@ -214,6 +213,8 @@ export const AUDIT_ACTIONS = [
   "checkpoint.created",
   "checkpoint.updated",
   "checkpoint.secret_rotated",
+  "checkpoint.kiosk_added",
+  "checkpoint.kiosk_revoked",
   "schedule.created",
   "schedule.updated",
   "schedule.assigned",
@@ -305,6 +306,8 @@ export interface Me {
   department: DepartmentShort | null;
   role: { code: RoleCode; name: string };
   permissions: PermissionCode[];
+  /** Права только в части филиалов (§1.4): их учитывает useCanAnywhere. */
+  scoped_permissions?: PermissionCode[];
   role_rank: number;
   managed_department_ids: UUID[];
   supervised_department_ids: UUID[];

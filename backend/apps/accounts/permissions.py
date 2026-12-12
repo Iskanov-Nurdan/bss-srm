@@ -37,16 +37,25 @@ class IsActiveAuthenticated(BasePermission):
         return True
 
 
-def HasPerm(codename):
-    """Фабрика permission-класса: роль даёт codename."""
-
+def _perm_class(prefix, codename, check):
     class _HasPerm(IsActiveAuthenticated):
         def has_permission(self, request, view):
             if not super().has_permission(request, view):
                 return False
-            if not get_access_context(request.user).has_perm(codename):
+            if not check(get_access_context(request.user)):
                 raise permission_denied()
             return True
 
-    _HasPerm.__name__ = f"HasPerm_{codename.replace('.', '_')}"
+    _HasPerm.__name__ = f"{prefix}_{codename.replace('.', '_')}"
     return _HasPerm
+
+
+def HasPerm(codename):
+    """Фабрика permission-класса: роль даёт codename. Права, выданные только на филиал, не учитываются."""
+    return _perm_class("HasPerm", codename, lambda ctx: ctx.has_perm(codename))
+
+
+def HasScopedPerm(codename):
+    """Как HasPerm, но учитывает и назначения на филиал или компанию. Подключать только в модулях, где
+    сервис проверяет филиал записи (`has_perm_in`), иначе право одного филиала откроет всю организацию."""
+    return _perm_class("HasScopedPerm", codename, lambda ctx: ctx.has_perm_anywhere(codename))
