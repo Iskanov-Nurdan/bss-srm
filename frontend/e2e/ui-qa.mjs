@@ -289,7 +289,7 @@ const STATES = [
   } },
   { id: "workspace-switcher", url: "/tasks/all", act: async (page) => {
     const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
-    await b.click(); await sleep(500);
+    await b.waitFor({ timeout: 4000 }); await b.click({ timeout: 4000 }); await sleep(500);
   } },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
