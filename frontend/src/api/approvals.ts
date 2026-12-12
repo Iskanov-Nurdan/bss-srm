@@ -9,7 +9,8 @@ const post = async <R>(url: string, body: unknown = {}): Promise<R> => (await ap
 export type ApprovalTab = "pending" | "decided";
 export type ApprovalDecisionKind = "approved" | "rejected" | "returned";
 export type ApprovalStepStatus = "waiting" | "pending" | "approved" | "rejected" | "returned" | "skipped";
-export type ApprovalInstanceStatus = "running" | "approved" | "rejected" | "returned" | "cancelled" | "failed";
+export type ApprovalInstanceStatus =
+  "running" | "approved" | "rejected" | "returned" | "cancelled" | "failed";
 export type ApprovalAction = "approve" | "reject" | "return";
 
 export interface ApprovalItem {
@@ -78,5 +79,6 @@ export const approvalsApi = {
   list: (params: { tab: ApprovalTab; page: number; page_size?: number }) =>
     get<Paginated<ApprovalItem>>("/approvals/", params),
   get: (stepId: UUID) => get<ApprovalCard>(`/approvals/${stepId}/`),
-  decide: (stepId: UUID, body: ApprovalDecideBody) => post<ApprovalCard>(`/approvals/${stepId}/decide/`, body),
+  decide: (stepId: UUID, body: ApprovalDecideBody) =>
+    post<ApprovalCard>(`/approvals/${stepId}/decide/`, body),
 };

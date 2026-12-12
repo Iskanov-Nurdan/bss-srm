@@ -18,7 +18,7 @@ import { formatDateTime, useOrgTz } from "@/lib/dates";
 import { useDocumentTitle, useUrlState } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
-import { ApprovalInstanceBadge, DecisionBadge } from "./shared";
+import { ApprovalInstanceBadge, codeLabel, DecisionBadge } from "./shared";
 
 const PAGE_SIZE = 25;
 const TABS: ApprovalTab[] = ["pending", "decided"];
@@ -27,7 +27,9 @@ const DEFAULTS = { tab: "pending", page: "1" };
 export default function ApprovalsPage() {
   useDocumentTitle(t("ap.title"));
   const url = useUrlState(DEFAULTS);
-  const tab: ApprovalTab = TABS.includes(url.get("tab") as ApprovalTab) ? (url.get("tab") as ApprovalTab) : "pending";
+  const tab: ApprovalTab = TABS.includes(url.get("tab") as ApprovalTab)
+    ? (url.get("tab") as ApprovalTab)
+    : "pending";
   const page = Math.max(1, Number(url.get("page")) || 1);
   const q = useQuery({
     queryKey: ["approvals", tab, page],
@@ -111,7 +113,7 @@ function ApprovalList({ items, tab }: { items: ApprovalItem[]; tab: ApprovalTab 
                     <Link to={`/approvals/${it.id}`} className="font-medium text-primary hover:underline">
                       {it.title}
                     </Link>
-                    <div className="text-xs text-muted-foreground">{it.code}</div>
+                    <div className="text-xs text-muted-foreground">{codeLabel("process", it.code)}</div>
                   </td>
                   <td className={tdCls}>
                     <UserChip user={it.initiator} />
@@ -154,7 +156,7 @@ function ApprovalList({ items, tab }: { items: ApprovalItem[]; tab: ApprovalTab 
               >
                 {it.title}
               </Link>
-              <div className="text-xs text-muted-foreground">{it.code}</div>
+              <div className="text-xs text-muted-foreground">{codeLabel("process", it.code)}</div>
               <UserChip user={it.initiator} />
               <div className="text-sm">
                 <DueLabel item={it} />

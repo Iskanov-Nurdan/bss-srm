@@ -3,12 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ArrowLeft, Check, CornerUpLeft, X } from "lucide-react";
-import {
-  approvalsApi,
-  type ApprovalAction,
-  type ApprovalCard,
-  type ApprovalStep,
-} from "@/api/approvals";
+import { approvalsApi, type ApprovalAction, type ApprovalCard, type ApprovalStep } from "@/api/approvals";
 import { isApiError } from "@/api/errors";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -16,10 +11,10 @@ import { Field, Textarea } from "@/components/ui/form";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui/misc";
 import { UserChip } from "@/components/UserAvatar";
 import { toastError } from "@/lib/form";
-import { formatDateTime, useOrgTz } from "@/lib/dates";
+import { formatDateTime, formatPlainDate, useOrgTz } from "@/lib/dates";
 import { useDocumentTitle } from "@/lib/hooks";
 import { t } from "@/i18n";
-import { ApprovalInstanceBadge, DecisionBadge, StepStatusBadge } from "./shared";
+import { ApprovalInstanceBadge, codeLabel, DecisionBadge, StepStatusBadge } from "./shared";
 
 export default function ApprovalDetailPage() {
   const { id = "" } = useParams();
@@ -66,7 +61,10 @@ export default function ApprovalDetailPage() {
   });
 
   const back = (
-    <Link to="/approvals" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+    <Link
+      to="/approvals"
+      className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+    >
       <ArrowLeft className="size-4" aria-hidden />
       {t("ap.back")}
     </Link>
@@ -102,14 +100,15 @@ export default function ApprovalDetailPage() {
 
   const card = q.data;
   if (!card) return null;
-  const canDecide = card.permissions.can_decide && card.instance_status === "running" && card.step_status === "pending";
+  const canDecide =
+    card.permissions.can_decide && card.instance_status === "running" && card.step_status === "pending";
 
   return (
     <div className="space-y-4">
       {back}
       <PageHeader
         title={card.title}
-        description={`${card.code} · ${t("ap.col_initiator")}: ${card.initiator.full_name}`}
+        description={`${codeLabel("process", card.code)} · ${t("ap.col_initiator")}: ${card.initiator.full_name}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ApprovalInstanceBadge status={card.instance_status} />
@@ -119,7 +118,11 @@ export default function ApprovalDetailPage() {
 
       {canDecide && (
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-          <Button className="min-h-11" onClick={() => decide.mutate({ decision: "approve" })} disabled={decide.isPending}>
+          <Button
+            className="min-h-11"
+            onClick={() => decide.mutate({ decision: "approve" })}
+            disabled={decide.isPending}
+          >
             <Check className="size-4" aria-hidden />
             {t("ap.btn_approve")}
           </Button>
@@ -198,11 +201,14 @@ export default function ApprovalDetailPage() {
         ) : (
           <ol className="space-y-2 text-sm">
             {card.history.map((h) => (
-              <li key={h.id} className="flex flex-col gap-0.5 border-b pb-2 last:border-0 sm:flex-row sm:gap-3">
+              <li
+                key={h.id}
+                className="flex flex-col gap-0.5 border-b pb-2 last:border-0 sm:flex-row sm:gap-3"
+              >
                 <span className="tabular-nums text-muted-foreground sm:w-36 sm:shrink-0">
                   {formatDateTime(h.created_at, tz)}
                 </span>
-                <span className="font-medium">{h.event}</span>
+                <span className="font-medium">{codeLabel("event", h.event)}</span>
                 {h.actor && <UserChip user={h.actor} />}
               </li>
             ))}
@@ -219,21 +225,33 @@ export default function ApprovalDetailPage() {
           setDialog(null);
           setCommentError(undefined);
         }}
-        onSubmit={(comment) => decide.mutate({ decision: dialog === "reject" ? "reject" : "return", comment })}
+        onSubmit={(comment) =>
+          decide.mutate({ decision: dialog === "reject" ? "reject" : "return", comment })
+        }
       />
     </div>
   );
 }
 
+function contextValue(value: string | number | boolean): string {
+  if (typeof value === "boolean") return value ? t("ap.yes") : t("ap.no");
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? formatPlainDate(text) : text;
+}
+
+/** Служебные идентификаторы из context пользователю не нужны. */
 function ContextList({ context }: { context: Record<string, unknown> }) {
-  const entries = Object.entries(context).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v));
+  const entries = Object.entries(context).filter(
+    (e): e is [string, string | number | boolean] =>
+      !e[0].endsWith("_id") && ["string", "number", "boolean"].includes(typeof e[1]),
+  );
   if (!entries.length) return <p className="text-sm text-muted-foreground">{t("ap.no_context")}</p>;
   return (
     <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
       {entries.map(([k, v]) => (
         <div key={k}>
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="break-words">{String(v)}</dd>
+          <dt className="text-muted-foreground">{t(`ap.ctx.${k}`)}</dt>
+          <dd className="break-words">{contextValue(v)}</dd>
         </div>
       ))}
     </dl>
@@ -246,7 +264,7 @@ function StepCard({ step }: { step: ApprovalStep }) {
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{step.key}</span>
+          <span className="font-medium">{codeLabel("stepkey", step.key)}</span>
           <StepStatusBadge status={step.status} />
           {step.escalated_at && (
             <span className="text-xs text-muted-foreground">
@@ -270,8 +288,16 @@ function StepCard({ step }: { step: ApprovalStep }) {
               {a.comment && <p className="whitespace-pre-line text-muted-foreground">{a.comment}</p>}
             </div>
             <div className="flex flex-col items-start gap-1 sm:items-end">
-              {a.decision ? <DecisionBadge decision={a.decision} /> : <span className="text-muted-foreground">{t("ap.no_decision_yet")}</span>}
-              {a.decided_at && <span className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.decided_at, tz)}</span>}
+              {a.decision ? (
+                <DecisionBadge decision={a.decision} />
+              ) : (
+                <span className="text-muted-foreground">{t("ap.no_decision_yet")}</span>
+              )}
+              {a.decided_at && (
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {formatDateTime(a.decided_at, tz)}
+                </span>
+              )}
             </div>
           </li>
         ))}

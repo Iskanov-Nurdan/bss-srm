@@ -27,13 +27,24 @@ const STEP_TONE: Record<ApprovalStepStatus, string> = {
   skipped: "bg-muted text-muted-foreground",
 };
 
+/** Коды движка → подписи; неизвестный код показывается как есть. */
+export function codeLabel(kind: "process" | "stepkey" | "event", code: string): string {
+  const key = `ap.${kind}.${code}`;
+  const text = t(key);
+  return text === key ? code : text;
+}
+
 export function ApprovalInstanceBadge({ status }: { status: ApprovalInstanceStatus }) {
-  return <Badge className={cn("whitespace-nowrap", INSTANCE_TONE[status])}>{t(`ap.instance.${status}`)}</Badge>;
+  return (
+    <Badge className={cn("whitespace-nowrap", INSTANCE_TONE[status])}>{t(`ap.instance.${status}`)}</Badge>
+  );
 }
 
 export function DecisionBadge({ decision }: { decision: ApprovalDecisionKind | null }) {
   if (!decision) return <span className="text-sm text-muted-foreground">{t("ap.no_decision")}</span>;
-  return <Badge className={cn("whitespace-nowrap", DECISION_TONE[decision])}>{t(`ap.decision.${decision}`)}</Badge>;
+  return (
+    <Badge className={cn("whitespace-nowrap", DECISION_TONE[decision])}>{t(`ap.decision.${decision}`)}</Badge>
+  );
 }
 
 export function StepStatusBadge({ status }: { status: ApprovalStepStatus }) {

@@ -48,14 +48,20 @@ const card = (over: Partial<ApprovalCard> = {}): ApprovalCard => ({
       escalated_at: null,
       decided_at: null,
       assignees: [
-        { user: user({ full_name: "Главный Бухгалтер" }), decision: null, comment: null, decided_at: null, is_escalation: false },
+        {
+          user: user({ full_name: "Главный Бухгалтер" }),
+          decision: null,
+          comment: null,
+          decided_at: null,
+          is_escalation: false,
+        },
       ],
     },
   ],
   history: [
     {
       id: "h1",
-      event: "step.activated",
+      event: "step_activated",
       step_id: "s1",
       actor: null,
       data: {},
@@ -84,10 +90,24 @@ describe("Мои согласования: список", () => {
             count: 1,
             next: null,
             previous: null,
-            results: [item({ id: "s9", title: "Скидка по зачислению", my_decision: "approved", step_status: "approved", instance_status: "approved", my_decided_at: "2026-12-09T08:00:00Z" })],
+            results: [
+              item({
+                id: "s9",
+                title: "Скидка по зачислению",
+                my_decision: "approved",
+                step_status: "approved",
+                instance_status: "approved",
+                my_decided_at: "2026-12-09T08:00:00Z",
+              }),
+            ],
           });
         }
-        return HttpResponse.json({ count: 1, next: null, previous: null, results: [item({ is_overdue: true })] });
+        return HttpResponse.json({
+          count: 1,
+          next: null,
+          previous: null,
+          results: [item({ is_overdue: true })],
+        });
       }),
     );
     renderApp(<ApprovalsPage />, { route: "/approvals", path: "/approvals" });
@@ -102,12 +122,20 @@ describe("Мои согласования: список", () => {
   });
 
   it("пустое состояние и ошибка загрузки", async () => {
-    server.use(http.get(api("/approvals/"), () => HttpResponse.json({ count: 0, next: null, previous: null, results: [] })));
+    server.use(
+      http.get(api("/approvals/"), () =>
+        HttpResponse.json({ count: 0, next: null, previous: null, results: [] }),
+      ),
+    );
     const { unmount } = renderApp(<ApprovalsPage />, { route: "/approvals", path: "/approvals" });
     expect(await screen.findByText("Нет согласований, ждущих вашего решения")).toBeInTheDocument();
     unmount();
 
-    server.use(http.get(api("/approvals/"), () => HttpResponse.json(errorBody("server_error", "boom"), { status: 500 })));
+    server.use(
+      http.get(api("/approvals/"), () =>
+        HttpResponse.json(errorBody("server_error", "boom"), { status: 500 }),
+      ),
+    );
     renderApp(<ApprovalsPage />, { route: "/approvals", path: "/approvals" });
     expect(await screen.findByRole("button", { name: "Повторить" })).toBeInTheDocument();
   });
@@ -120,7 +148,14 @@ describe("Мои согласования: карточка и решения", 
       http.get(api("/approvals/s1/"), () => HttpResponse.json(card())),
       http.post(api("/approvals/s1/decide/"), async ({ request }) => {
         sent.push(await request.json());
-        return HttpResponse.json(card({ permissions: { can_decide: false }, my_decision: "rejected", instance_status: "rejected", step_status: "rejected" }));
+        return HttpResponse.json(
+          card({
+            permissions: { can_decide: false },
+            my_decision: "rejected",
+            instance_status: "rejected",
+            step_status: "rejected",
+          }),
+        );
       }),
     );
     renderApp(<ApprovalDetailPage />, { route: "/approvals/s1", path: "/approvals/:id" });
@@ -154,11 +189,37 @@ describe("Мои согласования: карточка и решения", 
     await userEvent.click(await screen.findByRole("button", { name: "Согласовать" }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("Решение уже принято"));
     await waitFor(() => expect(getCount).toBeGreaterThanOrEqual(2));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Согласовать" })).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Согласовать" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("увольнение показывается понятно и не ведёт на объект", async () => {
+    server.use(
+      http.get(api("/approvals/s1/"), () =>
+        HttpResponse.json(
+          card({
+            code: "offboarding_approval",
+            title: "Увольнение: Иванов Иван",
+            object_type: "checklist_run",
+            context: { user_id: "u-secret", ends_on: "2026-12-31" },
+          }),
+        ),
+      ),
+    );
+    renderApp(<ApprovalDetailPage />, { route: "/approvals/s1", path: "/approvals/:id" });
+    expect(await screen.findByRole("heading", { name: "Увольнение: Иванов Иван" })).toBeInTheDocument();
+    expect(screen.getByText(/Согласование увольнения/)).toBeInTheDocument();
+    expect(screen.getByText("31.12.2026")).toBeInTheDocument();
+    expect(screen.getByText("Шаг начат")).toBeInTheDocument();
+    expect(screen.queryByText("u-secret")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/approvals"]);
   });
 
   it("скрывает кнопки решений, если нет права can_decide", async () => {
-    server.use(http.get(api("/approvals/s1/"), () => HttpResponse.json(card({ permissions: { can_decide: false } }))));
+    server.use(
+      http.get(api("/approvals/s1/"), () => HttpResponse.json(card({ permissions: { can_decide: false } }))),
+    );
     renderApp(<ApprovalDetailPage />, { route: "/approvals/s1", path: "/approvals/:id" });
     expect(await screen.findByRole("heading", { name: "Шаги согласования" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Согласовать" })).not.toBeInTheDocument();
@@ -167,12 +228,16 @@ describe("Мои согласования: карточка и решения", 
   });
 
   it("404 и 403 при открытии карточки показывают понятное состояние", async () => {
-    server.use(http.get(api("/approvals/s1/"), () => HttpResponse.json(errorBody("not_found", "x"), { status: 404 })));
+    server.use(
+      http.get(api("/approvals/s1/"), () => HttpResponse.json(errorBody("not_found", "x"), { status: 404 })),
+    );
     const { unmount } = renderApp(<ApprovalDetailPage />, { route: "/approvals/s1", path: "/approvals/:id" });
     expect(await screen.findByText("Согласование не найдено")).toBeInTheDocument();
     unmount();
 
-    server.use(http.get(api("/approvals/s1/"), () => HttpResponse.json(errorBody("forbidden", "x"), { status: 403 })));
+    server.use(
+      http.get(api("/approvals/s1/"), () => HttpResponse.json(errorBody("forbidden", "x"), { status: 403 })),
+    );
     renderApp(<ApprovalDetailPage />, { route: "/approvals/s1", path: "/approvals/:id" });
     expect(await screen.findByText("Нет доступа к этому согласованию")).toBeInTheDocument();
   });
