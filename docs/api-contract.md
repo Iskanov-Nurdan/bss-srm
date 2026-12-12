@@ -1457,3 +1457,78 @@ VacationBalance { year; entitled_days; is_default /*нет записи - 28 д�
 Новые AuditAction: `absence.created`, `absence.decided`, `absence.cancelled`, `absence.balance_updated`; AuditObjectType `absence`.
 
 Итого раздел 16 добавляет **54** REST-эндпоинта (всего 133).
+
+---
+
+## 17. Продажи и контрагенты
+
+Контрагенты (`legal`) — единый справочник для всей организации: область задаёт право, не филиал. Продажи (`crm`) видны по филиалам (OQ-02): роль видит записи только тех филиалов, где у неё есть право; чужая запись — `404`, видимая без права на действие — `403`. Воронка без `branch_id` общая для организации (видна всем с правом просмотра, менять её может только роль с правом на всю организацию). Деньги — `Decimal` строкой, валюта `KGS`. Роль `sales_manager` (ранг 25) добавлена в каталог. Частичная реализация: публичная форма `POST /public/leads/`, уведомления `lead_assigned`, `deal_won`, `deal_stale`, экспорт и аналитика не реализованы.
+
+### 17.1 Контрагенты
+
+**Counterparty**: `{ id, kind (company|person), person_id, name, legal_name, inn, address, bank_details, is_supplier, is_customer, is_active, created_at }`. `inn` — 10–14 цифр, уникален среди неархивных (`null` и пустая строка не конфликтуют).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/counterparties/` | `legal.counterparties.view` | список; `search` (название, юр. название, начало ИНН), `inn`, `kind`, `is_supplier`, `is_customer`, `is_active`, `ordering` (`name`, `created_at`) |
+| POST | `/counterparties/` | `.create` | `{kind, name?, inn?, ...}`; для `person` — `person_id` или `person: {...}` (+ `force`), имя по умолчанию — ФИО; `409 inn_exists` (`details.counterparty_id`), `409 counterparty_exists`, `409 possible_duplicate` |
+| GET/PATCH | `/counterparties/{id}/` | `.view` / `.update` | карточка / изменение (`kind` и `person_id` не меняются) |
+| DELETE | `/counterparties/{id}/` | `.archive` | в архив, ИНН освобождается; `409`, если есть связанные записи (клиент и т.п.) |
+| POST | `/counterparties/{id}/merge/` | `.archive` | `{target_id}`: ссылки переносятся на целевого, пустые реквизиты и флаги дополняются, источник архивируется (`merged_into`); `409 kind_mismatch`, `409`, если у обоих есть запись одного типа (например клиент) |
+
+Модули регистрируют свои ссылки на контрагента в `apps.legal.references.register_counterparty_reference` — слияние и архив учитывают их все. Аудит: `counterparty.created|updated|archived|merged`. Права по умолчанию: `director` — все; `sales_manager` — просмотр, создание, изменение; `deputy_director`, `operator` — просмотр.
+
+### 17.2 Воронки
+
+**Pipeline**: `{ id, title, kind (education|b2b), is_active, branch_id, stages: [{id, title, order, probability, is_won, is_lost}] }`; в карточке дополнительно `stages[].deals` и `stats: {deals, open, won, lost, win_rate}` (`win_rate` = won / (won + lost) или `null`).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/pipelines/` | `crm.sales_pipeline.view` | список; `kind`, `is_active`, `branch` |
+| POST | `/pipelines/` | `.create` | `{title, kind?, branch_id?, stages: [{title, probability?, is_won?, is_lost?}]}` |
+| GET/PATCH/DELETE | `/pipelines/{id}/` | view / `.update` / `.archive` | `PATCH`: `title`, `is_active`, `stages` (полный список; этапы с `id` обновляются, без `id` создаются, отсутствующие рабочие — удаляются) |
+
+Этапы: ровно один `is_won` (вероятность 100) и один `is_lost` (0), хотя бы один рабочий; порядок — рабочие в заданном порядке, затем выигрыш и проигрыш. Тип этапа менять и финальные этапы удалять нельзя (`400`). `409 stage_in_use` — на этапе есть сделки; `409 pipeline_in_use` — в воронке есть сделки. Аудит: `pipeline.*`.
+
+### 17.3 Лиды
+
+**Lead**: `{ id, person_id, raw_name, raw_phone, raw_email, source, interest, owner: {id, full_name}, status, disqualify_reason, converted_deal_id, branch: {id, name}, created_at }`. Статусы: `new→contacted|qualified|disqualified`, `contacted→qualified|disqualified`, `qualified→disqualified`; `converted` ставится только конверсией, `converted` и `disqualified` закрыты (`409 lead_closed`).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/leads/` | `crm.leads.view` | список; `status`, `branch`, `owner`, `source`, `search` (имя, email, интерес; строка из цифр — телефон в любом написании), `ordering` (`created_at`, `name`) |
+| POST | `/leads/` | `.create` | `{branch_id, source, raw_name?, raw_phone?, raw_email?, interest?, owner_id?, person_id?, force?}`; нужен хотя бы один контакт или имя; владелец по умолчанию — автор; `409 possible_duplicate` (`details.lead_ids`, `details.person_ids`) при том же телефоне у открытого лида |
+| GET/PATCH/DELETE | `/leads/{id}/` | view / `.update` / `.archive` | `PATCH`: поля лида, `owner_id` (назначение), `status` (`disqualify_reason` обязателен при `disqualified`); `409 invalid_transition` (`details.allowed`) |
+| POST | `/leads/{id}/convert/` | `crm.leads.update` + `crm.customers.create` + `crm.deals.create` | `{pipeline_id?, person_id?, counterparty_id?, course_id?, title?, amount?, force?}` → `{lead, deal, customer_id}`; одной транзакцией: Person (из `raw_name` «Фамилия Имя …», с поиском дублей: `409 possible_duplicate` → повторить с `person_id` или `force`), Counterparty (`person`), Customer, Deal на первом рабочем этапе; воронка по умолчанию — первая активная воронка филиала, иначе общая (`409 no_pipeline`); `409 already_converted`, `409 customer_other_branch` |
+
+Аудит: `lead.created|updated|status_changed|converted|archived`.
+
+### 17.4 Клиенты и контакты
+
+**Customer**: `{ id, counterparty: {id, name, inn, kind}, owner, segment, since, status (prospect|active|inactive), branch, open_deals, created_at }`; в карточке добавляются реквизиты контрагента (`legal_name`, `address`, `bank_details`), `contacts`, `deals`. Отклонение от схемы БД: у клиента добавлено `branch_id` (область «свой филиал»).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/customers/` | `crm.customers.view` | список; `status`, `segment`, `branch`, `owner`, `search` (название, юр. название, начало ИНН), `ordering` (`name`, `created_at`) |
+| POST | `/customers/` | `.create` | `{counterparty_id, branch_id, owner_id?, segment?, since?, status?}`; один клиент на контрагента: `409 customer_exists` |
+| GET/PATCH/DELETE | `/customers/{id}/` | view / `.update` / `.archive` | статусы `prospect→active`, `active↔inactive` (`409 invalid_transition`); архив — `409 customer_in_use`, если есть открытые сделки |
+| GET | `/customer-contacts/` | `crm.contacts.view` | список; `customer` |
+| POST | `/customer-contacts/` | `.create` | `{customer_id, person_id \| person: {...}, role?, is_primary?, force?}`; контакт — это Person (`409 possible_duplicate`, `409 contact_exists`); первый контакт — основной; область по праву на контакты |
+| GET/PATCH/DELETE | `/customer-contacts/{id}/` | view / `.update` / `.archive` | `PATCH`: `role`, `is_primary` (основной — один на клиента) |
+
+Финансовые суммы в карточке клиента не отдаются (модуль финансов не подключён). Аудит: `customer.*`, `customer_contact.*`.
+
+### 17.5 Сделки
+
+**Deal**: `{ id, number (D-000001), title, pipeline: {id, title}, stage: {id, title, probability, is_won, is_lost}, customer: {id, name}, amount, currency, owner, expected_close, closed_at, lost_reason, course_id, student_person_id, student_id, branch_id, version, created_at }`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/deals/` | `crm.deals.view` | список (+ `total_amount` по фильтру); `pipeline`, `stage`, `customer`, `owner`, `branch`, `state` (`open\|won\|lost`), `search` (название, номер, клиент), `ordering` (`created_at`, `amount`, `expected_close`) |
+| POST | `/deals/` | `.create` | `{customer_id, title, pipeline_id?, amount?, currency?, owner_id?, expected_close?, course_id?, student_person_id?}`; филиал — клиента; сделка встаёт на первый рабочий этап; при `amount` 0 и курсе берётся цена курса |
+| GET/PATCH/DELETE | `/deals/{id}/` | view / `.update` / `.archive` | `PATCH` требует `version`; закрытую сделку менять нельзя (`409 deal_closed`); выигранную архивировать нельзя |
+| POST | `/deals/{id}/move/` | `.update` | `{stage_id, version}`; `409 version_conflict` (`details.version` — актуальная); в финальные этапы — `409 final_stage` |
+| POST | `/deals/{id}/win/` | `.update` | `{version?, group_id?}`; идемпотентно (повтор возвращает ту же сделку без побочных эффектов) |
+| POST | `/deals/{id}/lose/` | `.update` | `{reason, version?}` |
+
+Выигрыш: если у сделки есть `course_id` и `student_person_id`, студент создаётся только вызовом `apps.education.services.create_student` (уже существующий студент этого лица подхватывается), а с `group_id` (группа того же курса) — ещё и зачисление `education.services.enroll` с ценой сделки; ошибки обучения (`group_full` и т.д.) откатывают всю операцию. Клиент становится `active`. Менеджеру по продажам для этого выданы `platform.identity.view|create`, `education.students.create`, `education.courses.view`, `education.enrollments.manage`. Аудит: `deal.created|updated|moved|won|lost|archived`.

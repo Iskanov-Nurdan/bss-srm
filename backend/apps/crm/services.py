@@ -514,9 +514,10 @@ def _clear_primary(customer, except_pk=None):
 @transaction.atomic
 def create_contact(actor, data):
     customer = (
-        access.get_or_404(access.customers_for(actor).select_for_update(), data.get("customer_id"))
-        if data.get("customer_id")
-        else None
+        access.customers_for_contacts(actor, "crm.contacts.create")
+        .select_for_update()
+        .filter(pk=data.get("customer_id"))
+        .first()
     )
     if customer is None:
         raise validation_error({"customer_id": ["Клиент не найден."]})

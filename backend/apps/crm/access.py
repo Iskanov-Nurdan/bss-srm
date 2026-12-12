@@ -54,3 +54,8 @@ def get_or_404(qs, pk):
     if obj is None:
         raise not_found()
     return obj
+
+
+def customers_for_contacts(user, code):
+    """Клиенты, к которым пользователь вправе добавлять контакты: область задаёт право на контакты, не на клиентов."""
+    return _scoped(Customer.objects.all(), user, code, "branch_id")
