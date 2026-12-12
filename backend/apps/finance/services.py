@@ -374,6 +374,12 @@ def transfer(actor, data):
         actor, data.get("from_account_id"), "finance.transactions.approve", "from_account_id"
     )
     dst = _visible_account(actor, data.get("to_account_id"), "finance.transactions.approve", "to_account_id")
+    if src.company_id != dst.company_id:
+        raise conflict(
+            "Перевод между разными компаниями не поддерживается.",
+            "cross_company_transfer",
+            {"to_account_id": ["Счета принадлежат разным компаниям."]},
+        )
     group = uuid.uuid4()
     with transaction.atomic():
         legs = []
@@ -433,6 +439,13 @@ def _person(person_id, field="payer_id"):
     return person
 
 
+def _paid_at(value):
+    value = value or timezone.now()
+    if value > timezone.now() + dt.timedelta(minutes=5):
+        raise validation_error({"paid_at": ["Дата платежа не может быть в будущем."]})
+    return value
+
+
 def create_payment(actor, data):
     acc = _visible_account(actor, data.get("account_id"), "finance.payments.create")
     ext = (data.get("external_ref") or "").strip() or None
@@ -442,9 +455,7 @@ def create_payment(actor, data):
     payer_name = (data.get("payer_name") or "").strip()
     if payer is None and not payer_name:
         raise validation_error({"payer_name": ["Укажите плательщика."]})
-    paid_at = data.get("paid_at") or timezone.now()
-    if paid_at > timezone.now() + dt.timedelta(minutes=5):
-        raise validation_error({"paid_at": ["Дата платежа не может быть в будущем."]})
+    paid_at = _paid_at(data.get("paid_at"))
     amount = money(data.get("amount"))
     try:
         with transaction.atomic():
@@ -485,9 +496,10 @@ def update_payment(actor, pk, data):
             raise conflict("Проведённый платёж изменить нельзя: используйте сторно.", "immutable_record")
         if "amount" in data:
             p.amount = money(data["amount"])
-        for f in ("method", "paid_at"):
-            if f in data:
-                setattr(p, f, data[f])
+        if "method" in data:
+            p.method = data["method"]
+        if "paid_at" in data:
+            p.paid_at = _paid_at(data["paid_at"])
         if "comment" in data:
             p.comment = (data["comment"] or "")[:500]
         if "payer_id" in data:
@@ -534,6 +546,7 @@ def _allocate(actor, payment, items):
         path = f"allocations.{i}.invoice_id"
         if inv is None or not ctx.has_perm_in("finance.invoices.view", branch_id=inv.branch_id):
             raise validation_error({path: ["Счёт не найден."]})
+        access.require(actor, "finance.payments.update", inv.branch_id)  # право и в филиале счёта
         if inv.company_id != payment.company_id or inv.direction != wanted_direction:
             raise validation_error({path: ["Счёт не подходит к платежу (компания или направление)."]})
         if inv.status not in OPEN_INVOICE:
@@ -555,17 +568,9 @@ def _allocate(actor, payment, items):
     result = []
     for iid in ids:
         inv = invoices[str(iid)]
-        row = PaymentAllocation.objects.filter(payment=payment, invoice=inv).first()
-        if row is None:
-            row = PaymentAllocation.objects.create(
-                payment=payment, invoice=inv, amount=wanted[iid], created_by=actor
-            )
-        elif row.reversed_at is None:
-            row.amount = q2(row.amount + wanted[iid])
-            row.save(update_fields=["amount"])
-        else:
-            row.amount, row.reversed_at = wanted[iid], None
-            row.save(update_fields=["amount", "reversed_at"])
+        row = PaymentAllocation.objects.create(
+            payment=payment, invoice=inv, amount=wanted[iid], created_by=actor
+        )
         _refresh_invoice(inv)
         result.append(row)
     audit.log(
@@ -669,7 +674,27 @@ def reverse_payment(actor, pk, reason):
 
 
 # ================================================================== счета
-def _build_lines(raw):
+def _line_enrollment(actor, enrollment_id, branch_id, student_id, index):
+    """Зачисление строки: существует, видно пользователю, из филиала (и студента) счёта; иначе 400, не 500."""
+    if not enrollment_id:
+        return None
+    path = f"lines.{index}.enrollment_id"
+    found = (
+        access.enrollments_for(actor, "finance.invoices.create")
+        .filter(pk=enrollment_id)
+        .select_related("student")
+        .first()
+        if actor is not None
+        else None
+    )
+    if found is None or (branch_id and found.student.branch_id != branch_id):
+        raise validation_error({path: ["Зачисление не найдено."]})
+    if student_id and found.student_id != student_id:
+        raise validation_error({path: ["Зачисление относится к другому студенту."]})
+    return found.pk
+
+
+def _build_lines(raw, actor=None, branch_id=None, student_id=None):
     if not raw:
         raise validation_error({"lines": ["Добавьте хотя бы одну строку."]})
     lines, total = [], ZERO
@@ -689,6 +714,7 @@ def _build_lines(raw):
         if amount < 0:
             raise validation_error({f"lines.{i}.discount": ["Скидка больше суммы строки."]})
         cat = _category_for("in", ln.get("category_id")) if ln.get("category_id") else None
+        enrollment_id = _line_enrollment(actor, ln.get("enrollment_id"), branch_id, student_id, i)
         lines.append(
             dict(
                 title=title[:255],
@@ -697,7 +723,7 @@ def _build_lines(raw):
                 discount=discount,
                 amount=amount,
                 category=cat,
-                enrollment_id=ln.get("enrollment_id"),
+                enrollment_id=enrollment_id,
             )
         )
         total += amount
@@ -738,7 +764,13 @@ def create_invoice(actor, data, *, _lines=None, _issue=False):
     branch = _branch_for(company, branch_id)
     access.require(actor, "finance.invoices.create", branch.pk if branch else None)
     person, party = _invoice_party(data, student)
-    lines, total = _lines if _lines else _build_lines(data.get("lines"))
+    lines, total = (
+        _lines
+        if _lines
+        else _build_lines(
+            data.get("lines"), actor, branch.pk if branch else None, student.pk if student else None
+        )
+    )
     if total <= 0:
         raise validation_error({"lines": ["Сумма счёта должна быть больше нуля."]})
     with transaction.atomic():
@@ -771,7 +803,7 @@ def update_invoice(actor, pk, data):
         if "person_id" in data:
             inv.person = _person(data["person_id"], "person_id")
         if "lines" in data:
-            lines, total = _build_lines(data["lines"])
+            lines, total = _build_lines(data["lines"], actor, inv.branch_id, inv.student_id)
             if total <= 0:
                 raise validation_error({"lines": ["Сумма счёта должна быть больше нуля."]})
             inv.lines.all().delete()
@@ -898,6 +930,8 @@ def create_charge_schedule(actor, enrollment_id, installments, first_due_on):
         if first_due_on < _today():
             raise validation_error({"first_due_on": ["Срок первого платежа не может быть в прошлом."]})
         base = q2(enrollment.price / installments)
+        if base <= 0:
+            raise validation_error({"installments": ["Слишком много платежей для такой суммы."]})
         invoices = []
         for n in range(installments):
             amount = base if n < installments - 1 else q2(enrollment.price - base * (installments - 1))

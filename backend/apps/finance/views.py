@@ -1,6 +1,6 @@
 import html
 
-from django.db.models import Q
+from django.db.models import Case, DecimalField, F, Q, Sum, When
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
@@ -15,7 +15,7 @@ from apps.common.pagination import StandardPagination
 from . import access, services
 from . import serializers as sz
 from .models import FinCategory, Invoice, Payment
-from .money import s
+from .money import q2, s
 
 
 def _perm(request, read, write, methods=("GET",)):
@@ -48,6 +48,13 @@ def _filter(request, qs, params):
 
 
 # ------------------------------------------------------------------ payloads
+def _balance(a):
+    annotated = getattr(a, "tx_total", None)
+    if annotated is None and not hasattr(a, "tx_total"):
+        return services.account_balance(a)
+    return q2(a.opening_balance + (annotated or services.ZERO))
+
+
 def account_payload(a):
     return {
         "id": a.pk,
@@ -58,7 +65,7 @@ def account_payload(a):
         "currency": a.currency,
         "number": a.number or None,
         "opening_balance": s(a.opening_balance),
-        "balance": s(services.account_balance(a)),
+        "balance": s(_balance(a)),
         "is_active": a.is_active,
         "created_at": a.created_at,
     }
@@ -181,6 +188,16 @@ class AccountsView(APIView):
         qs = _filter(request, qs, {"company": "company_id", "branch": "branch_id", "kind": "kind"})
         if request.query_params.get("is_active") in ("true", "false"):
             qs = qs.filter(is_active=request.query_params["is_active"] == "true")
+        qs = qs.annotate(
+            tx_total=Sum(
+                Case(
+                    When(transactions__direction="in", then=F("transactions__amount")),
+                    default=-F("transactions__amount"),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
+                ),
+                filter=Q(transactions__status__in=["posted", "reversed"]),
+            )
+        )
         return _paged(request, qs.order_by("company_id", "name", "id"), account_payload)
 
     @extend_schema(request=sz.AccountCreateSerializer, responses={201: dict})
@@ -509,9 +526,13 @@ class PaymentAllocateView(APIView):
     @extend_schema(request=sz.AllocateSerializer, responses={200: dict})
     def post(self, request, pk):
         d = _body(sz.AllocateSerializer, request)
-        return _payment_response(
-            services.allocate_payment(request.user, pk, [dict(a) for a in d["allocations"]])
-        )
+
+        def handler():
+            return _payment_response(
+                services.allocate_payment(request.user, pk, [dict(a) for a in d["allocations"]])
+            )
+
+        return run_idempotent(request, f"payment-allocate-{pk}", handler, required=True)
 
 
 class PaymentReverseView(APIView):
