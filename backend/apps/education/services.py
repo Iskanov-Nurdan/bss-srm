@@ -4,7 +4,6 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from apps.accounts.scopes import get_access_context
 from apps.audit import services as audit
 from apps.common.exceptions import conflict, permission_denied, validation_error
 from apps.directory import services as directory
@@ -22,6 +21,7 @@ from .models import (
     StudentStatus,
     StudentStatusHistory,
 )
+from .permissions import has_perm_anywhere
 
 S = StudentStatus
 STUDENT_TRANSITIONS = {
@@ -71,7 +71,7 @@ def create_student(actor, data):
                 details={"person_id": str(person.pk)},
             )
     else:
-        if not get_access_context(actor).has_perm("platform.identity.create"):
+        if not has_perm_anywhere(actor, "platform.identity.create"):
             raise permission_denied()
         person_data = data.get("person")
         if not person_data:

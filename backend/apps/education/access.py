@@ -1,6 +1,6 @@
 """Видимость обучения: только по разрешению и только в своих филиалах (OQ-02)."""
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
 
 from apps.accounts.scopes import get_access_context
 from apps.common.exceptions import not_found, permission_denied
@@ -19,8 +19,7 @@ from .models import (
     Student,
     Teacher,
 )
-
-TEACHING_ROLES = ("teacher", "curator")
+from .permissions import has_perm_anywhere
 
 
 def _scoped(qs, user, view_perm, branch_lookup):
@@ -30,12 +29,11 @@ def _scoped(qs, user, view_perm, branch_lookup):
     return qs.filter(**{f"{branch_lookup}__in": scope})
 
 
-def restricted_group_ids(user):
-    """None - без ограничения по группам. Преподаватель и куратор (без права управлять группами) видят
-    только свои: группы с их занятиями или расписанием, а у куратора - закреплённые за ним."""
-    ctx = get_access_context(user)
-    if ctx.role_code not in TEACHING_ROLES or ctx.has_perm("education.groups.manage"):
-        return None
+ALL_GROUPS = "education.scope.all_groups"
+
+
+def own_group_ids(user):
+    """Группы, которые ведёт или курирует пользователь: с его занятиями или расписанием, закреплённые за ним."""
     mine = Teacher.objects.filter(employee_id=user.pk)
     ids = set(Lesson.objects.filter(teacher__in=mine, is_deleted=False).values_list("group_id", flat=True))
     ids |= set(
@@ -45,70 +43,87 @@ def restricted_group_ids(user):
     return ids
 
 
-def _by_group(qs, user, view_perm, group_lookup):
-    """Записи, привязанные к группе: филиал группы по праву `view_perm` + только свои группы для преподавателя."""
-    scope = get_access_context(user).branches_for(view_perm)
-    if scope is not None:
-        qs = qs.filter(**{f"{group_lookup}__branch_id__in": scope})
-    own = restricted_group_ids(user)
-    if own is not None:
-        qs = qs.filter(**{f"{group_lookup}_id__in": own})
-    return qs
+def _group_q(user, view_perm, prefix=""):
+    """Условие на группу (`prefix` - путь до неё). Филиал должен входить в область права `view_perm`; в филиалах,
+    где нет назначения с правом `education.scope.all_groups`, видны только свои группы. Решение принимается
+    по филиалу и по праву, а не по основной роли: дополнительные назначения учитываются автоматически."""
+    ctx = get_access_context(user)
+    view, full = ctx.branches_for(view_perm), ctx.branches_for(ALL_GROUPS)
+    base = Q() if view is None else Q(**{f"{prefix}branch_id__in": view})
+    if full is None or (view is not None and view <= full):
+        return base
+    return base & (Q(**{f"{prefix}branch_id__in": full}) | Q(**{f"{prefix}pk__in": own_group_ids(user)}))
+
+
+def can_access_group(user, group):
+    """Группа целиком доступна в её филиале (иначе - только если пользователь её ведёт или курирует)."""
+    full = get_access_context(user).branches_for(ALL_GROUPS)
+    return full is None or group.branch_id in full or group.pk in own_group_ids(user)
 
 
 def students_for(user):
+    ctx = get_access_context(user)
+    view, full = ctx.branches_for("education.students.view"), ctx.branches_for(ALL_GROUPS)
     qs = _scoped(Student.objects.all(), user, "education.students.view", "branch_id")
-    own = restricted_group_ids(user)
-    if own is not None:
-        qs = qs.filter(enrollments__group_id__in=own, enrollments__is_deleted=False).distinct()
-    return qs
+    if full is None or (view is not None and view <= full):
+        return qs
+    own = own_group_ids(user)
+    return qs.filter(
+        Q(branch_id__in=full) | Q(enrollments__group_id__in=own, enrollments__is_deleted=False)
+    ).distinct()
 
 
 def groups_for(user):
-    qs = _scoped(Group.objects.all(), user, "education.groups.view", "branch_id")
-    own = restricted_group_ids(user)
-    return qs if own is None else qs.filter(pk__in=own)
+    return Group.objects.filter(_group_q(user, "education.groups.view"))
 
 
 def enrollments_for(user):
-    qs = Enrollment.objects.all()
+    qs = Enrollment.objects.filter(_group_q(user, "education.enrollments.view", "group__"))
     scope = get_access_context(user).branches_for("education.enrollments.view")
-    if scope is not None:
-        qs = qs.filter(group__branch_id__in=scope, student__branch_id__in=scope)
-    own = restricted_group_ids(user)
-    return qs if own is None else qs.filter(group_id__in=own)
+    return qs if scope is None else qs.filter(student__branch_id__in=scope)
 
 
 def teachers_for(user):
     """Преподаватели не привязаны к филиалу (работают в нескольких): справочник виден при праве просмотра
-    хотя бы в одном филиале. Сам преподаватель видит только свой профиль."""
+    хотя бы в одном филиале. Тот, у кого нигде нет права видеть все группы, видит только свой профиль."""
     ctx = get_access_context(user)
     scope = ctx.branches_for("education.teachers.view")
     if scope is not None and not scope:
         return Teacher.objects.none()
-    if ctx.role_code == "teacher" and not ctx.has_perm("education.teachers.create"):
+    if not has_perm_anywhere(user, ALL_GROUPS):
         return Teacher.objects.filter(employee_id=user.pk)
     return Teacher.objects.all()
 
 
 def guardians_for(user):
-    """Представитель виден через студентов своего филиала; без действующих связей - всем, кто вправе
-    просматривать представителей (такую запись нужно уметь найти, привязать или заархивировать)."""
-    scope = get_access_context(user).branches_for("education.guardians.view")
-    qs = Guardian.objects.all()
+    """Представитель виден через своих студентов (филиал в области права, а вне права видеть все группы - только
+    студенты своих групп); без действующих связей - всем, кто вправе просматривать представителей."""
+    ctx = get_access_context(user)
+    scope = ctx.branches_for("education.guardians.view")
+    if scope is not None and not scope:
+        return Guardian.objects.none()
     live = GuardianLink.objects.filter(guardian=OuterRef("pk"), is_deleted=False)
-    own = restricted_group_ids(user)
-    if own is not None:
-        return qs.filter(Exists(live.filter(student__enrollments__group_id__in=own)))
-    if scope is None:
-        return qs
-    if not scope:
-        return qs.none()
-    return qs.filter(Exists(live.filter(student__branch_id__in=scope)) | ~Exists(live))
+    if scope is not None:
+        live = live.filter(student__branch_id__in=scope)
+    full = ctx.branches_for(ALL_GROUPS)
+    if full is not None and not (scope is not None and scope <= full):
+        live = live.filter(
+            Q(student__branch_id__in=full)
+            | Q(
+                student__enrollments__group_id__in=own_group_ids(user), student__enrollments__is_deleted=False
+            )
+        )
+    return Guardian.objects.filter(
+        Exists(live) | ~Exists(GuardianLink.objects.filter(guardian=OuterRef("pk"), is_deleted=False))
+    )
 
 
 def rooms_for(user):
     return _scoped(Room.objects.all(), user, "education.classrooms.view", "branch_id")
+
+
+def _by_group(qs, user, view_perm, group_path):
+    return qs.filter(_group_q(user, view_perm, f"{group_path}__"))
 
 
 def schedules_for(user):

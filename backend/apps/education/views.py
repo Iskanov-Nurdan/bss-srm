@@ -3,7 +3,6 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
 from apps.common.exceptions import validation_error
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
@@ -12,6 +11,7 @@ from apps.directory.views import person_payload
 
 from . import access, services
 from .models import Course, Enrollment, EnrollmentStatus, Group, Student
+from .permissions import HasPerm
 from .serializers import (
     CourseSerializer,
     EnrollmentCloseSerializer,

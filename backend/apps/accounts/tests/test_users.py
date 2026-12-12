@@ -29,9 +29,8 @@ def body(world, **kw):
 
 @pytest.mark.django_db
 def test_catalog_matches_db(world):
-    assert {p.codename for p in Permission.objects.all()} == set(PERMISSION_CODES) and len(
-        PERMISSIONS
-    ) == len(PERMISSION_CODES)
+    assert {p.codename for p in Permission.objects.all()} == set(PERMISSION_CODES)
+    assert len(PERMISSION_CODES) == len(set(PERMISSION_CODES)) == len(PERMISSIONS)
     assert {r.code: r.rank for r in Role.objects.all()} == {c: rk for c, _, _, rk in ROLES}
     for role in Role.objects.all():
         assert {p.codename for p in role.permissions.all()} == {

@@ -70,6 +70,11 @@ PERMISSIONS = [
     ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
     ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
     # Обучение: преподаватели, представители, аудитории, расписание, занятия, посещаемость, оценки
+    (
+        "education.scope.all_groups",
+        "Все группы филиала",
+        "Маркер области: без него роль видит в филиале только свои группы (преподаватель, куратор)",
+    ),
     ("education.teachers.view", "Просмотр преподавателей", "Профили преподавателей"),
     ("education.teachers.create", "Регистрация преподавателей", "Новый преподавательский профиль"),
     ("education.teachers.update", "Изменение преподавателей", "Квалификация, вид, привязка к учётной записи"),
@@ -140,6 +145,7 @@ DEFAULT_MATRIX = {
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
     "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER, CURATOR],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.scope.all_groups": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.teachers.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER],
     "education.teachers.create": [DIRECTOR, EDUCATION_MANAGER],
     "education.teachers.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],

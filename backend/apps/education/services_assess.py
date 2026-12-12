@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.audit import services as audit
 from apps.common.exceptions import conflict, permission_denied, validation_error
 
-from .access import is_manager, require_in_branch, restricted_group_ids
+from .access import can_access_group, is_manager, require_in_branch
 from .models import (
     Assessment,
     AssessmentStatus,
@@ -85,8 +85,7 @@ def mark_attendance(actor, lesson, records):
 def can_grade(actor, group, perm):
     """Ставить и менять оценки может менеджер филиала или преподаватель этой группы."""
     require_in_branch(actor, perm, group.branch_id)
-    own = restricted_group_ids(actor)
-    if own is not None and group.pk not in own:
+    if not can_access_group(actor, group):
         raise permission_denied()
 
 

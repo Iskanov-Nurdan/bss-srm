@@ -2,10 +2,9 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
-
 from . import access, services_assess
 from .models import Assessment, Grade
+from .permissions import HasPerm
 from .serializers import (
     AssessmentCreateSerializer,
     AssessmentPatchSerializer,

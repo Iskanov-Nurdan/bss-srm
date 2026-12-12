@@ -4,11 +4,11 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
 from apps.common.exceptions import validation_error
 
 from . import access, services_assess, services_lessons
 from .models import AttendanceStatus, Lesson, LessonAttendance, LessonSchedule
+from .permissions import HasPerm
 from .serializers import (
     AttendanceBulkSerializer,
     AttendanceCreateSerializer,
