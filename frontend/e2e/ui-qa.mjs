@@ -23,7 +23,11 @@ const WIDTHS = arg("widths", ["320", "375", "390", "430", "768", "1024", "1280",
 const ONLY = arg("pages", null);
 const ROLE_SET = arg("roles", ["dir", "emp"]);
 const SHOTS = !process.argv.includes("--no-shots");
-const ROLES = { dir: "director@corp.kg", emp: "emp1.it@corp.kg", operator: "qa.operator@corp.kg" };
+// acc, chief, mgr - финансовые роли для экранов оплат, operator - для обучения (в seed_demo их нет)
+const ROLES = {
+  dir: "director@corp.kg", emp: "emp1.it@corp.kg", operator: "qa.operator@corp.kg",
+  acc: "acc@corp.kg", chief: "chief@corp.kg", mgr: "mgr@corp.kg",
+};
 
 // ---------------------------------------------------------------- проверки в браузере
 const CHECKS = `(() => {
@@ -308,6 +312,11 @@ const STATES = [
   { id: "edu-group", url: "$group" },
   { id: "edu-group-enroll-drawer", url: "$group", act: clickName(/Зачислить/) },
   { id: "edu-group-edit-drawer", url: "$group", act: clickName(/Редактировать/) },
+  { id: "fin-invoices", url: "/finance/invoices" },
+  { id: "fin-student-payments", url: "$fin" },
+  { id: "fin-pay-drawer", url: "$fin", act: clickName(/^Принять оплату$/) },
+  { id: "fin-schedule-dialog", url: "$stu", act: clickName(/^График/) },
+  { id: "edu-student-payments", url: "$stu" },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },
@@ -396,6 +405,8 @@ async function main() {
     // карточки с зачислениями: длинные названия ищем по демо-записям
     hrefs.$student = await grab("/education/students?search=" + encodeURIComponent("Абдырахманова"), 'a[href*="/education/students/student/"]');
     hrefs.$group = await grab("/education/groups", 'a[href*="/education/groups/group/"]:has-text("вечерняя")');
+    if (!ONLY || ONLY.some((p) => p.startsWith("fin-"))) hrefs.$fin = await grab("/finance/invoices?search=Константинопольская", 'a[href*="/finance/students/"]');
+    if (!ONLY || ONLY.some((p) => p === "edu-student-payments" || p === "fin-schedule-dialog")) hrefs.$stu = await grab("/education/students?search=Константинопольская", 'a[href*="/education/students/student/"]');
     console.log(`[${role}] links`, hrefs);
 
     for (const w of WIDTHS) {

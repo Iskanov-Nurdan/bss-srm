@@ -111,6 +111,7 @@ def invoice_payload(i, full=False):
         "branch_id": i.branch_id,
         "direction": i.direction,
         "person_id": i.person_id,
+        "person_name": str(i.person) if i.person_id else None,
         "party_name": i.party_name or None,
         "student_id": i.student_id,
         "issued_on": i.issued_on,
@@ -170,7 +171,7 @@ def payment_payload(p, full=False):
 
 
 def _invoice_qs():
-    return Invoice.objects.prefetch_related("lines")
+    return Invoice.objects.select_related("person").prefetch_related("lines")
 
 
 def _payment_qs():
@@ -363,7 +364,11 @@ class InvoicesView(APIView):
             },
         )
         if p.get("search"):
-            qs = qs.filter(Q(number__icontains=p["search"]) | Q(party_name__icontains=p["search"]))
+            found = Q(number__icontains=p["search"]) | Q(party_name__icontains=p["search"])
+            names = Q()
+            for word in p["search"].split():
+                names &= Q(person__last_name__icontains=word) | Q(person__first_name__icontains=word)
+            qs = qs.filter(found | names)
         qs = apply_ordering(
             qs,
             p.get("ordering"),
