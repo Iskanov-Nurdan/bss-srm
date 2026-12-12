@@ -16,7 +16,7 @@ from .serializers import MaterialCreateSerializer, MaterialPatchSerializer
 from .views import _paged, _perm, _uuid_filter
 
 
-def material_payload(m):
+def material_payload(m, user):
     return {
         "id": m.pk,
         "group_id": m.group_id,
@@ -24,7 +24,7 @@ def material_payload(m):
         "title": m.title,
         "description": m.description,
         "kind": m.kind,
-        "url": m.url or None,
+        "url": m.url or None if svc.shows_content(user, m) else None,
         "file": (
             {
                 "filename": m.original_filename,
@@ -58,7 +58,7 @@ class MaterialsView(APIView):
     def get(self, request):
         qs = _uuid_filter(request, _materials(request.user), "group", "group_id")
         qs = _uuid_filter(request, qs, "course", "course_id")
-        return _paged(request, qs.order_by("-created_at", "id"), material_payload)
+        return _paged(request, qs.order_by("-created_at", "id"), lambda m: material_payload(m, request.user))
 
     @extend_schema(request={"multipart/form-data": dict}, responses={201: dict})
     def post(self, request):
@@ -79,7 +79,7 @@ class MaterialsView(APIView):
                 guard.put(key, f)
                 upload = (key, info)
             m = svc.create_material(request.user, group, course, d, upload)
-        return Response(material_payload(_materials(request.user).get(pk=m.pk)), status=201)
+        return Response(material_payload(_materials(request.user).get(pk=m.pk), request.user), status=201)
 
 
 class MaterialDetailView(APIView):
@@ -92,7 +92,7 @@ class MaterialDetailView(APIView):
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
-        return Response(material_payload(_material(request, pk)))
+        return Response(material_payload(_material(request, pk), request.user))
 
     @extend_schema(request=MaterialPatchSerializer, responses={200: dict})
     def patch(self, request, pk):
@@ -100,7 +100,7 @@ class MaterialDetailView(APIView):
         ser = MaterialPatchSerializer(data=request.data, partial=True)
         ser.is_valid(raise_exception=True)
         svc.update_material(request.user, m, dict(ser.validated_data))
-        return Response(material_payload(_materials(request.user).get(pk=pk)))
+        return Response(material_payload(_materials(request.user).get(pk=pk), request.user))
 
     @extend_schema(responses={204: None})
     def delete(self, request, pk):

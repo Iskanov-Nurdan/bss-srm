@@ -83,6 +83,14 @@ def test_unavailable_material_file_only_for_editors(api, edu):
     assert curator.get(url).status_code == 200
 
 
+def test_hidden_link_url_only_for_editors(api, edu):
+    m = LearningMaterial.objects.create(group=edu.g1, title="Ключи", kind="link", url="https://x.kg/keys")
+    url = f"{API}/learning-materials/{m.pk}/"
+    assert api(edu.cur_user).get(url).data["url"] is None
+    assert api(edu.t1_user).get(url).data["url"] == m.url
+    assert api(edu.director).get(f"{API}/learning-materials/").data["count"] == 1
+
+
 def test_delete_is_not_allowed_on_download_route(api, edu):
     a = Assignment.objects.create(group=edu.g1, title="ДЗ")
     f = AssignmentFile.objects.create(

@@ -17,6 +17,16 @@ def is_available(material, now=None):
     return material.is_visible and (material.available_from is None or material.available_from <= now)
 
 
+def shows_content(user, material):
+    """Адрес скрытой ссылки виден только тому, у кого есть право изменять материал (без запросов на строку)."""
+    if is_available(material):
+        return True
+    ctx = get_access_context(user)
+    if material.group_id:
+        return ctx.has_perm_in("education.learning_materials.update", branch_id=material.group.branch_id)
+    return ctx.has_perm("education.courses.manage")
+
+
 def _authorize(actor, material, perm):
     """Материал группы пишет тот, кто ведёт группу; материал курса (каталог общий на организацию) - только право
     управления курсами на уровне организации, не выданное на один филиал."""
