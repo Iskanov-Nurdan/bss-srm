@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { workforceApi } from "@/api/workforce";
 import type { EnrollmentStatus, GroupStatus, StudentStatus } from "@/api/education";
 import { Badge } from "@/components/ui/misc";
-import { useCanAnywhere } from "@/lib/hooks";
+import { useCan, useCanAnywhere } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { t } from "@/i18n";
 
@@ -51,7 +51,8 @@ export function useEduCan() {
   return {
     createStudent: useCanAnywhere("education.students.create"),
     updateStudent: useCanAnywhere("education.students.update"),
-    manageCourses: useCanAnywhere("education.courses.manage"),
+    // каталог курсов общий для организации: право, выданное только на филиал, backend не принимает
+    manageCourses: useCan("education.courses.manage"),
     manageGroups: useCanAnywhere("education.groups.manage"),
     // «Зачислить» — по education.enrollments.create; пока право не выдано бэкендом, достаточно manage
     enroll: enrollCreate || enrollManage,

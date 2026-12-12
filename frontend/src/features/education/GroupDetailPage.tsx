@@ -74,9 +74,11 @@ export default function GroupDetailPage() {
         actions={
           can.manageGroups && (
             <>
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                {t("common.edit")}
-              </Button>
+              {(g.status === "planned" || g.status === "active") && (
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  {t("common.edit")}
+                </Button>
+              )}
               {next.map((s) => (
                 <Button key={s} variant={s === "cancelled" ? "destructive" : "default"} onClick={() => setPending(s)}>
                   {t(`edu.group.to.${s}` as never)}

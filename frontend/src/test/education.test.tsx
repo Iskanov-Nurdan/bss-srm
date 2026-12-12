@@ -349,6 +349,23 @@ describe("Зачисление из карточки группы", () => {
   });
 });
 
+describe("Закрытая группа", () => {
+  it.each(["finished", "cancelled"])("%s: нет кнопок изменения и зачисления", async (status) => {
+    server.use(
+      http.get(api("/groups/g1/"), () => HttpResponse.json(group({ status }))),
+      http.get(api("/groups/g1/students/"), () => HttpResponse.json([])),
+    );
+    renderApp(<GroupDetailPage />, {
+      me: scoped("education.groups.view", "education.groups.manage", "education.enrollments.manage"),
+      route: "/education/groups/group/g1",
+      path: "/education/groups/group/:id",
+    });
+    expect(await screen.findByText("В группе пока нет студентов")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Редактировать" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Зачислить" })).toBeNull();
+  });
+});
+
 describe("CoursesPage", () => {
   it("список и создание только с правом manage", async () => {
     server.use(
@@ -371,7 +388,16 @@ describe("CoursesPage", () => {
     expect(await screen.findByText("English")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Создать курс" })).toBeNull();
     unmount();
-    renderApp(<CoursesPage />, { me: scoped("education.courses.view", "education.courses.manage") });
+    // право только на филиал: backend отвечает 403 на запись в общий каталог, кнопки не показываем
+    const branchOnly = renderApp(<CoursesPage />, {
+      me: scoped("education.courses.view", "education.courses.manage"),
+    });
+    expect(await screen.findByText("English")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Создать курс" })).toBeNull();
+    branchOnly.unmount();
+    renderApp(<CoursesPage />, {
+      me: makeMe({ permissions: ["education.courses.view", "education.courses.manage"] }),
+    });
     expect(await screen.findByRole("button", { name: "Создать курс" })).toBeInTheDocument();
   });
 });

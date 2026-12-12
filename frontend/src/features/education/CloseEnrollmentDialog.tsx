@@ -19,6 +19,7 @@ export function CloseEnrollmentDialog({ enrollment, onClose }: { enrollment: Edu
       toast.success(t("edu.enrollment.closed"));
       void qc.invalidateQueries({ queryKey: ["student", enrollment.student.id] });
       void qc.invalidateQueries({ queryKey: ["groups"] });
+      void qc.invalidateQueries({ queryKey: ["group", enrollment.group.id] });
       void qc.invalidateQueries({ queryKey: ["group-students"] });
       onClose();
     } catch (e) {

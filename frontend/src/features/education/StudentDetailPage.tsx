@@ -34,6 +34,9 @@ function StatusDialog({ id, current, open, onOpenChange }: { id: string; current
       void qc.invalidateQueries({ queryKey: ["student", id] });
       void qc.invalidateQueries({ queryKey: ["students"] });
       void qc.invalidateQueries({ queryKey: ["groups"] });
+      // отчисление и выпуск закрывают зачисления: места и составы групп меняются
+      void qc.invalidateQueries({ queryKey: ["group"] });
+      void qc.invalidateQueries({ queryKey: ["group-students"] });
       setTo("");
       setReason("");
       onOpenChange(false);
