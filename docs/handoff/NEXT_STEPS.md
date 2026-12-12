@@ -2,28 +2,30 @@
 
 ## С чего продолжить (точка остановки 2026-12-12, вечер)
 
-Вечером влиты: `feat/education-assessment`, `feat/hr-staffing`, `feat/set-password-ui`, `feat/approvals-ui`, `feat/education-ui`.
+Вечером влиты: `feat/education-assessment`, `feat/hr-staffing`, `feat/set-password-ui`, `feat/approvals-ui`, `feat/education-ui`, `feat/student-payments-ui`, `feat/lessons-ui`, `feat/hr-ui`.
 
 Ещё не влиты (локальные ветки):
 
 | Ветка | Worktree | Что внутри | Что осталось до слияния |
 |---|---|---|---|
-| `feat/student-payments-ui` | `crm-wt-pay` | экраны оплат; основана на `feat/education-ui`, меняет backend finance и контракт | правки backend просмотрены, замечаний нет; дождаться UI QA и отчёта |
-| `feat/lessons-ui` | `crm-wt-les` | начата 19:30: занятия, посещаемость, оценки, расписание; основана на `feat/education-ui` | см. `reports/lessons-ui.md` в ветке |
-| `feat/hr-ui` | `crm-wt-hrui` | начата 19:30: увольнение, приём, должности, шаблоны | см. `reports/hr-ui.md` в ветке |
 | `feat/education-cards` | `crm-wt-cards` | начата 19:46: правка и архив студента, архив группы, фильтр по группе | `reports/education-cards.md` в ветке |
 | `feat/assessment-ui` | `crm-wt-exam` | начата 19:46: контрольные точки, экзамены, программы; основана на `feat/lessons-ui` | `reports/assessment-ui.md` в ветке |
 | `feat/assignments-ui` | `crm-wt-hw` | начата 19:46: задания, материалы; основана на `feat/lessons-ui` | `reports/assignments-ui.md` в ветке |
+| `feat/sales-ui` | `crm-wt-crm-ui2` | начата 20:05: контрагенты, лиды, сделки | `reports/sales-ui.md` в ветке |
+| `feat/notifications-gaps` | `crm-wt-ntf` | начата 20:05: уведомления о кадрах, возвратах, скидках | `reports/notifications-gaps.md` в ветке |
+| `feat/mfa` | `crm-wt-mfa` | начата 20:05: **только предложение** по двухфакторному входу; код после подтверждения заказчика | `reports/mfa-proposal.md` в ветке |
 
-Сливать в этом порядке. Ветки меняют `StudentDetailPage.tsx`, `ru.ts`, заголовок в `components/ui/misc.tsx` (перенос уже есть в основной ветке). После слияния: полный `pytest` через `scripts/test-backend.sh .`, lint, typecheck, Vitest, сборка.
+Порядок слияния: `education-cards`, `assignments-ui`, `assessment-ui`, остальные по готовности. Конфликты в `types.ts` и `ru.ts` добавочные, нужны обе стороны. После слияния: полный `pytest` через `scripts/test-backend.sh .`, lint, typecheck, Vitest, сборка.
 
 Порядок дальше:
 
 1. Закончить ветки выше.
-2. Экраны занятий, посещаемости и оценок. После них работает цепочка «студент → группа → оплата → занятия».
-3. Экраны кадров (§21), затем контрольных точек, экзаменов, программ, заданий и материалов (§5c.2).
-4. Двухфакторный вход для привилегированных ролей (CORE-07), остаток CORE-03, CORE-10, CORE-11, CORE-12.
+2. UI QA экранов занятий, посещаемости и оценок: **не выполнен** (не хватило памяти). Нужна учётка с ролью `director` или `education_manager`. Экраны кадров и согласований проверены только на моках API.
+3. Экраны возвратов и скидок (§20), расписание группы с генерацией занятий (§5c.1), справочник лиц (§5b).
+4. Двухфакторный вход (CORE-07), остаток CORE-03, CORE-10, CORE-11, CORE-12.
 5. Отправить ветку и открыть PR, посмотреть результат CI (нужно разрешение заказчика).
+
+Тяжёлые команды при нескольких сессиях запускать через очередь: `lockf -k /tmp/crm-heavy.lock <команда>`, UI QA - `lockf -k /tmp/crm-qa.lock <команда>` и с `--keep`.
 
 После обновления кода на существующей dev-БД: `docker compose exec backend python manage.py migrate`, иначе вход отвечает 500.
 
@@ -75,3 +77,4 @@
 | `modules/hr/offboarding.md` | Нужны ли роли `it_admin` и `owner`, права на увольнения главному бухгалтеру? |
 | `modules/education/learning-materials.md` | Показывать ли скрытые материалы в списке тем, кто не вправе их менять? |
 | `modules/education/enrollments.md` | У `sales_manager` есть право зачислять, но нет просмотра студентов и групп: зачислить из интерфейса он не может. Дать просмотр или оставить только через сделку? |
+| `modules/education/student-payments.md` | График оплат сейчас не может создать ни одна стандартная роль: карточку студента видят сотрудники обучения, а право есть у бухгалтеров. Дать право менеджеру обучения или открыть бухгалтерии карточку? |
