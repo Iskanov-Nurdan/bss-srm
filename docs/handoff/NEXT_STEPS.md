@@ -11,6 +11,9 @@
 | `feat/student-payments-ui` | `crm-wt-pay` | экраны оплат; основана на `feat/education-ui`, меняет backend finance и контракт | правки backend просмотрены, замечаний нет; дождаться UI QA и отчёта |
 | `feat/lessons-ui` | `crm-wt-les` | начата 19:30: занятия, посещаемость, оценки, расписание; основана на `feat/education-ui` | см. `reports/lessons-ui.md` в ветке |
 | `feat/hr-ui` | `crm-wt-hrui` | начата 19:30: увольнение, приём, должности, шаблоны | см. `reports/hr-ui.md` в ветке |
+| `feat/education-cards` | `crm-wt-cards` | начата 19:46: правка и архив студента, архив группы, фильтр по группе | `reports/education-cards.md` в ветке |
+| `feat/assessment-ui` | `crm-wt-exam` | начата 19:46: контрольные точки, экзамены, программы; основана на `feat/lessons-ui` | `reports/assessment-ui.md` в ветке |
+| `feat/assignments-ui` | `crm-wt-hw` | начата 19:46: задания, материалы; основана на `feat/lessons-ui` | `reports/assignments-ui.md` в ветке |
 
 Сливать в этом порядке. Ветки меняют `StudentDetailPage.tsx`, `ru.ts`, заголовок в `components/ui/misc.tsx` (перенос уже есть в основной ветке). После слияния: полный `pytest` через `scripts/test-backend.sh .`, lint, typecheck, Vitest, сборка.
 
