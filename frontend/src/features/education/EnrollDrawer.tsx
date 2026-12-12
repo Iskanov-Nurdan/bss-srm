@@ -8,6 +8,7 @@ import { isApiError } from "@/api/errors";
 import { Drawer } from "@/components/ui/drawer";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { applyApiErrors } from "@/lib/form";
+import { useEduCan } from "./common";
 import { t } from "@/i18n";
 
 const schema = z.object({
@@ -23,6 +24,7 @@ const ERRORS = ["group_full", "group_closed", "student_not_enrollable", "already
 /** Зачисление студента: группы его филиала, в наборе или идущие, со свободными местами. */
 export function EnrollDrawer({ student, open, onOpenChange }: { student: StudentDetail; open: boolean; onOpenChange: (o: boolean) => void }) {
   const qc = useQueryClient();
+  const canPrice = useEduCan().setPrice;
   const groups = useQuery({
     queryKey: ["groups", "enrollable", student.branch.id],
     queryFn: () => educationApi.groups({ branch: student.branch.id, page_size: 100 }),
@@ -42,7 +44,7 @@ export function EnrollDrawer({ student, open, onOpenChange }: { student: Student
         student_id: student.id,
         group_id: v.group_id,
         start_date: v.start_date || undefined,
-        price: v.price === "" ? undefined : v.price,
+        price: canPrice && v.price !== "" ? v.price : undefined,
         note: v.note || undefined,
       });
       toast.success(t("edu.enroll_done"));
@@ -75,9 +77,11 @@ export function EnrollDrawer({ student, open, onOpenChange }: { student: Student
         <Field label={t("edu.enroll_start")} error={errors.start_date?.message}>
           {(p) => <Input {...p} type="date" {...register("start_date")} />}
         </Field>
-        <Field label={t("edu.enroll_price")} hint={t("edu.enroll_price_hint")} error={errors.price?.message}>
-          {(p) => <Input {...p} type="number" inputMode="decimal" min={0} step="0.01" {...register("price")} />}
-        </Field>
+        {canPrice && (
+          <Field label={t("edu.enroll_price")} hint={t("edu.enroll_price_hint")} error={errors.price?.message}>
+            {(p) => <Input {...p} type="number" inputMode="decimal" min={0} step="0.01" {...register("price")} />}
+          </Field>
+        )}
         <Field label={t("edu.enroll_note")} error={errors.note?.message}>
           {(p) => <Textarea {...p} {...register("note")} />}
         </Field>

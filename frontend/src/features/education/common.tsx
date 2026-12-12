@@ -56,6 +56,8 @@ export function useEduCan() {
     // «Зачислить» — по education.enrollments.create; пока право не выдано бэкендом, достаточно manage
     enroll: enrollCreate || enrollManage,
     closeEnrollment: enrollManage,
+    /** Цена, отличная от цены курса, требует education.enrollments.manage. */
+    setPrice: enrollManage,
   };
 }
 
