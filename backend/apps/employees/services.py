@@ -34,7 +34,6 @@ from .models import (
     RunStatus,
 )
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -189,9 +188,11 @@ def unassign_position(actor, position, user_id):
 
 
 def position_queryset_with_counts(qs):
-    return qs.select_related("company", "department").annotate(
-        filled_count=Count("profiles", filter=Q(profiles__user__is_active=True))
-    )
+    return (
+        qs.select_related("company", "department")
+        .annotate(filled_count=Count("profiles", filter=Q(profiles__user__is_active=True)))
+        .order_by("title", "id")
+    )  # GROUP BY сбрасывает сортировку модели
 
 
 # ============================================================ шаблоны чек-листов

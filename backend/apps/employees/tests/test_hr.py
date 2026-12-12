@@ -77,7 +77,7 @@ def make_due(run, days=0):
 @pytest.mark.parametrize(
     "who,view,create",
     [
-        ("sa", 200, 201),
+        ("sa", 403, 403),  # техническая роль: бизнес-прав кадров нет
         ("director", 200, 201),
         ("hr", 200, 201),
         ("deputy", 200, 403),
@@ -161,6 +161,42 @@ def test_templates_permissions_and_validation(hr, api):
     assert [i["title"] for i in run["items"]] == ["Пропуск"]
 
 
+def test_position_patch_and_unassign_validation(hr, api):
+    c = api(hr.hr)
+    p = c.post(POS, {"title": "Dev"}, format="json").json()
+    url = f"{POS}{p['id']}/"
+    assert c.post(POS, {"title": " "}, format="json").status_code == 400
+    assert c.post(POS, {"title": "A", "headcount": 0}, format="json").status_code == 400
+    assert c.post(POS, {"title": "A", "department_id": str(uuid.uuid4())}, format="json").status_code == 400
+    assert c.patch(url, {"headcount": 0}, format="json").status_code == 400
+    assert c.patch(url, {"headcount": 3, "note": "n"}, format="json").json()["headcount"] == 3
+    body = {"user_id": str(hr.emp_it.pk)}
+    assert c.post(url + "unassign/", body, format="json").status_code == 400
+    assert c.post(url + "assign/", {}, format="json").status_code == 400
+    assert api(hr.head_it).post(url + "assign/", body, format="json").status_code == 403
+    assert c.get(POS, {"department_id": "abc"}).status_code == 400
+    assert c.get(POS, {"is_active": "false"}).json()["count"] == 0
+
+
+def test_template_list_read_and_patch(hr, api):
+    c = api(hr.hr)
+    body = {"kind": "onboarding", "title": "IT", "items": [{"title": "Пропуск"}]}
+    t = c.post(TPL, body, format="json").json()
+    url = f"{TPL}{t['id']}/"
+    assert c.get(TPL, {"kind": "onboarding"}).json()["count"] == 1
+    assert c.get(TPL, {"kind": "offboarding"}).json()["count"] == 0
+    assert api(hr.head_it).get(TPL).json()["count"] == 0  # шаблоны - только в области организации
+    assert api(hr.observer).get(TPL).status_code == 403
+    assert c.get(url).json()["title"] == "IT"
+    r = c.patch(url, {"title": "IT 2", "is_active": False, "items": [{"title": "Ключ"}]}, format="json")
+    assert (r.status_code, r.json()["title"], r.json()["items"][0]["title"]) == (200, "IT 2", "Ключ")
+    assert c.patch(url, {"items": []}, format="json").status_code == 400
+    assert api(hr.head_it).patch(url, {"title": "x"}, format="json").status_code == 404
+    r = start(c, hr.emp_it, kind="onboarding", template_id=t["id"])
+    assert r.status_code == 400 and "template_id" in r.json()["error"]["details"]
+    assert c.delete(url).status_code == 204
+
+
 # ---------------------------------------------------------------------- приём
 def test_onboarding_visibility_and_rights(hr, api):
     run = started(api(hr.hr), hr.emp_it, kind="onboarding")
@@ -195,6 +231,37 @@ def test_head_sees_own_onboarding_and_assigned_head_sees_department(hr, api):
     )
     assert api(hr.emp_it2).get(f"{RUNS}{acc['id']}/").status_code == 200
     assert api(hr.emp_it2).get(f"{RUNS}{own['id']}/").status_code == 404
+
+
+def test_runs_list_filters_and_query_count(hr, api, django_assert_max_num_queries):
+    c = api(hr.hr)
+    for u in (hr.emp_it, hr.emp_it2, hr.emp_acc):
+        started(c, u, kind="onboarding")
+    started(c, hr.emp_it, kind="offboarding")
+    with django_assert_max_num_queries(8):
+        assert c.get(RUNS).json()["count"] == 4
+    assert c.get(RUNS, {"kind": "offboarding"}).json()["count"] == 1
+    assert c.get(RUNS, {"user_id": str(hr.emp_it.pk)}).json()["count"] == 2
+    assert c.get(RUNS, {"user_id": "abc"}).status_code == 400
+    assert api(hr.head_it).get(RUNS).json()["count"] == 2  # приём своего отдела
+    assert api(hr.emp_it).get(RUNS).json()["count"] == 1  # только свой приём
+    assert api(hr.observer).get(RUNS).status_code == 403
+
+
+def test_run_cancel_and_archive(hr, api):
+    c = api(hr.hr)
+    run = started(c, hr.emp_it, kind="onboarding")
+    other = started(c, hr.emp_it2, kind="onboarding")
+    url = f"{RUNS}{run['id']}/"
+    assert act(c, run, f"items/{other['items'][0]['id']}/complete").status_code == 404
+    assert code(c.delete(url)) == "run_active"
+    assert act(api(hr.head_acc), run, "cancel").status_code == 404
+    assert act(api(hr.emp_it), run, "cancel").status_code == 403
+    assert act(c, run, "cancel").json()["status"] == "cancelled"
+    assert code(act(c, run, "cancel")) == "run_closed"
+    assert api(hr.head_it).delete(url).status_code == 403
+    assert c.delete(url).status_code == 204
+    assert c.get(url).status_code == 404
 
 
 def test_blocking_items_open(hr, api):
