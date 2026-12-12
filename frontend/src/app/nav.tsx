@@ -32,6 +32,9 @@ import {
   Palmtree,
   Home,
   BarChart3,
+  GraduationCap,
+  BookOpen,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { tasksApi } from "@/api/endpoints";
@@ -40,11 +43,12 @@ import type { ThemeMode } from "@/stores/ui";
 import { t } from "@/i18n";
 
 /** Рабочие пространства (docs/design/NAVIGATION_STRUCTURE.md). Добавляются только реализованные направления. */
-export type WorkspaceId = "my" | "work" | "staff" | "analytics";
+export type WorkspaceId = "my" | "work" | "education" | "staff" | "analytics";
 
 export const WORKSPACES: { id: WorkspaceId; label: string; icon: LucideIcon }[] = [
   { id: "my", label: t("workspace.my"), icon: Home },
   { id: "work", label: t("workspace.work"), icon: Briefcase },
+  { id: "education", label: t("workspace.education"), icon: GraduationCap },
   { id: "staff", label: t("workspace.staff"), icon: Users },
   { id: "analytics", label: t("workspace.analytics"), icon: BarChart3 },
 ];
@@ -59,6 +63,8 @@ export interface NavItem {
   anyPerm?: PermissionCode[];
   /** Пространство пункта; по умолчанию — пространство группы. */
   workspace?: WorkspaceId;
+  /** Право области по филиалам: достаточно права хотя бы в одном филиале (me.scoped_permissions). */
+  scoped?: boolean;
   badge?: "my" | "overdue";
   end?: boolean;
   /** Ссылка с query: в сайдбаре не подсвечивается как активная. */
@@ -118,6 +124,15 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
     ],
   },
   {
+    title: t("nav.group_education"),
+    workspace: "education",
+    items: [
+      { id: "students", to: "/education/students", label: t("nav.students"), icon: <GraduationCap className={ic} />, perm: "education.students.view", scoped: true },
+      { id: "courses", to: "/education/courses", label: t("nav.courses"), icon: <BookOpen className={ic} />, perm: "education.courses.view", scoped: true },
+      { id: "groups", to: "/education/groups", label: t("nav.groups"), icon: <UsersRound className={ic} />, perm: "education.groups.view", scoped: true },
+    ],
+  },
+  {
     title: t("nav.group_staff"),
     workspace: "staff",
     items: [
@@ -154,17 +169,17 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
 ];
 
 /** Пункты, доступные роли (по me.permissions). */
-export function visibleNav(permissions: PermissionCode[]) {
-  const allowed = (i: NavItem) =>
-    (!i.perm || permissions.includes(i.perm)) && (!i.anyPerm || i.anyPerm.some((p) => permissions.includes(p)));
+export function visibleNav(permissions: PermissionCode[], scoped: PermissionCode[] = []) {
+  const has = (i: NavItem, p: PermissionCode) => permissions.includes(p) || (!!i.scoped && scoped.includes(p));
+  const allowed = (i: NavItem) => (!i.perm || has(i, i.perm)) && (!i.anyPerm || i.anyPerm.some((p) => has(i, p)));
   return NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length);
 }
 
 export type NavGroupView = { title?: string; items: NavItem[] };
 
 /** Пространства, в которых есть хотя бы один доступный пункт; внутри — группы с пунктами по me.permissions. */
-export function visibleWorkspaces(permissions: PermissionCode[]) {
-  const groups = visibleNav(permissions);
+export function visibleWorkspaces(permissions: PermissionCode[], scoped: PermissionCode[] = []) {
+  const groups = visibleNav(permissions, scoped);
   return WORKSPACES.map((w) => ({
     ...w,
     groups: groups
@@ -174,9 +189,9 @@ export function visibleWorkspaces(permissions: PermissionCode[]) {
 }
 
 /** Пространство, которому принадлежит текущий маршрут (по самому длинному совпавшему `to`). */
-export function workspaceForPath(pathname: string, permissions: PermissionCode[]): WorkspaceId | null {
+export function workspaceForPath(pathname: string, permissions: PermissionCode[], scoped: PermissionCode[] = []): WorkspaceId | null {
   let best: { id: WorkspaceId; len: number } | null = null;
-  for (const w of visibleWorkspaces(permissions))
+  for (const w of visibleWorkspaces(permissions, scoped))
     for (const g of w.groups)
       for (const i of g.items) {
         if (i.passive) continue;

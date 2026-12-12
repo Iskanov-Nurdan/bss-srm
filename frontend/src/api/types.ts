@@ -15,6 +15,8 @@ export const ROLE_CODES = [
   "department_head",
   "employee",
   "observer",
+  "education_manager",
+  "operator",
 ] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
@@ -138,6 +140,17 @@ export const PERMISSION_CODES = [
   "absences.approve",
   "management.approvals.view",
   "management.approvals.approve",
+  "education.students.view",
+  "education.students.create",
+  "education.students.update",
+  "education.students.archive",
+  "education.courses.view",
+  "education.courses.manage",
+  "education.groups.view",
+  "education.groups.manage",
+  "education.enrollments.view",
+  "education.enrollments.create",
+  "education.enrollments.manage",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 

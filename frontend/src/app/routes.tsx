@@ -37,6 +37,11 @@ const KioskPage = lazy(() => import("@/features/workforce/KioskPage"));
 const CheckpointsPage = lazy(() => import("@/features/workforce/CheckpointsPage"));
 const OvertimePage = lazy(() => import("@/features/workforce/OvertimePage"));
 const MyAbsencesPage = lazy(() => import("@/features/workforce/MyAbsencesPage"));
+const StudentsPage = lazy(() => import("@/features/education/StudentsPage"));
+const StudentDetailPage = lazy(() => import("@/features/education/StudentDetailPage"));
+const CoursesPage = lazy(() => import("@/features/education/CoursesPage"));
+const GroupsPage = lazy(() => import("@/features/education/GroupsPage"));
+const GroupDetailPage = lazy(() => import("@/features/education/GroupDetailPage"));
 const AbsencesPage = lazy(() => import("@/features/workforce/AbsencesPage"));
 const ApprovalsPage = lazy(() => import("@/features/approvals/ApprovalsPage"));
 const ApprovalDetailPage = lazy(() => import("@/features/approvals/ApprovalDetailPage"));
@@ -60,6 +65,12 @@ export function AppRoutes() {
           <Route path="/departments" element={<DepartmentsPage />} />
           <Route path="/departments/department/:id" element={<DepartmentDetailPage />} />
           <Route path="/employees" element={<RequirePermission perm="users.view"><EmployeesPage /></RequirePermission>} />
+          <Route path="/education" element={<Navigate to="/education/students" replace />} />
+          <Route path="/education/students" element={<RequirePermission perm="education.students.view" scoped><StudentsPage /></RequirePermission>} />
+          <Route path="/education/students/student/:id" element={<RequirePermission perm="education.students.view" scoped><StudentDetailPage /></RequirePermission>} />
+          <Route path="/education/courses" element={<RequirePermission perm="education.courses.view" scoped><CoursesPage /></RequirePermission>} />
+          <Route path="/education/groups" element={<RequirePermission perm="education.groups.view" scoped><GroupsPage /></RequirePermission>} />
+          <Route path="/education/groups/group/:id" element={<RequirePermission perm="education.groups.view" scoped><GroupDetailPage /></RequirePermission>} />
           <Route path="/employees/employee/:id" element={<EmployeeDetailPage />} />
           <Route path="/documents" element={<DocumentsPage />} />
           <Route path="/documents/categories" element={<CategoriesPage />} />

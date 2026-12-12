@@ -23,7 +23,7 @@ const WIDTHS = arg("widths", ["320", "375", "390", "430", "768", "1024", "1280",
 const ONLY = arg("pages", null);
 const ROLE_SET = arg("roles", ["dir", "emp"]);
 const SHOTS = !process.argv.includes("--no-shots");
-const ROLES = { dir: "director@corp.kg", emp: "emp1.it@corp.kg" };
+const ROLES = { dir: "director@corp.kg", emp: "emp1.it@corp.kg", operator: "qa.operator@corp.kg" };
 
 // ---------------------------------------------------------------- проверки в браузере
 const CHECKS = `(() => {
@@ -294,6 +294,20 @@ const STATES = [
     const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
     await b.waitFor({ timeout: 4000 }); await b.click({ timeout: 4000 }); await sleep(500);
   } },
+  { id: "edu-students", url: "/education/students" },
+  { id: "edu-student-register-drawer", url: "/education/students", act: clickName(/Зарегистрировать студента/) },
+  { id: "edu-courses", url: "/education/courses" },
+  { id: "edu-course-drawer", url: "/education/courses", act: clickName(/Создать курс/) },
+  { id: "edu-groups", url: "/education/groups" },
+  { id: "edu-group-drawer", url: "/education/groups", act: clickName(/Создать группу/) },
+  // карточки: нужны студент и группа; роль operator (qa.operator) заводится в тестовой БД отдельно
+  { id: "edu-student", url: "$student" },
+  { id: "edu-student-status-dialog", url: "$student", act: clickName(/Сменить статус/) },
+  { id: "edu-student-enroll-drawer", url: "$student", act: clickName(/Зачислить/) },
+  { id: "edu-student-close-dialog", url: "$student", act: clickName(/Закрыть зачисление/) },
+  { id: "edu-group", url: "$group" },
+  { id: "edu-group-enroll-drawer", url: "$group", act: clickName(/Зачислить/) },
+  { id: "edu-group-edit-drawer", url: "$group", act: clickName(/Редактировать/) },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },
@@ -379,6 +393,9 @@ async function main() {
     hrefs.$dept = await grab("/departments", 'a[href*="/departments/department/"]');
     hrefs.$emp = await grab("/employees", 'a[href*="/employees/employee/"]');
     hrefs.$doc = await grab("/documents", 'a[href*="/documents/document/"]');
+    // карточки с зачислениями: длинные названия ищем по демо-записям
+    hrefs.$student = await grab("/education/students?search=" + encodeURIComponent("Абдырахманова"), 'a[href*="/education/students/student/"]');
+    hrefs.$group = await grab("/education/groups", 'a[href*="/education/groups/group/"]:has-text("вечерняя")');
     console.log(`[${role}] links`, hrefs);
 
     for (const w of WIDTHS) {

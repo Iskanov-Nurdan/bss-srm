@@ -62,7 +62,7 @@ export function BottomNav() {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  const groups = visibleNav(me.permissions);
+  const groups = visibleNav(me.permissions, me.scoped_permissions);
   const all = groups.flatMap((g) => g.items);
   const tabs = all.filter((i) => i.tab);
   const activeTab = tabs.find((i) => i.tab!.match(pathname));
