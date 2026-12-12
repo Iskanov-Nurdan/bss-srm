@@ -71,7 +71,7 @@ def create_student(actor, data):
                 details={"person_id": str(person.pk)},
             )
     else:
-        if not get_access_context(actor).has_perm("platform.identity.create"):
+        if not get_access_context(actor).has_perm_anywhere("platform.identity.create"):
             raise permission_denied()
         person_data = data.get("person")
         if not person_data:
@@ -198,6 +198,17 @@ def archive_course(actor, course):
 
 
 # ------------------------------------------------------------------ группы
+def _check_curator(curator_id):
+    if curator_id is None:
+        return None
+    from apps.accounts.models import User
+
+    user = User.staff.filter(pk=curator_id, is_active=True).first()
+    if user is None:
+        raise validation_error({"curator_id": ["Куратор не найден или неактивен."]})
+    return user
+
+
 def _check_group_dates(start, end):
     if start and end and end < start:
         raise validation_error({"end_date": ["Окончание раньше начала."]})
@@ -220,6 +231,7 @@ def create_group(actor, data):
         capacity=data.get("capacity", 15),
         start_date=data.get("start_date"),
         end_date=data.get("end_date"),
+        curator=_check_curator(data.get("curator_id")),
     )
     audit.log("group.created", group, actor, {"course": str(course.pk), "branch": str(branch.pk)})
     return group
@@ -242,6 +254,8 @@ def update_group(actor, group, data):
         )
         if dup.exists():
             raise conflict("В этом филиале уже есть группа с таким названием.")
+    if "curator_id" in data:
+        _check_curator(data["curator_id"])
     changes = {}
     for f, v in data.items():
         v = v.strip() if f == "name" else v

@@ -3,7 +3,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasScopedPerm
 from apps.common.exceptions import validation_error
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
@@ -27,8 +27,11 @@ from .serializers import (
 ACTIVE = Q(enrollments__status=EnrollmentStatus.ACTIVE, enrollments__is_deleted=False)
 
 
-def _perm(request, read, write, methods=("GET",)):
-    return [HasPerm(read if request.method in methods else write)()]
+def _perm(request, read, write, methods=("GET",), plain_write=False):
+    """`plain_write` - общий для организации справочник (курсы): право, выданное лишь на филиал, не годится."""
+    if request.method in methods:
+        return [HasScopedPerm(read)()]
+    return [(HasPerm if plain_write else HasScopedPerm)(write)()]
 
 
 def _paged(request, qs, build):
@@ -102,6 +105,7 @@ def group_payload(g):
         "start_date": g.start_date,
         "end_date": g.end_date,
         "status": g.status,
+        "curator_id": g.curator_id,
     }
 
 
@@ -191,7 +195,7 @@ def _student(request, pk):
 class StudentDetailView(APIView):
     def get_permissions(self):
         write = {"PATCH": "education.students.update", "DELETE": "education.students.archive"}
-        return [HasPerm(write.get(self.request.method, "education.students.view"))()]
+        return [HasScopedPerm(write.get(self.request.method, "education.students.view"))()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -212,7 +216,7 @@ class StudentDetailView(APIView):
 
 
 class StudentTransitionView(APIView):
-    permission_classes = [HasPerm("education.students.update")]
+    permission_classes = [HasScopedPerm("education.students.update")]
 
     @extend_schema(request=StudentTransitionSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -228,7 +232,7 @@ class StudentTransitionView(APIView):
 # ------------------------------------------------------------------ курсы
 class CoursesView(APIView):
     def get_permissions(self):
-        return _perm(self.request, "education.courses.view", "education.courses.manage")
+        return _perm(self.request, "education.courses.view", "education.courses.manage", plain_write=True)
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -251,8 +255,9 @@ class CoursesView(APIView):
 
 class CourseDetailView(APIView):
     def get_permissions(self):
-        write = {"PATCH": "education.courses.manage", "DELETE": "education.courses.manage"}
-        return [HasPerm(write.get(self.request.method, "education.courses.view"))()]
+        if self.request.method in ("PATCH", "DELETE"):
+            return [HasPerm("education.courses.manage")()]
+        return [HasScopedPerm("education.courses.view")()]
 
     def _get(self, pk):
         return access.get_or_404(Course.objects.all(), pk)
@@ -298,7 +303,9 @@ class GroupsView(APIView):
     def post(self, request):
         ser = GroupCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        data = {k: (str(v) if k.endswith("_id") else v) for k, v in ser.validated_data.items()}
+        data = {
+            k: (str(v) if k.endswith("_id") and v is not None else v) for k, v in ser.validated_data.items()
+        }
         group = services.create_group(request.user, data)
         return Response(group_payload(_groups().get(pk=group.pk)), status=201)
 
@@ -306,7 +313,7 @@ class GroupsView(APIView):
 class GroupDetailView(APIView):
     def get_permissions(self):
         write = {"PATCH": "education.groups.manage", "DELETE": "education.groups.manage"}
-        return [HasPerm(write.get(self.request.method, "education.groups.view"))()]
+        return [HasScopedPerm(write.get(self.request.method, "education.groups.view"))()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -327,7 +334,7 @@ class GroupDetailView(APIView):
 
 
 class GroupTransitionView(APIView):
-    permission_classes = [HasPerm("education.groups.manage")]
+    permission_classes = [HasScopedPerm("education.groups.manage")]
 
     @extend_schema(request=GroupTransitionSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -339,7 +346,7 @@ class GroupTransitionView(APIView):
 
 
 class GroupStudentsView(APIView):
-    permission_classes = [HasPerm("education.enrollments.view")]
+    permission_classes = [HasScopedPerm("education.enrollments.view")]
 
     @extend_schema(responses={200: list})
     def get(self, request, pk):
@@ -375,7 +382,7 @@ class EnrollmentsView(APIView):
 
 
 class EnrollmentCloseView(APIView):
-    permission_classes = [HasPerm("education.enrollments.manage")]
+    permission_classes = [HasScopedPerm("education.enrollments.manage")]
 
     @extend_schema(request=EnrollmentCloseSerializer, responses={200: dict})
     def post(self, request, pk):

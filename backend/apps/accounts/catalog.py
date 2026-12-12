@@ -11,6 +11,8 @@ OPERATOR = "operator"
 ACCOUNTANT = "accountant"
 CHIEF_ACCOUNTANT = "chief_accountant"
 SALES_MANAGER = "sales_manager"
+TEACHER = "teacher"
+CURATOR = "curator"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -24,6 +26,8 @@ ROLES = [
     (ACCOUNTANT, "Бухгалтер", "Учёт и платежи своей компании или филиала", 35),
     (CHIEF_ACCOUNTANT, "Главный бухгалтер", "Финансы организации: счета, операции, проведение", 50),
     (SALES_MANAGER, "Менеджер по продажам", "Лиды, клиенты и сделки своего филиала; контрагенты", 25),
+    (TEACHER, "Преподаватель", "Только свои группы: занятия, посещаемость, оценки", 12),
+    (CURATOR, "Куратор", "Просмотр своих групп", 12),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -131,6 +135,40 @@ PERMISSIONS = [
     ("crm.deals.update", "Изменение сделок", "Данные, перенос по этапам, выигрыш, проигрыш"),
     ("crm.deals.archive", "Архивация сделок", "Убрать сделку из списков"),
     ("crm.deals.export", "Экспорт сделок", "Выгрузка сделок"),
+    # Обучение: преподаватели, представители, аудитории, расписание, занятия, посещаемость, оценки
+    (
+        "education.scope.all_groups",
+        "Все группы филиала",
+        "Маркер области: без него роль видит в филиале только свои группы (преподаватель, куратор)",
+    ),
+    ("education.teachers.view", "Просмотр преподавателей", "Профили преподавателей"),
+    ("education.teachers.create", "Регистрация преподавателей", "Новый преподавательский профиль"),
+    ("education.teachers.update", "Изменение преподавателей", "Квалификация, вид, привязка к учётной записи"),
+    ("education.teachers.archive", "Архивация преподавателей", "Убрать преподавателя из списков"),
+    ("education.guardians.view", "Просмотр представителей", "Законные представители студентов"),
+    ("education.guardians.create", "Регистрация представителей", "Новый представитель и связь со студентом"),
+    ("education.guardians.update", "Изменение представителей", "Права связи, согласие"),
+    ("education.guardians.archive", "Архивация представителей", "Отзыв связи и архив представителя"),
+    ("education.classrooms.view", "Просмотр аудиторий", "Аудитории своего филиала"),
+    ("education.classrooms.create", "Создание аудиторий", "Новая аудитория"),
+    ("education.classrooms.update", "Изменение аудиторий", "Вместимость, оснащение, активность"),
+    ("education.classrooms.archive", "Архивация аудиторий", "Убрать аудиторию из списков"),
+    ("education.schedules.view", "Просмотр расписания", "Регулярное расписание групп"),
+    ("education.schedules.create", "Создание расписания", "Правила расписания и генерация занятий"),
+    ("education.schedules.update", "Изменение расписания", "Правила расписания"),
+    ("education.schedules.archive", "Архивация расписания", "Убрать правило расписания"),
+    ("education.lessons.view", "Просмотр занятий", "Занятия групп"),
+    ("education.lessons.create", "Создание занятий", "Разовое занятие, замена преподавателя"),
+    ("education.lessons.update", "Проведение занятий", "Проведение, перенос, отмена"),
+    ("education.lessons.archive", "Архивация занятий", "Убрать запланированное занятие"),
+    ("education.attendance.view", "Просмотр посещаемости", "Отметки присутствия"),
+    ("education.attendance.create", "Отметка посещаемости", "Первичная отметка по занятию"),
+    ("education.attendance.update", "Изменение посещаемости", "Исправление отметок"),
+    ("education.attendance.export", "Экспорт посещаемости", "Выгрузка посещаемости"),
+    ("education.grades.view", "Просмотр оценок", "Оценки и контрольные точки"),
+    ("education.grades.create", "Выставление оценок", "Новая оценка, контрольная точка"),
+    ("education.grades.update", "Изменение оценок", "Исправление оценки с причиной"),
+    ("education.grades.export", "Экспорт оценок", "Выгрузка оценок"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -165,15 +203,14 @@ DEFAULT_MATRIX = {
     "management.approvals.view": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
     "management.approvals.approve": [DIRECTOR, DEPUTY, HEAD],
     "management.approvals.update": [SUPER_ADMIN, DIRECTOR],
-    "education.students.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.students.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER, CURATOR],
     "education.students.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "education.students.update": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "education.students.archive": [DIRECTOR, EDUCATION_MANAGER],
-    "education.courses.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.courses.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER, CURATOR],
     "education.courses.manage": [DIRECTOR, EDUCATION_MANAGER],
-    "education.groups.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.groups.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER, CURATOR],
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
-    "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.enrollments.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR, SALES_MANAGER],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "finance.accounts.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT],
@@ -222,6 +259,36 @@ DEFAULT_MATRIX = {
     "crm.deals.update": [SALES_MANAGER],
     "crm.deals.archive": [DIRECTOR],
     "crm.deals.export": [DIRECTOR, SALES_MANAGER],
+    "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER, CURATOR],
+    "education.scope.all_groups": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.teachers.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER],
+    "education.teachers.create": [DIRECTOR, EDUCATION_MANAGER],
+    "education.teachers.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.teachers.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.guardians.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, CURATOR],
+    "education.guardians.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.guardians.update": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.guardians.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.classrooms.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR, TEACHER],
+    "education.classrooms.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.classrooms.update": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.classrooms.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.schedules.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.schedules.create": [DIRECTOR, EDUCATION_MANAGER],
+    "education.schedules.update": [DIRECTOR, EDUCATION_MANAGER],
+    "education.schedules.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.lessons.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.lessons.create": [DIRECTOR, EDUCATION_MANAGER],
+    "education.lessons.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.lessons.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.attendance.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.attendance.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.attendance.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.attendance.export": [DIRECTOR, EDUCATION_MANAGER],
+    "education.grades.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, TEACHER, CURATOR],
+    "education.grades.create": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.grades.update": [DIRECTOR, EDUCATION_MANAGER, TEACHER],
+    "education.grades.export": [DIRECTOR, EDUCATION_MANAGER],
 }
 # Менеджер по продажам заводит людей и студентов (передача выигранной сделки в обучение).
 DEFAULT_MATRIX["platform.identity.view"].append(SALES_MANAGER)

@@ -33,6 +33,15 @@ OBJECT_TYPES = [
     "customer",
     "customer_contact",
     "deal",
+    "teacher",
+    "guardian",
+    "guardian_link",
+    "room",
+    "lesson_schedule",
+    "lesson",
+    "lesson_attendance",
+    "assessment",
+    "grade",
 ]
 
 ACTIONS = [
@@ -66,6 +75,16 @@ ACTIONS = [
     "customer.created", "customer.updated", "customer.status_changed", "customer.archived",
     "customer_contact.created", "customer_contact.updated", "customer_contact.archived",
     "deal.created", "deal.updated", "deal.moved", "deal.won", "deal.lost", "deal.archived",
+    "teacher.created", "teacher.updated", "teacher.archived",
+    "guardian.created", "guardian.archived",
+    "guardian_link.created", "guardian_link.updated", "guardian_link.revoked",
+    "room.created", "room.updated", "room.archived",
+    "lesson_schedule.created", "lesson_schedule.updated", "lesson_schedule.archived",
+    "lesson.created", "lesson.updated", "lesson.generated", "lesson.held", "lesson.cancelled",
+    "lesson.rescheduled", "lesson.substituted", "lesson.archived",
+    "lesson_attendance.marked", "lesson_attendance.changed",
+    "assessment.created", "assessment.updated", "assessment.published",
+    "grade.set", "grade.changed",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
     "workflow.started", "workflow.decided", "workflow.finished", "workflow.cancelled", "workflow.escalated",
     "workflow.failed",
@@ -113,6 +132,15 @@ _PREFIX_TYPE = {
     "customer": "customer",
     "customer_contact": "customer_contact",
     "deal": "deal",
+    "teacher": "teacher",
+    "guardian": "guardian",
+    "guardian_link": "guardian_link",
+    "room": "room",
+    "lesson_schedule": "lesson_schedule",
+    "lesson": "lesson",
+    "lesson_attendance": "lesson_attendance",
+    "assessment": "assessment",
+    "grade": "grade",
 }
 
 

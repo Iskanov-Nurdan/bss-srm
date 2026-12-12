@@ -512,6 +512,42 @@ Auth: сам пользователь или `users.manage` + правило р�
 
 Статусы студента: `applicant→active`, `active→paused\|graduated\|expelled`, `paused→active`, `graduated\|expelled→archived`. `graduated` и `expelled` закрывают действующие зачисления (`completed` / `dropped`). Зачисление абитуриента делает его `active`. Ошибки зачисления: `409 group_full`, `group_closed`, `student_not_enrollable`, `already_enrolled`; студент и группа из разных филиалов — `400`. Места в группе считаются под блокировкой группы. Аудит: `student.*`, `course.*`, `group.*`, `enrollment.*`. Роли `education_manager` (ранг 30) и `operator` (ранг 15) добавлены в каталог.
 
+### 5c.1 Преподаватели, представители, аудитории, расписание, занятия, посещаемость, оценки
+
+Роли `teacher` (ранг 12) и `curator` (ранг 12) добавлены в каталог. **Преподаватель и куратор видят только свои группы**: преподавателя — группы, где у него есть занятия или правила расписания; куратора — группы с `curator_id`, равным ему (`PATCH /groups/{id}/ {curator_id}`). Чужая группа и всё, что к ней относится (студенты, зачисления, занятия, оценки), — `404`. Решение принимается по филиалу и праву, а не по основной роли: в филиале, где нет назначения с правом `education.scope.all_groups` (оно у director, deputy_director, education_manager, operator), видны только свои группы; дополнительные назначения с областью учитываются (преподаватель в А + менеджер в Б не открывают все группы А). Менеджер — тот, у кого есть `education.groups.manage` в филиале записи. Права из назначений с областью филиала считаются действующими для доступа к эндпоинтам (`education/permissions.py`). Новые типы уведомлений: `lesson_cancelled`, `lesson_rescheduled`, `lesson_substituted` (получатели с учётной записью сотрудника: преподаватель и куратор; студенты и представители получат их вместе с порталом).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/teachers/` | `education.teachers.view` / `.create` | `{person_id \| person+force, kind: staff\|contractor, qualification?, employee_id?}`; список с нагрузкой `held_lessons`, `held_hours` (из проведённых занятий; период `period_from`/`period_to`); `free_from`+`free_to` — свободные на промежуток (подбор замены); `search`, `kind`, `is_active`. `409 person_already_teacher`, `409 employee_already_teacher`; внешний (`contractor`) — только учётка с ролью `teacher` (`400`) |
+| GET/PATCH/DELETE | `/teachers/{id}/` | view / update / archive | преподаватель видит и правит (только `qualification`) лишь свой профиль; архив — `409`, если есть расписание или будущие занятия |
+| GET/POST | `/guardians/` | `education.guardians.view` / `.create` | `{person_id \| person+force}`; `student` — фильтр; `409 person_already_guardian` |
+| GET/DELETE | `/guardians/{id}/` | view / archive | карточка со связями; архив — `409`, пока есть действующие связи |
+| GET/POST | `/guardian-links/` | view / create | `{guardian_id, student_id, relation: mother\|father\|guardian\|other, is_primary?, can_pay?, can_view_grades?, consent_document_id?}`; первая связь студента — основная, назначение другой основной переносит флаг; `409 link_exists` |
+| GET/PATCH/DELETE | `/guardian-links/{id}/` | view / update / archive | `DELETE` отзывает связь (`revoked_at`): доступ закрывается сразу |
+| GET/POST | `/rooms/` | `education.classrooms.view` / `.create` | `{branch_id, name, kind, capacity, equipment}`; фильтры `branch`, `kind`, `is_active`, `capacity_min`, `free_from`+`free_to` (свободные аудитории) |
+| GET/PATCH/DELETE | `/rooms/{id}/` | view / update / archive | архив — `409`, если аудитория в расписании или будущих занятиях |
+| GET/POST | `/lesson-schedules/` | `education.schedules.view` / `.create` | `{group_id, weekday 0-6, start_time, end_time, teacher_id, room_id?, valid_from?, valid_to?}`; `409 teacher_busy \| room_busy \| group_busy` (пересечение с другим правилом по дню, времени и сроку) |
+| GET/PATCH/DELETE | `/lesson-schedules/{id}/` | view / update / archive | изменение правила не переписывает уже созданные занятия |
+| POST | `/groups/{id}/lessons/generate/` | `education.schedules.create` | `{date_from?, date_to?}` → `{created, skipped_holidays, conflicts: [{date, schedule_id, code}], date_from, date_to}`; праздники организации пропускаются; повтор идемпотентен, занятия любого статуса не пересоздаются; занятые даты попадают в `conflicts`, остальные создаются |
+| GET/POST | `/lessons/` | `education.lessons.view` / `.create` | `{group_id, teacher_id, starts_at, ends_at, room_id?, topic?}`; фильтры `group`, `teacher`, `room`, `branch`, `status`, `date_from`, `date_to` |
+| GET/PATCH/DELETE | `/lessons/{id}/` | view / update / archive | `PATCH`: `topic` (преподаватель занятия или менеджер), `room_id`, `teacher_id` — только менеджер; смена преподавателя — замена (`substitute_for` хранит исходного); архив — только запланированное занятие без отметок |
+| POST | `/lessons/{id}/hold/` | `education.lessons.update` | `{topic?}`: провести; тема обязательна; будущее занятие — `409 invalid_state` |
+| POST | `/lessons/{id}/cancel/` | `education.lessons.update` | `{reason}` |
+| POST | `/lessons/{id}/reschedule/` | `education.lessons.update` | `{starts_at, ends_at, room_id?, teacher_id?, reason?}`: старое → `rescheduled`, возвращается новое занятие (`rescheduled_from_id`) |
+| GET/PUT | `/lessons/{id}/attendance/` | `education.attendance.view` / `.update` | `PUT {records: [{enrollment_id, status: present\|late\|absent\|excused, note?}]}` — до 200 студентов одним запросом; `GET` — ведомость всех зачисленных на дату занятия |
+| GET/POST | `/lesson-attendance/` | `education.attendance.view` / `.create` | список (`lesson`, `group`, `student`, `status`); `POST {lesson_id, enrollment_id, status, note?}` |
+| GET/PATCH | `/lesson-attendance/{id}/` | view / update | |
+| GET | `/groups/{id}/attendance-summary/` | `education.attendance.view` | по студентам: `present`, `late`, `absent`, `excused`, `percent` = (present+late) / (present+late+absent) |
+| GET/POST | `/assessments/` | `education.grades.view` / `.create` | минимальная контрольная точка: `{group_id, title, kind, max_score, weight, held_at?}` (полное управление — EDU-12) |
+| GET/PATCH/DELETE | `/assessments/{id}/` | view / update | `DELETE` — только без оценок (менеджер) |
+| POST | `/assessments/{id}/publish/` | `education.grades.update` | публикация результатов |
+| GET/PUT | `/assessments/{id}/grades/` | view / update | `PUT {grades: [{enrollment_id, score?, mark?, comment?, lock_version?, reason?}]}` — всё или ничего |
+| GET/POST | `/grades/` | view / create | `POST {assessment_id, enrollment_id, score?, mark?}`; `409 grade_exists` |
+| GET/PATCH | `/grades/{id}/` | view / update | `PATCH {score?, mark?, comment?, lock_version, reason?}` |
+| GET | `/grades/{id}/history/` | `education.grades.view` | неизменяемая история `[{old_score, new_score, old_mark, new_mark, reason, changed_by_id, created_at}]` |
+
+Правила. Пересечения по времени преподавателя, аудитории и группы дают `409 teacher_busy` / `room_busy` / `group_busy`; от гонок защищают ограничения исключения PostgreSQL (`btree_gist`) на занятия в статусах `planned`/`held`. Проведённым занятие можно отметить только после начала; преподаватель правит своё занятие и посещаемость в течение 48 часов после окончания, позже — менеджер (`403`). Посещаемость отмечается по зачислениям, действовавшим на дату занятия (иначе `400`), отменённое и будущее занятие — `409 invalid_state`. Существующую оценку меняют только с актуальным `lock_version` (`409 version_conflict`, `details.lock_version`); в опубликованной контрольной точке любое изменение и новая оценка требуют `reason`; каждое изменение пишет `GradeHistory` (триггер PostgreSQL запрещает правку и удаление) и аудит. Аудит: `teacher.*`, `guardian.*`, `guardian_link.*`, `room.*`, `lesson_schedule.*`, `lesson.*`, `lesson_attendance.*`, `assessment.*`, `grade.*`.
+
 ---
 
 ## 6. Задачи
