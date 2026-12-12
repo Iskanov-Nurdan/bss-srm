@@ -538,15 +538,73 @@ Auth: сам пользователь или `users.manage` + правило р�
 | GET/POST | `/lesson-attendance/` | `education.attendance.view` / `.create` | список (`lesson`, `group`, `student`, `status`); `POST {lesson_id, enrollment_id, status, note?}` |
 | GET/PATCH | `/lesson-attendance/{id}/` | view / update | |
 | GET | `/groups/{id}/attendance-summary/` | `education.attendance.view` | по студентам: `present`, `late`, `absent`, `excused`, `percent` = (present+late) / (present+late+absent) |
-| GET/POST | `/assessments/` | `education.grades.view` / `.create` | минимальная контрольная точка: `{group_id, title, kind, max_score, weight, held_at?}` (полное управление — EDU-12) |
-| GET/PATCH/DELETE | `/assessments/{id}/` | view / update | `DELETE` — только без оценок (менеджер) |
-| POST | `/assessments/{id}/publish/` | `education.grades.update` | публикация результатов |
+| GET/POST | `/assessments/` | `education.assessments.view` / `.create` | контрольные точки, см. §5c.2 |
+| GET/PATCH/DELETE | `/assessments/{id}/` | `education.assessments.view` / `.update` / `.archive` | `DELETE` — только без оценок и пересдач |
+| POST | `/assessments/{id}/publish/` | `education.assessments.update` | публикация результатов, только из `grading` |
 | GET/PUT | `/assessments/{id}/grades/` | view / update | `PUT {grades: [{enrollment_id, score?, mark?, comment?, lock_version?, reason?}]}` — всё или ничего |
 | GET/POST | `/grades/` | view / create | `POST {assessment_id, enrollment_id, score?, mark?}`; `409 grade_exists` |
 | GET/PATCH | `/grades/{id}/` | view / update | `PATCH {score?, mark?, comment?, lock_version, reason?}` |
 | GET | `/grades/{id}/history/` | `education.grades.view` | неизменяемая история `[{old_score, new_score, old_mark, new_mark, reason, changed_by_id, created_at}]` |
 
 Правила. Пересечения по времени преподавателя, аудитории и группы дают `409 teacher_busy` / `room_busy` / `group_busy`; от гонок защищают ограничения исключения PostgreSQL (`btree_gist`) на занятия в статусах `planned`/`held`. Проведённым занятие можно отметить только после начала; преподаватель правит своё занятие и посещаемость в течение 48 часов после окончания, позже — менеджер (`403`). Посещаемость отмечается по зачислениям, действовавшим на дату занятия (иначе `400`), отменённое и будущее занятие — `409 invalid_state`. Существующую оценку меняют только с актуальным `lock_version` (`409 version_conflict`, `details.lock_version`); в опубликованной контрольной точке любое изменение и новая оценка требуют `reason`; каждое изменение пишет `GradeHistory` (триггер PostgreSQL запрещает правку и удаление) и аудит. Аудит: `teacher.*`, `guardian.*`, `guardian_link.*`, `room.*`, `lesson_schedule.*`, `lesson.*`, `lesson_attendance.*`, `assessment.*`, `grade.*`.
+
+### 5c.2 Контрольные точки, экзамены, программы, задания, материалы (EDU-12, 14, 05, 15, 16)
+
+Видимость — по правилам §5c.1: чужой филиал или чужая группа — `404`; видимый объект без права на действие — `403`. Писать в группе (контрольные точки, допуск, задания, сдачи, материалы группы) может тот, у кого есть право в филиале группы и группа доступна целиком (менеджер) или ведётся им (преподаватель). Списки постраничные. Поля курса и группы из §5c дополнены: `course.min_attendance_percent` (0–100 или `null`), `group.program_id` (активная программа, в состав которой входит курс группы; иначе `400`).
+
+**Контрольные точки и итог**
+
+`Assessment`: `{id, group:{id,name}, kind, title, max_score, weight, held_at, status, published_at, retake_of_id, is_exam}`. `status`: `planned→held→grading→published`. `weight` — процент итога (0–100), сумма по группе без пересдач не больше 100 (`409 weight_sum_exceeded`, `details.used`, `details.limit`). После публикации `max_score`, `weight`, `kind` не меняются; у пересдачи не меняются `weight`, `kind` (`409 invalid_state`). Экзамен (`is_exam`) — `kind` `exam` или `final` без `retake_of_id`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/assessments/` | `education.assessments.view` / `.create` | фильтры `group`, `status`; `POST {group_id, title, kind?, max_score?, weight?, held_at?}` |
+| POST | `/assessments/{id}/transition/` | `education.assessments.update` | `{status: held\|grading}`; иной переход — `409 invalid_state`, `details.allowed` |
+| GET | `/assessments/{id}/admission/` | `education.exams.view` | `{assessment, min_attendance_percent, students:[{enrollment_id, student:{id,full_name}, attendance_percent, computed_admitted, computed_reason, override:{admitted,reason,decided_by_id}\|null, admitted}]}`; не экзамен — `409 not_an_exam` |
+| PUT | `/assessments/{id}/admission/` | `education.exams.update` и менеджер филиала | `{overrides:[{enrollment_id, admitted, reason}]}` (1–200), всё или ничего |
+| POST | `/assessments/{id}/retake/` | `education.assessments.create` | `{title?, held_at?}` → `201 Assessment`; только к экзамену в `grading`/`published` |
+| GET | `/groups/{id}/final-grades/` | `education.grades.view` | `{group_id, weights_total, published_weights, weights_complete, students:[{enrollment_id, student, items:[{assessment_id, title, weight, max_score, score, percent}], final_percent}]}` |
+
+Посещаемость = (present+late) / (present+late+absent), `excused` не учитывается; при заданном минимуме и отсутствии отметок студент не допущен. Оценка недопущенному — `409 not_admitted`; по пересдаче без оценки за исходную работу — `409 not_eligible` (`details.enrollment_ids`). Итог считает только сервер по опубликованным точкам: пропущенная оценка — 0, пересдача с баллом заменяет исходную, результат нормируется на сумму опубликованных весов (`final_percent` = `null`, если она 0).
+
+**Программы** (не привязаны к филиалу; запись — только право на уровне организации)
+
+`Program`: `{id, name, description, duration_hours, completion_rules, is_active, courses:[{course:{id,name}, position, is_required}], open_groups}`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/programs/` | `education.programs.view` / `.create` | фильтры `is_active`, `search`; `POST {name, description?, duration_hours?, completion_rules?, courses?:[{course_id, is_required?}]}` (до 50, порядок задаёт `position`); дубль названия — `409` |
+| GET/PATCH/DELETE | `/programs/{id}/` | view / update / archive | `courses` в `PATCH` заменяет состав целиком; архив — `409` при группах `planned`/`active` |
+| GET | `/programs/{id}/progress/?student=` | `education.programs.view` | `{program_id, student, items:[{course, position, is_required, state: completed\|in_progress\|not_started, enrollment_id}], required_total, required_completed, completed, checked_at}`; невидимый студент — `404` |
+
+**Задания и сдачи** (это не задачи §6; сдачу вносит преподаватель, портала пока нет)
+
+`Assignment`: `{id, group_id, lesson_id, title, description, due_at, max_score, created_at, files:[File]}`. `File`: `{id, filename, mime_type, size, created_at, download_url}`. `Submission`: `{id, assignment_id, enrollment_id, student, status: submitted\|returned\|accepted, attempt, text, submitted_at, is_late, score, feedback, reviewed_at, files:[File + attempt]}`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/assignments/` | `education.assignments.view` / `.create` | фильтры `group`, `lesson`; `POST {group_id, lesson_id?, title, description?, due_at?, max_score?}` |
+| GET/PATCH/DELETE | `/assignments/{id}/` | view / update / archive | `max_score` не меняется после выставления баллов (`409 invalid_state`); архив при сдачах — `409 has_submissions` |
+| POST | `/assignments/{id}/files/` | `.update` | multipart `file` → `201 File` |
+| DELETE | `/assignments/{id}/files/{file_id}/` | `.update` | `204` |
+| GET | `/assignments/{id}/files/{file_id}/download/` | `.view` | файл; аудит |
+| POST | `/assignments/{id}/submit/` | `.update` | multipart `enrollment_id`, `text?`, `files[]` (до 10) → `201 Submission`; повтор только после возврата (`409 invalid_state`); зачисление должно быть активным |
+| GET | `/submissions/` | `.view` | фильтры `assignment`, `enrollment`, `status` |
+| GET | `/submissions/{id}/` | `.view` | |
+| POST | `/submissions/{id}/review/` | `.update` | `{action: return\|accept, feedback?, score?}`; для `return` нужен `feedback`; только из `submitted` |
+| GET | `/submissions/{id}/files/{file_id}/download/` | `.view` | файл; аудит |
+
+**Учебные материалы**
+
+`Material`: `{id, group_id, course_id, title, description, kind: file\|link, url, file:{filename,mime_type,size,download_url}\|null, is_visible, available_from, status: available\|hidden, created_at}`. Задаётся ровно одно из `group_id`, `course_id`. Материалы курса видны всем с правом просмотра, пишет их только держатель `education.courses.manage` на уровне организации. Пока материал `hidden`, `url` ссылки отдаётся `null`, а скачивание файла — `403` тем, кто не вправе менять материал.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/learning-materials/` | `education.learning_materials.view` / `.create` | фильтры `group`, `course`; `POST` multipart/JSON `{group_id\|course_id, title, description?, kind, url?, file?, is_visible?, available_from?}`; `url` только `http(s)://` |
+| GET/PATCH/DELETE | `/learning-materials/{id}/` | view / update / archive | `PATCH {title?, description?, url?, is_visible?, available_from?}` |
+| GET | `/learning-materials/{id}/download/` | `.view` | файл; аудит; для ссылки `404` |
+
+Аудит: `assessment.*`, `exam_admission.decided`, `program.*`, `assignment.*`, `submission.*`, `learning_material.*`.
 
 ---
 

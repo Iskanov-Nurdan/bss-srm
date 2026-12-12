@@ -7,16 +7,19 @@ from apps.common.exceptions import not_found, permission_denied
 
 from .models import (
     Assessment,
+    Assignment,
     Enrollment,
     Grade,
     Group,
     Guardian,
     GuardianLink,
+    LearningMaterial,
     Lesson,
     LessonAttendance,
     LessonSchedule,
     Room,
     Student,
+    Submission,
     Teacher,
 )
 
@@ -138,11 +141,19 @@ def attendance_for(user):
 
 
 def assessments_for(user):
-    return _by_group(Assessment.objects.all(), user, "education.grades.view", "group")
+    return _by_group(Assessment.objects.all(), user, "education.assessments.view", "group")
 
 
 def grades_for(user):
     return _by_group(Grade.objects.all(), user, "education.grades.view", "assessment__group")
+
+
+def can_grade(actor, group, perm):
+    """Писать в группе (оценки, контрольные точки, задания, материалы): право в филиале группы и сама группа
+    доступна целиком (менеджер) или ведётся пользователем (преподаватель)."""
+    require_in_branch(actor, perm, group.branch_id)
+    if not can_access_group(actor, group):
+        raise permission_denied()
 
 
 def is_manager(user, branch_id):
@@ -162,3 +173,23 @@ def get_or_404(qs, pk):
     if obj is None:
         raise not_found()
     return obj
+
+
+def assignments_for(user):
+    return _by_group(Assignment.objects.all(), user, "education.assignments.view", "group")
+
+
+def submissions_for(user):
+    return _by_group(Submission.objects.all(), user, "education.assignments.view", "assignment__group")
+
+
+def materials_for(user):
+    """Материалы групп - по области группы; материалы курса (без группы) видны при праве просмотра."""
+    perm = "education.learning_materials.view"
+    ctx = get_access_context(user)
+    if not ctx.has_perm_anywhere(perm):
+        return LearningMaterial.objects.none()
+    in_groups = _group_q(user, perm, "group__")
+    if not in_groups:  # без ограничений; пустой Q() в объединении оставил бы только материалы курса
+        return LearningMaterial.objects.all()
+    return LearningMaterial.objects.filter(Q(group__isnull=True) | in_groups)
