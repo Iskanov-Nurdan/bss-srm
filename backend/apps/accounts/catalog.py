@@ -6,6 +6,8 @@ DEPUTY = "deputy_director"
 HEAD = "department_head"
 EMPLOYEE = "employee"
 OBSERVER = "observer"
+EDUCATION_MANAGER = "education_manager"
+OPERATOR = "operator"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -14,6 +16,8 @@ ROLES = [
     (HEAD, "Начальник отдела", "Управление своим отделом", 40),
     (EMPLOYEE, "Сотрудник", "Свои задачи и доступные документы", 20),
     (OBSERVER, "Наблюдатель", "Чтение в своей области видимости", 10),
+    (EDUCATION_MANAGER, "Менеджер по обучению", "Студенты, группы и зачисления своего филиала", 30),
+    (OPERATOR, "Оператор", "Приём студентов и зачисления своего филиала", 15),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -50,6 +54,17 @@ PERMISSIONS = [
     ("platform.identity.create", "Создание лиц", "Новое физическое лицо с контактами"),
     ("platform.identity.update", "Изменение лиц", "ФИО, дата рождения, контакты; слияние дублей"),
     ("platform.identity.archive", "Архивация лиц", "Убрать лицо из справочника"),
+    # Обучение (docs/modules/education)
+    ("education.students.view", "Просмотр студентов", "Карточки студентов своего филиала"),
+    ("education.students.create", "Регистрация студентов", "Новый студент, поиск дублей"),
+    ("education.students.update", "Изменение студентов", "Данные и смена статуса"),
+    ("education.students.archive", "Архивация студентов", "Убрать студента из списков"),
+    ("education.courses.view", "Просмотр курсов", "Каталог курсов"),
+    ("education.courses.manage", "Управление курсами", "Создание и изменение курсов"),
+    ("education.groups.view", "Просмотр групп", "Группы своего филиала"),
+    ("education.groups.manage", "Управление группами", "Создание и изменение групп"),
+    ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
+    ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -78,8 +93,18 @@ DEFAULT_MATRIX = {
     "timesheet.manage": [DIRECTOR, DEPUTY, HEAD],
     "overtime.approve": [DIRECTOR, DEPUTY, HEAD],
     "absences.approve": [DIRECTOR, DEPUTY, HEAD],
-    "platform.identity.view": [SUPER_ADMIN, DIRECTOR, DEPUTY],
-    "platform.identity.create": [DIRECTOR],
-    "platform.identity.update": [DIRECTOR],
+    "platform.identity.view": [SUPER_ADMIN, DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "platform.identity.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "platform.identity.update": [DIRECTOR, EDUCATION_MANAGER],
     "platform.identity.archive": [DIRECTOR],
+    "education.students.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.students.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.students.update": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "education.students.archive": [DIRECTOR, EDUCATION_MANAGER],
+    "education.courses.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.courses.manage": [DIRECTOR, EDUCATION_MANAGER],
+    "education.groups.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
+    "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
 }

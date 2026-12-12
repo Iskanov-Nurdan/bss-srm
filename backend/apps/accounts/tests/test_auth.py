@@ -25,7 +25,7 @@ def test_login_success_sets_cookies(world, anon):
     body = r.json()
     assert body["access"] and body["access_expires_at"].endswith("Z")
     assert body["user"]["role"]["code"] == "director"
-    assert len(body["user"]["permissions"]) == 26  # у director все, кроме roles.manage
+    assert len(body["user"]["permissions"]) == 36  # у director все, кроме roles.manage
     assert body["user"]["role_rank"] == 80
     c = r.cookies[settings.AUTH_COOKIE_NAME]
     assert c["httponly"] and c["samesite"] == "Strict" and c["path"] == "/api/v1/auth/"

@@ -11,7 +11,10 @@ from .models import ContactPoint, Person
 from .normalize import normalize
 from .references import person_references
 
-CONTACT_KEYS = ("kind", "value", "is_primary")
+
+def _all(model):
+    """Все записи модели, включая архивные: ссылка на лицо сохраняется и у них."""
+    return getattr(model, "all_objects", model.objects)
 
 
 def _clean_contacts(contacts):
@@ -135,7 +138,7 @@ def archive_person(actor, person):
         if person.accounts.exists():
             raise conflict("У человека есть учётная запись: сначала её нужно деактивировать и отвязать.")
         for model, field in person_references():
-            if model.objects.filter(**{field: person}).exists():
+            if _all(model).filter(**{field: person}).exists():
                 raise conflict("Человек связан с другими записями (студент, сотрудник и т.п.).")
         person.is_deleted, person.deleted_at, person.deleted_by = True, timezone.now(), actor
         person.save(update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"])
@@ -156,7 +159,7 @@ def merge_persons(actor, source, target):
         try:
             with transaction.atomic():
                 for model, field in person_references():
-                    n = model.objects.filter(**{field: source}).update(**{field: target})
+                    n = _all(model).filter(**{field: source}).update(**{field: target})
                     if n:
                         moved[model._meta.label] = n
                 known = {(c.kind, c.value_normalized) for c in target.contacts.all()}
@@ -169,7 +172,9 @@ def merge_persons(actor, source, target):
                         contact.person, contact.is_primary = target, False
                         contact.save(update_fields=["person", "is_primary", "updated_at"])
         except IntegrityError:
-            raise conflict("Нельзя объединить: у обоих есть учётная запись одного типа.")
+            raise conflict(
+                "Нельзя объединить: у обоих лиц есть запись одного типа (учётная запись, студент)."
+            )
         source.merged_into = target
         source.is_deleted, source.deleted_at, source.deleted_by = True, timezone.now(), actor
         source.save(update_fields=["merged_into", "is_deleted", "deleted_at", "deleted_by", "updated_at"])

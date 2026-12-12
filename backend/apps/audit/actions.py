@@ -21,12 +21,20 @@ OBJECT_TYPES = [
     "swap",
     "absence",
     "person",
+    "student",
+    "course",
+    "group",
+    "enrollment",
 ]
 
 ACTIONS = [
     "auth.login", "auth.login_failed", "auth.logout", "auth.password_changed", "auth.password_reset_by_admin",
     "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed",
-    "person.created", "person.updated", "person.archived", "person.merged", "user.deactivated", "user.activated",
+    "person.created", "person.updated", "person.archived", "person.merged",
+    "student.created", "student.updated", "student.status_changed", "student.archived",
+    "course.created", "course.updated", "course.archived",
+    "group.created", "group.updated", "group.status_changed", "group.archived",
+    "enrollment.created", "enrollment.completed", "enrollment.dropped", "user.deactivated", "user.activated",
     "role.permissions_changed", "department.created", "department.updated", "org.updated", "holidays.updated",
     "task.created", "task.updated", "task.assigned", "task.status_changed", "task.deleted",
     "task.attachment_downloaded",
@@ -66,6 +74,11 @@ _PREFIX_TYPE = {
     "overtime": "overtime",
     "swap": "swap",
     "absence": "absence",
+    "person": "person",
+    "student": "student",
+    "course": "course",
+    "group": "group",
+    "enrollment": "enrollment",
 }
 
 

@@ -76,6 +76,13 @@ class AccessContext:
         """Право действует для записи: хотя бы одно назначение с этим правом покрывает её отдел или филиал."""
         return any(codename in g.permissions and g.covers(department_id, branch_id) for g in self.grants)
 
+    def branches_for(self, codename):
+        """Филиалы, где действует разрешение: None - везде, пустое множество - нигде."""
+        grants = [g for g in self.grants if codename in g.permissions]
+        if any(g.organization for g in grants):
+            return None
+        return frozenset().union(*(g.branches for g in grants)) if grants else frozenset()
+
     def branch_scope(self):
         """None - без ограничения по филиалам; иначе множество доступных филиалов (запись вне него - 404)."""
         if any(g.organization for g in self.grants):
