@@ -1434,3 +1434,33 @@ VacationBalance { year; entitled_days; is_default /*нет записи - 28 д�
 Новые AuditAction: `absence.created`, `absence.decided`, `absence.cancelled`, `absence.balance_updated`; AuditObjectType `absence`.
 
 Итого раздел 16 добавляет **54** REST-эндпоинта (всего 133).
+
+---
+
+## 17. Согласования (CORE-04, движок `apps/workflow`)
+
+Единый список «Мои согласования» поверх всех процессов. Идентификатор в путях — `step_id` (шаг экземпляра). Описания процессов лежат в репозитории (`backend/apps/workflow/specs/*.json`) и версионируются; API для их правки нет. Запуск и отзыв процесса — вызовы сервисов домена, а не эндпоинты.
+
+```ts
+ApprovalItem { id /*step_id*/; instance_id; code; title; object_type; object_id; department_id|null; step_key;
+               step_status: "waiting"|"pending"|"approved"|"rejected"|"returned"|"skipped";
+               instance_status: "running"|"approved"|"rejected"|"returned"|"cancelled"|"failed";
+               initiator: UserShort; due_at|null; is_overdue; created_at; my_decision: "approved"|"rejected"|"returned"|null; my_decided_at|null }
+ApprovalCard = ApprovalItem & { context: object; failure_reason|null; finished_at|null; permissions: { can_decide };
+               steps: { id; key; status; mode: "any"|"all"; due_at|null; escalated_at|null; decided_at|null;
+                        assignees: { user: UserShort; decision|null; comment|null; decided_at|null; is_escalation }[] }[];
+               history: { id; event; step_id|null; actor: UserShort|null; data: object; created_at }[] }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /approvals/ | `management.approvals.view` | `?tab=pending` (по умолчанию: ждут моего решения, по сроку) \| `decided` (мои решения, новые первыми); пагинация → `ApprovalItem[]` |
+| GET | /approvals/{step_id}/ | `management.approvals.view`; видят инициатор, согласующие и руководители области (`has_perm_in` + область видимости); остальным 404 | → `ApprovalCard` |
+| POST | /approvals/{step_id}/decide/ | `management.approvals.approve` в области экземпляра; `Idempotency-Key` необязателен | `{decision: "approve"\|"reject"\|"return", comment?}`; для `reject`/`return` комментарий обязателен → `ApprovalCard` |
+
+Ошибки `decide`: чужое/невидимое — 404; инициатор (`Нельзя согласовывать своё.`), не назначенный на шаг или без права в области — 403; повторное решение или закрытый шаг — 409 `invalid_state`; валидация — 400 (`details.comment`, `details.decision`). Тот же `Idempotency-Key` с тем же телом воспроизводит ответ (`Idempotent-Replayed: true`).
+
+Правила: инициатор исключается из согласующих; `department_manager` при пустом уровне переходит к следующему (head → head-ы отдела → замы → директора); нет ни одного согласующего — экземпляр `failed`, уведомление директорам и администраторам. Режим шага `any` (хватает одного) или `all`. Срок шага — `due_hours` от активации: напоминание за 25% срока, после срока `approval_overdue` и однократная эскалация (`escalate_to` добавляет согласующих с `is_escalation`, решение любого из них закрывает шаг). `return` завершает экземпляр статусом `returned`: домен отправляет объект заново.
+
+Права: `management.approvals.view` (все штатные роли, кроме observer), `management.approvals.approve` (director, deputy_director, department_head), `management.approvals.update` (super_admin, director: отзыв чужих экземпляров). Уведомления: `approval_requested`, `approval_decided`, `approval_overdue`, `approval_escalated` (`payload`: `instance_id`, `step_id`, `code`, `object_type`, `object_id`, `status`). Новые AuditAction: `workflow.started`, `workflow.decided`, `workflow.finished`, `workflow.cancelled`, `workflow.escalated`, `workflow.failed`; AuditObjectType `workflow`. События outbox: `workflow.instance.{approved,rejected,returned,cancelled,failed}`.
+
+Итого раздел 17 добавляет **3** REST-эндпоинта.
