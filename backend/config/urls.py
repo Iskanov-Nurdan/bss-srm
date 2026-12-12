@@ -62,6 +62,7 @@ api = [
     path("", include("apps.documents.urls")),
     path("", include("apps.timekeeping.urls")),
     path("", include("apps.workflow.urls")),
+    path("", include("apps.finance.urls")),
 ]
 
 urlpatterns = [

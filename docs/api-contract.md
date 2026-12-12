@@ -1487,3 +1487,50 @@ ApprovalCard = ApprovalItem & { context: object; failure_reason|null; finished_a
 Права: `management.approvals.view` (все штатные роли, кроме observer), `management.approvals.approve` (director, deputy_director, department_head), `management.approvals.update` (super_admin, director: отзыв чужих экземпляров). Уведомления: `approval_requested`, `approval_decided`, `approval_overdue`, `approval_escalated` (`payload`: `instance_id`, `step_id`, `code`, `object_type`, `object_id`, `status`). Новые AuditAction: `workflow.started`, `workflow.decided`, `workflow.finished`, `workflow.cancelled`, `workflow.escalated`, `workflow.failed`; AuditObjectType `workflow`. События outbox: `workflow.instance.{approved,rejected,returned,cancelled,failed}`.
 
 Итого раздел 17 добавляет **3** REST-эндпоинта.
+
+---
+
+## 18. Финансы (FIN-04..07, EDU-17; `apps/finance`)
+
+Деньги — только строки с двумя знаками (`"1500.50"`), валюта KGS (`currency`). Лишние знаки, `0`, отрицательные суммы, `NaN` → 400 (`details.<поле>`). Область — по филиалу записи (`branch_id`); запись без филиала (уровень компании) видна только тем, у кого право действует на всю организацию. Невидимое → 404, видимое без права на действие → 403. Роли `accountant` (бухгалтер) и `chief_accountant` (главный бухгалтер) добавлены в каталог; область «вся организация/компания» выдаётся назначением роли (`RoleAssignment`), без него действует только филиал профиля.
+
+```ts
+FinAccount { id; company_id; branch_id|null; kind: "bank"|"cash"|"wallet"; name; currency: "KGS"; number|null; opening_balance; balance /*вычисляется*/; is_active; created_at }
+FinCategory { id; code; title; direction: "income"|"expense"; parent_id|null; is_active }
+Transaction { id; company_id; branch_id|null; account_id; direction: "in"|"out"; amount; currency; occurred_on; category_id|null; payment_id|null;
+              status: "draft"|"posted"|"reversed"; reversal_of_id|null; transfer_group|null; description; posted_at|null; created_at }
+Invoice { id; number|null /*после выставления*/; company_id; branch_id|null; direction: "outgoing"|"incoming"; person_id|null; party_name|null; student_id|null;
+          issued_on|null; due_on; total; paid_total; balance_due; status: "draft"|"issued"|"partially_paid"|"paid"|"overdue"|"void"; created_at;
+          /*в карточке*/ void_reason|null; lines: { id; title; quantity; unit_price; discount; amount; category_id|null; enrollment_id|null }[] }
+Payment { id; number; company_id; branch_id|null; account_id; payer_id|null; payer_name|null; direction: "incoming"|"outgoing"; method: "cash"|"card"|"bank"|"qr"|"other";
+          amount; allocated; unallocated; paid_at; external_ref|null; status: "pending"|"posted"|"cancelled"|"reversed"; posted_at|null; created_at;
+          /*в карточке*/ comment|null; allocations: { invoice_id; amount; reversed_at|null }[] }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET/POST | /fin-accounts/ | `finance.accounts.view` / `.create` | `?company&branch&kind&is_active`; POST `{company_id, branch_id?, kind, name, number?, opening_balance?}` |
+| GET/PATCH/DELETE | /fin-accounts/{id}/ | `.view` / `.update` / `.archive` | PATCH `{name?, number?, is_active?, opening_balance?}` (остаток на начало — пока нет операций); DELETE — 409 `account_has_operations`, если есть операции или платежи |
+| GET/POST | /fin-categories/ | `finance.transactions.view` / `.create` | `?direction`; право в любой области |
+| GET/PATCH/DELETE | /fin-categories/{id}/ | `.view` / `.update` / `.approve` | DELETE — 409 `category_in_use` |
+| GET/POST | /transactions/ | `finance.transactions.view` / `.create` | `?account&status&direction&category&date_from&date_to&ordering`; POST — черновик `{account_id, direction, amount, occurred_on, category_id?, description?}` |
+| GET/PATCH | /transactions/{id}/ | `.view` / `.update` | PATCH только черновика, иначе 409 `immutable_record` |
+| POST | /transactions/{id}/post/ | `finance.transactions.approve` | повтор → 409 `invalid_state` |
+| POST | /transactions/{id}/reverse/ | `finance.transactions.approve` | `{reason}` → `201` Transaction-сторно (обратное направление, `status=posted`), исходная → `reversed`; повтор → 409 `already_reversed`; операцию, созданную платежом, сторнируют через платёж (409 `payment_linked`); сторно перевода сторнирует обе ноги |
+| POST | /transactions/transfer/ | `finance.transactions.approve` в обоих филиалах | `{from_account_id, to_account_id, amount, occurred_on, description?}` → `201` две проведённые проводки с общим `transfer_group` |
+| GET/POST | /invoices/ | `finance.invoices.view` / `.create` | `?status&student&company&branch&due_from&due_to&search&ordering`; POST `{company_id, branch_id?, direction?, person_id? \| party_name? \| student_id?, due_on, lines: [{title, quantity?, unit_price, discount?, category_id?}]}` → черновик; `Idempotency-Key` необязателен |
+| GET/PATCH/DELETE | /invoices/{id}/ | `.view` / `.update` / `.archive` | PATCH и DELETE — только черновик (иначе 409 `immutable_record` / `invalid_state`) |
+| POST | /invoices/{id}/issue/ | `finance.invoices.update` | присваивает `INV-<год>-<000001>` (уникально по компании и году), срок не в прошлом |
+| POST | /invoices/{id}/void/ | `finance.invoices.approve` | `{reason}`; есть платежи → 409 `invoice_has_payments` |
+| GET | /invoices/{id}/pdf/ | `finance.invoices.view` | `application/pdf`; черновик → 404 |
+| GET/POST | /payments/ | `finance.payments.view` / `.create` | `?status&account&payer&direction&date_from&date_to`; POST `{account_id, direction, method, amount, paid_at?, payer_id? \| payer_name, external_ref?, comment?}`; **`Idempotency-Key` обязателен**; повтор `(account, external_ref)` → 409 `duplicate_payment` |
+| GET/PATCH | /payments/{id}/ | `.view` / `.update` | PATCH только `pending`, иначе 409 `immutable_record` |
+| POST | /payments/{id}/post/ | `finance.payments.approve` | `{category_id?, allocations?: [{invoice_id, amount}]}`; создаёт одну проведённую проводку; повтор → 409 `invalid_state` |
+| POST | /payments/{id}/cancel/ | `finance.payments.update` | только `pending` |
+| POST | /payments/{id}/allocate/ | `finance.payments.update` | `{allocations: [{invoice_id, amount}]}` для проведённого платежа; сумма не больше остатка платежа и остатка счёта, иначе 409 `over_allocation` (всё или ничего); счёт той же компании и противоположного направления |
+| POST | /payments/{id}/reverse/ | `finance.payments.approve` | `{reason}`; сторнирует проводку, снимает распределения, пересчитывает счета; повтор → 409 `already_reversed` |
+| POST | /enrollments/{id}/charge-schedule/ | `education.student_payments.create` в филиале студента | `{installments: 1–12, first_due_on}` → `201` выставленные счета (цена зачисления делится поровну, остаток в последнем, сроки ежемесячно); повтор → 409 `schedule_exists` |
+| GET | /students/{id}/balance/ | `education.student_payments.view` в филиале студента | `{student_id, currency, charged, paid, debt, overdue_debt, invoices[]}`; `debt = charged − paid`, `paid` — сумма действующих распределений |
+
+Ошибки: 409 `immutable_record`, `already_reversed`, `invalid_state`, `duplicate_payment`, `over_allocation`, `invoice_has_payments`, `invoice_not_open`, `account_has_operations`, `account_inactive`, `schedule_exists`, `payment_linked`, `category_in_use`; `period_closed` не используется (закрытие периода — FIN-16). Проведённые операции и платежи неизменяемы на уровне БД (триггер разрешает только переход `posted → reversed`). Просроченные счета отмечает beat-задача `finance.mark_overdue` (ежедневно). События outbox: `finance.transaction.posted`, `finance.payment.posted`, `finance.payment.reversed`, `finance.invoice.issued`. Новые права: `finance.accounts.{view,create,update,archive}`, `finance.transactions.{view,create,update,approve}`, `finance.invoices.{view,create,update,archive,approve}`, `finance.payments.{view,create,update,approve}`, `education.student_payments.{view,create}`; AuditObjectType `finance`, действия `finance.*`.
+
+Итого раздел 18 добавляет **35** REST-эндпоинтов (по методам).

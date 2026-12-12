@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.timekeeping",
     "apps.platform_events",
     "apps.workflow",
+    "apps.finance",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -240,6 +241,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     "outbox-dispatch": {"task": "platform_events.dispatch", "schedule": crontab(minute="*")},
     "outbox-cleanup": {"task": "platform_events.cleanup", "schedule": crontab(hour=3, minute=30)},
+    "finance-mark-overdue": {"task": "finance.mark_overdue", "schedule": crontab(hour=0, minute=15)},
     "workflow-deadlines": {"task": "workflow.check_deadlines", "schedule": crontab(minute="*/5")},
     "cleanup-orphan-files": {
         "task": "common.cleanup_orphan_files",
