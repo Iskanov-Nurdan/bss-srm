@@ -290,6 +290,12 @@ class ProgramCourseSerializer(serializers.Serializer):
     course_id = serializers.UUIDField()
     is_required = serializers.BooleanField(required=False, default=True)
 
+    def validate(self, attrs):
+        # при PATCH вложенный сериализатор тоже partial: обязательность проверяем сами
+        if "course_id" not in attrs:
+            raise serializers.ValidationError({"course_id": ["Обязательное поле."]})
+        return attrs
+
 
 class ProgramCreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)

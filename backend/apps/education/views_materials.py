@@ -43,7 +43,7 @@ def material_payload(m):
 
 
 def _materials(user):
-    return access.materials_for(user).select_related("group")
+    return access.materials_for(user).select_related("group__branch")
 
 
 def _material(request, pk):
@@ -116,6 +116,7 @@ class MaterialDownloadView(APIView):
         m = _material(request, pk)
         if m.kind != "file":
             raise not_found()
+        svc.check_download(request.user, m)
         svc.log_download(request.user, m)
         return storage.stream_file(
             user_id=request.user.pk,

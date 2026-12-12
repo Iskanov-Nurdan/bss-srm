@@ -184,6 +184,8 @@ class AssignmentFileDetailView(APIView):
 
 
 class AssignmentFileDownloadView(AssignmentFileDetailView):
+    http_method_names = ["get", "head", "options"]
+
     @extend_schema(responses={200: bytes})
     def get(self, request, pk, file_id):
         a, f = self._file(request, pk, file_id)

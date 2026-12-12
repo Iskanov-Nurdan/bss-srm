@@ -254,6 +254,7 @@ class AssessmentAdmissionView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
         assessment = _assessment(request, pk)
+        access.require_in_branch(request.user, "education.exams.view", assessment.group.branch_id)
         services_exams.require_exam(assessment)
         minimum = assessment.group.course.min_attendance_percent
         rows = services_exams.admission_sheet(assessment)
@@ -296,6 +297,7 @@ class GroupFinalGradesView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
         group = _group(request, pk)
+        access.require_in_branch(request.user, "education.grades.view", group.branch_id)
         enrollments = list(
             access.enrollments_for(request.user)
             .filter(group=group)

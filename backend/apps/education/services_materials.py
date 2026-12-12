@@ -97,5 +97,11 @@ def archive_material(actor, material):
     audit.log("learning_material.archived", material, actor, {})
 
 
+def check_download(actor, material):
+    """До `available_from` или пока материал скрыт, файл получает только тот, кто вправе его менять."""
+    if not is_available(material):
+        _authorize(actor, material, "education.learning_materials.update")
+
+
 def log_download(actor, material):
     audit.log("learning_material.downloaded", material, actor, {"name": material.original_filename})
