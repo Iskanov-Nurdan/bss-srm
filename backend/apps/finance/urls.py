@@ -24,5 +24,12 @@ urlpatterns = [
     path("payments/<uuid:pk>/allocate/", v.PaymentAllocateView.as_view(), name="payment-allocate"),
     path("payments/<uuid:pk>/reverse/", v.PaymentReverseView.as_view(), name="payment-reverse"),
     path("enrollments/<uuid:pk>/charge-schedule/", v.ChargeScheduleView.as_view(), name="charge-schedule"),
+    path("refunds/", v.RefundsView.as_view(), name="refunds"),
+    path("refunds/<uuid:pk>/", v.RefundDetailView.as_view(), name="refund-detail"),
+    path("refunds/<uuid:pk>/submit/", v.RefundSubmitView.as_view(), name="refund-submit"),
+    path("refunds/<uuid:pk>/pay/", v.RefundPayView.as_view(), name="refund-pay"),
+    path("discounts/", v.DiscountsView.as_view(), name="discounts"),
+    path("discounts/<uuid:pk>/", v.DiscountDetailView.as_view(), name="discount-detail"),
+    path("discounts/<uuid:pk>/cancel/", v.DiscountCancelView.as_view(), name="discount-cancel"),
     path("students/<uuid:pk>/balance/", v.StudentBalanceView.as_view(), name="student-balance"),
 ]
