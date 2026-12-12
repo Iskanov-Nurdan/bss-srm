@@ -480,6 +480,29 @@ Auth: сам пользователь или `users.manage` + правило р�
 
 ---
 
+## 5c. Обучение: студенты, курсы, группы, зачисления
+
+Видимость по филиалам (OQ-02): роль видит записи только тех филиалов, где у неё есть право; чужая запись — `404`, видимая без права на действие — `403`. `director` и `super_admin` — вся организация; `education_manager` и `operator` — филиал из профиля (дополнительные назначения расширяют область). Деньги — KGS, `Decimal` строкой.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/students/` | `education.students.view` | список; `search` (ФИО, телефон), `status`, `branch`, `group`, `ordering` (`name`, `created_at`) |
+| POST | `/students/` | `education.students.create` | `{branch_id, person_id}` или `{branch_id, person: {...}, force}`; `409 possible_duplicate`, `409 person_already_student` |
+| GET/PATCH/DELETE | `/students/{id}/` | view / update / archive | карточка с историей статусов и зачислениями; `PATCH`: `branch_id`, `source`, `note`; архив — `409`, если есть действующие зачисления |
+| POST | `/students/{id}/transition/` | `education.students.update` | `{status, reason}`; `409 invalid_transition` (`details.allowed`) |
+| GET/POST | `/courses/` | `education.courses.view` / `.manage` | каталог; `409` на дубль названия |
+| GET/PATCH/DELETE | `/courses/{id}/` | view / manage | архив — `409`, если есть группы в наборе или в обучении |
+| GET/POST | `/groups/` | `education.groups.view` / `.manage` | `taken`, `free`; фильтры `status`, `branch`, `course` |
+| GET/PATCH/DELETE | `/groups/{id}/` | view / manage | `capacity` не меньше числа студентов |
+| POST | `/groups/{id}/transition/` | `education.groups.manage` | `{status}`: `planned→active\|cancelled`, `active→finished\|cancelled`; `finished` закрывает зачисления; отмена со студентами — `409` |
+| GET | `/groups/{id}/students/` | `education.enrollments.view` | зачисления группы |
+| GET/POST | `/enrollments/` | `education.enrollments.view` / `.manage` | `{student_id, group_id, start_date?, price?, note?}`; цена по умолчанию — из курса |
+| POST | `/enrollments/{id}/close/` | `education.enrollments.manage` | `{status: completed\|dropped}` |
+
+Статусы студента: `applicant→active`, `active→paused\|graduated\|expelled`, `paused→active`, `graduated\|expelled→archived`. `graduated` и `expelled` закрывают действующие зачисления (`completed` / `dropped`). Зачисление абитуриента делает его `active`. Ошибки зачисления: `409 group_full`, `group_closed`, `student_not_enrollable`, `already_enrolled`; студент и группа из разных филиалов — `400`. Места в группе считаются под блокировкой группы. Аудит: `student.*`, `course.*`, `group.*`, `enrollment.*`. Роли `education_manager` (ранг 30) и `operator` (ранг 15) добавлены в каталог.
+
+---
+
 ## 6. Задачи
 
 **TaskListItem** (для списков и Kanban)

@@ -60,10 +60,10 @@
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| EDU-01 | Студенты | Карточка обучающегося от заявки до выпуска. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/students.md` §15 + DoD | Todo |
+| EDU-01 | Студенты | Карточка обучающегося от заявки до выпуска. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/students.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-02 | Родители и представители | Законные представители и их права по каждому студенту. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/guardians.md` §15 + DoD | Todo |
 | EDU-03 | Преподаватели | Преподавательский профиль штатных и внешних. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/teachers.md` §15 + DoD | Todo |
-| EDU-04 | Курсы | Каталог курсов и тарифы. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/courses.md` §15 + DoD | Todo |
+| EDU-04 | Курсы | Каталог курсов и тарифы. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/courses.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-06 | Группы | Учебные группы с составом, преподавателем и расписанием. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/groups.md` §15 + DoD | Todo |
 | EDU-07 | Зачисления | Связь студента с группой: договор, цена, срок. | P0 | CORE-01, CORE-02, CORE-03, EDU students/groups, legal/contracts (минимум) | Backend + Frontend | L | критерии `docs/modules/education/enrollments.md` §15 + DoD | Todo |
 | EDU-09 | Расписание занятий | Регулярное расписание группы и генерация занятий. | P0 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/schedules.md` §15 + DoD | Todo |

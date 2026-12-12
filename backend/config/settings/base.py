@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.organizations",
     "apps.directory",
+    "apps.education",
     "apps.employees",
     "apps.tasks",
     "apps.documents",
