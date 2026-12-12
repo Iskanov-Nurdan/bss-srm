@@ -52,7 +52,11 @@ PERMISSIONS = [
     ("platform.identity.archive", "Архивация лиц", "Убрать лицо из справочника"),
     # Согласования (docs/modules/management/approvals.md)
     ("management.approvals.view", "Просмотр согласований", "Мои согласования и карточки по своей области"),
-    ("management.approvals.approve", "Решения по согласованиям", "Согласовать, отклонить, вернуть на доработку"),
+    (
+        "management.approvals.approve",
+        "Решения по согласованиям",
+        "Согласовать, отклонить, вернуть на доработку",
+    ),
     ("management.approvals.update", "Управление согласованиями", "Отмена чужих согласований в своей области"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
