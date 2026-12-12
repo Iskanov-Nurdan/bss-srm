@@ -77,13 +77,29 @@ def test_merge_of_different_persons_is_409(api, lw):
     assert Counterparty.objects.count() == 2
 
 
-def test_merge_after_persons_merged(api, lw):
+def test_merge_with_force_then_merge_persons(api, lw):
+    from apps.directory.services import archive_person
+
     pa, a = _pc("Первый")
     pb, b = _pc("Второй")
-    directory.merge_persons(lw.director, pa, pb)  # лица сливаются без ошибок: контрагенты их не блокируют
-    r = api(lw.director).post(f"{URL}{a.pk}/merge/", {"target_id": str(b.pk)}, format="json")
-    assert r.status_code == 200
-    assert Counterparty.all_objects.get(pk=a.pk).merged_into_id == b.pk
+    r = api(lw.director).post(f"{URL}{a.pk}/merge/", {"target_id": str(b.pk), "force": True}, format="json")
+    assert r.status_code == 200, r.data
+    log = AuditLog.objects.get(action="counterparty.merged")
+    assert log.changes["source_person_id"] == str(pa.pk) and log.changes["target_person_id"] == str(pb.pk)
+    # лица теперь сливаются: уникальность действует только на неархивных контрагентах
+    directory.merge_persons(lw.director, pb, pa)
+    b.refresh_from_db()
+    assert b.person_id == pa.pk and not Person.all_objects.get(pk=b.person_id).is_deleted  # живое лицо
+    assert Person.all_objects.get(pk=pb.pk).merged_into_id == pa.pk
+    with pytest.raises(ApiError) as e:  # контрагент не даёт заархивировать лицо
+        archive_person(lw.director, pa)
+    assert e.value.status_code == 409
+
+
+def test_archive_person_blocked_by_counterparty(api, lw):
+    p, _ = _pc("Связанный")
+    r = api(lw.director).delete(f"/api/v1/persons/{p.pk}/")
+    assert r.status_code == 409
 
 
 def test_merge_audits_lost_values_masked(api, lw):
