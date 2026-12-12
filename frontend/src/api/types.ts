@@ -96,6 +96,10 @@ export const NOTIFICATION_TYPES = [
   "swap_peer_accepted",
   "swap_decided",
   "overtime_requested",
+  "approval_requested",
+  "approval_decided",
+  "approval_overdue",
+  "approval_escalated",
   "overtime_decided",
   "attendance_missing",
   "absence_requested",
@@ -132,6 +136,8 @@ export const PERMISSION_CODES = [
   "timesheet.manage",
   "overtime.approve",
   "absences.approve",
+  "management.approvals.view",
+  "management.approvals.approve",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
@@ -836,6 +842,9 @@ export interface NotificationPayload {
   swap_id?: UUID;
   overtime_id?: UUID;
   absence_id?: UUID;
+  /** approval_* (§17): step_id ведёт на карточку согласования. */
+  step_id?: UUID;
+  instance_id?: UUID;
   approver?: boolean;
   status?: string;
 }

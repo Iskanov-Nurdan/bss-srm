@@ -28,6 +28,7 @@ import {
   Timer,
   Users,
   CalendarOff,
+  ClipboardCheck,
   Palmtree,
   Home,
   BarChart3,
@@ -143,6 +144,7 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
     title: t("nav.group_control"),
     workspace: "analytics",
     items: [
+      { id: "approvals", to: "/approvals", label: t("nav.approvals"), icon: <ClipboardCheck className={ic} />, perm: "management.approvals.view" },
       { id: "reports", to: "/reports", label: t("nav.reports"), icon: <PieChart className={ic} />, perm: "reports.view" },
       { id: "audit", to: "/audit", label: t("nav.audit"), icon: <ShieldCheck className={ic} />, perm: "audit.view" },
       { id: "notifications", to: "/notifications", label: t("nav.notifications"), icon: <Bell className={ic} />, workspace: "my" },
