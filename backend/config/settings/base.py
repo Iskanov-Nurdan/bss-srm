@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.audit",
     "apps.timekeeping",
+    "apps.platform_events",
 ]
 
 AUTH_USER_MODEL = "accounts.User"
@@ -235,11 +236,17 @@ CELERY_BEAT_SCHEDULE = {
         "task": "timekeeping.notify_missing_marks",
         "schedule": crontab(minute="*/5"),
     },
+    "outbox-dispatch": {"task": "platform_events.dispatch", "schedule": crontab(minute="*")},
+    "outbox-cleanup": {"task": "platform_events.cleanup", "schedule": crontab(hour=3, minute=30)},
     "cleanup-orphan-files": {
         "task": "common.cleanup_orphan_files",
         "schedule": crontab(hour=4, minute=0, day_of_week="sunday"),
     },
 }
+
+# --- Outbox событий (ADR-006) ---
+OUTBOX_MAX_ATTEMPTS = env.int("OUTBOX_MAX_ATTEMPTS", default=8)
+OUTBOX_STUCK_AFTER_SECONDS = env.int("OUTBOX_STUCK_AFTER_SECONDS", default=300)
 
 # --- Email ---
 EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.smtp.EmailBackend")
