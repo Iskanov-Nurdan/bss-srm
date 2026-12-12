@@ -11,6 +11,7 @@ import { Card, ErrorState, PageHeader, PageLoader } from "@/components/ui/misc";
 import { useOrgTz } from "@/lib/dates";
 import { toastError } from "@/lib/form";
 import { useCanAnywhere, useDocumentTitle } from "@/lib/hooks";
+import { AttendancePanel } from "./AttendancePanel";
 import { LessonBadge, lessonWhen, useLessonCan } from "./common";
 import { LessonDrawer, type LessonDrawerMode } from "./LessonDrawer";
 import { LessonTextDialog } from "./LessonTextDialog";
@@ -25,6 +26,7 @@ export default function LessonDetailPage() {
   const navigate = useNavigate();
   const can = useLessonCan();
   const canGroup = useCanAnywhere("education.groups.view");
+  const canAttendance = useCanAnywhere("education.attendance.view");
   const q = useQuery({ queryKey: ["lesson", id], queryFn: () => lessonsApi.get(id) });
   useDocumentTitle(q.data ? `${q.data.group.name} · ${lessonWhen(q.data, tz)}` : t("nav.lessons"));
   const [text, setText] = useState<TextAction | null>(null);
@@ -149,6 +151,7 @@ export default function LessonDetailPage() {
           ))}
         </dl>
       </Card>
+      {canAttendance && (planned || l.status === "held") && <AttendancePanel key={l.id} lesson={l} />}
       {text && (
         <LessonTextDialog
           title={t(`lesson.${text === "topic" ? "edit_topic" : text}`)}
