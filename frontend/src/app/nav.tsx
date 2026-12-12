@@ -34,6 +34,7 @@ import {
   BarChart3,
   GraduationCap,
   BookOpen,
+  Presentation,
   UsersRound,
   Receipt,
   Wallet,
@@ -133,6 +134,7 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
       { id: "students", to: "/education/students", label: t("nav.students"), icon: <GraduationCap className={ic} />, perm: "education.students.view", scoped: true },
       { id: "courses", to: "/education/courses", label: t("nav.courses"), icon: <BookOpen className={ic} />, perm: "education.courses.view", scoped: true },
       { id: "groups", to: "/education/groups", label: t("nav.groups"), icon: <UsersRound className={ic} />, perm: "education.groups.view", scoped: true },
+      { id: "lessons", to: "/education/lessons", label: t("nav.lessons"), icon: <Presentation className={ic} />, perm: "education.lessons.view", scoped: true },
     ],
   },
   {

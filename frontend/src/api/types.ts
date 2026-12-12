@@ -159,6 +159,19 @@ export const PERMISSION_CODES = [
   "finance.payments.create",
   "finance.payments.update",
   "finance.payments.approve",
+  "education.teachers.view",
+  "education.classrooms.view",
+  "education.schedules.view",
+  "education.schedules.create",
+  "education.lessons.view",
+  "education.lessons.create",
+  "education.lessons.update",
+  "education.lessons.archive",
+  "education.attendance.view",
+  "education.attendance.update",
+  "education.grades.view",
+  "education.grades.create",
+  "education.grades.update",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
