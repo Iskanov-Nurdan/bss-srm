@@ -1,3 +1,5 @@
+import re
+
 from django.db.models import Count, Q, Sum
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
@@ -7,7 +9,6 @@ from apps.accounts.permissions import HasPerm
 from apps.common.exceptions import validation_error
 from apps.common.filters import apply_ordering
 from apps.common.pagination import StandardPagination
-from apps.directory.normalize import normalize
 from apps.directory.views import person_payload
 
 from . import access, services
@@ -64,7 +65,7 @@ def _ref(obj, name):
 
 
 def _user(u):
-    return {"id": u.pk, "full_name": u.get_full_name() or u.email} if u is not None else None
+    return {"id": u.pk, "full_name": u.full_name or u.email} if u is not None else None
 
 
 # ------------------------------------------------------------------ payloads
@@ -289,12 +290,16 @@ class LeadsView(APIView):
         qs = _uuid_filter(request, qs, "owner", "owner_id")
         if p.get("source"):
             qs = qs.filter(source__iexact=p["source"])
-        for word in (p.get("search") or "").split():
-            q = Q(raw_name__icontains=word) | Q(raw_email__icontains=word) | Q(interest__icontains=word)
-            digits = normalize("phone", word)
-            if len(digits) >= 5 and len(digits) >= len(word) - 2:
-                q |= Q(phone_normalized__contains=digits)
-            qs = qs.filter(q)
+        search = (p.get("search") or "").strip()
+        if re.fullmatch(r"[\d\s+()\-]{5,}", search):  # номер целиком, в любом написании
+            digits = re.sub(r"\D", "", search)
+            digits = digits[3:] if digits.startswith("996") else digits.lstrip("0")
+            qs = qs.filter(phone_normalized__contains=digits)
+        else:
+            for word in search.split():
+                qs = qs.filter(
+                    Q(raw_name__icontains=word) | Q(raw_email__icontains=word) | Q(interest__icontains=word)
+                )
         qs = apply_ordering(
             qs,
             p.get("ordering"),
