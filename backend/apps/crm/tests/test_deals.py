@@ -9,7 +9,7 @@ from apps.directory.models import Person
 from apps.education.models import Course, Enrollment, Group, Student
 from apps.legal.models import Counterparty
 
-from .conftest import make_pipeline
+from .conftest import grant, make_pipeline
 
 pytestmark = pytest.mark.django_db
 URL = "/api/v1/deals/"
@@ -163,6 +163,7 @@ def test_win_links_existing_student(api, pipe):
 
 
 def test_win_enrolls_into_group(api, pipe):
+    grant(pipe.sm_a, "education_manager", pipe.a)
     course = Course.objects.create(name="Python", base_price=Decimal("12000"))
     other = Course.objects.create(name="Java", base_price=Decimal("1"))
     group = Group.objects.create(course=course, branch=pipe.a, name="PY-1", capacity=1, status="planned")
@@ -177,13 +178,14 @@ def test_win_enrolls_into_group(api, pipe):
     r = c.post(f"{URL}{did}/win/", {"group_id": str(group.pk)}, format="json")
     assert r.status_code == 200, r.data
     e = Enrollment.objects.get()
-    assert e.group_id == group.pk and e.price == Decimal("9000")
+    assert e.group_id == group.pk and e.price == Decimal("12000")  # цена курса, не сумма сделки
     assert Student.objects.get().status == "active"
     assert c.post(f"{URL}{did}/win/", {"group_id": str(group.pk)}, format="json").status_code == 200
     assert Enrollment.objects.count() == 1
 
 
 def test_win_group_full_rolls_back(api, pipe):
+    grant(pipe.sm_a, "education_manager", pipe.a)
     course = Course.objects.create(name="Python", base_price=Decimal("12000"))
     group = Group.objects.create(course=course, branch=pipe.a, name="PY-1", capacity=1, status="planned")
     busy = Student.objects.create(

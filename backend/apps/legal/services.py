@@ -10,7 +10,7 @@ from apps.directory import services as directory
 from apps.directory.models import Person
 
 from .models import Counterparty, CounterpartyKind
-from .references import counterparty_references
+from .references import counterparty_references, counterparty_visibility
 
 FIELDS = ("name", "legal_name", "inn", "address", "bank_details", "is_supplier", "is_customer", "is_active")
 
@@ -34,6 +34,14 @@ def _inn_free(inn, exclude_pk=None):
         )
 
 
+def counterparty_for_person(person):
+    return Counterparty.objects.filter(person=person).first()
+
+
+def _person_taken(person):
+    return Counterparty.objects.filter(person=person).exists()
+
+
 def _person_for(actor, data):
     if data.get("person_id"):
         person = Person.objects.filter(pk=data["person_id"], merged_into__isnull=True).first()
@@ -55,7 +63,7 @@ def create_counterparty(actor, data):
     person = None
     if kind == CounterpartyKind.PERSON:
         person = _person_for(actor, data)
-        if Counterparty.objects.filter(person=person).exists():
+        if _person_taken(person):
             raise conflict(
                 "Этот человек уже есть среди контрагентов.",
                 code="counterparty_exists",
@@ -82,6 +90,12 @@ def create_counterparty(actor, data):
                 created_by=actor,
             )
     except IntegrityError:
+        if person is not None and Counterparty.objects.filter(person=person).exists():
+            raise conflict(
+                "Этот человек уже есть среди контрагентов.",
+                code="counterparty_exists",
+                details={"person_id": str(person.pk)},
+            )
         raise conflict("Контрагент с таким ИНН уже есть.", code="inn_exists")
     audit.log("counterparty.created", cp, actor, {"name": cp.name, "inn": cp.inn})
     return cp
@@ -126,7 +140,7 @@ def _soft_delete(cp, actor):
 def archive_counterparty(actor, counterparty):
     cp = Counterparty.objects.select_for_update().get(pk=counterparty.pk)
     for model, field in counterparty_references():
-        if model.objects.filter(**{field: cp}).exists():
+        if model.all_objects.filter(**{field: cp}).exists():
             raise conflict("Контрагент связан с другими записями (клиент, договор и т.п.).")
     _soft_delete(cp, actor)
     cp.inn = None  # ИНН освобождается: архивная запись не мешает завести контрагента заново
@@ -135,19 +149,63 @@ def archive_counterparty(actor, counterparty):
     return cp
 
 
+def _mask(value):
+    text = str(value)
+    return "***" + text[-4:] if len(text) > 4 else "***"
+
+
+def _lost_values(source, target):
+    """Значения источника, которые не переносятся в целевую запись (банковские реквизиты - маскированно)."""
+    lost = {}
+    for f in ("name", "legal_name", "address", "inn"):
+        a, b = getattr(source, f), getattr(target, f)
+        if a and a != b:
+            lost[f] = a
+    if source.bank_details and source.bank_details != target.bank_details:
+        lost["bank_details"] = {k: _mask(v) for k, v in source.bank_details.items()}
+    return lost
+
+
+def _check_persons(source, target):
+    """Физлица сливаются только после слияния самих лиц: иначе связь с исходным Person потерялась бы."""
+    if source.kind != CounterpartyKind.PERSON:
+        return
+    sp, tp = source.person, target.person
+    linked = sp.pk == tp.pk or sp.merged_into_id == tp.pk or tp.merged_into_id == sp.pk
+    if not linked:
+        raise conflict(
+            "У контрагентов разные физические лица: сначала объедините лица в справочнике.",
+            code="persons_differ",
+        )
+
+
+def _check_visible(actor, source):
+    """Слияние не переносит записи, которых пользователь не видит (без перечисления)."""
+    for model, field, visible_for in counterparty_visibility():
+        total = model.all_objects.filter(**{field: source}).count()
+        if total and visible_for(actor).filter(**{field: source}).count() != total:
+            raise permission_denied()
+
+
 @transaction.atomic
 def merge_counterparties(actor, source, target):
     """Переносит ссылки с `source` на `target`; `source` архивируется и помечается объединённым."""
     if source.pk == target.pk:
         raise validation_error({"target_id": ["Нельзя объединить контрагента с самим собой."]})
     pair = {
-        c.pk: c for c in Counterparty.all_objects.select_for_update().filter(pk__in=[source.pk, target.pk])
+        c.pk: c
+        for c in Counterparty.all_objects.select_for_update(of=("self",))
+        .select_related("person")
+        .filter(pk__in=[source.pk, target.pk])
     }
     source, target = pair[source.pk], pair[target.pk]
     if source.merged_into_id or target.merged_into_id or source.is_deleted or target.is_deleted:
         raise conflict("Одна из записей уже объединена или в архиве.")
     if source.kind != target.kind:
         raise conflict("Нельзя объединить организацию с физическим лицом.", code="kind_mismatch")
+    _check_persons(source, target)
+    _check_visible(actor, source)
+    lost = _lost_values(source, target)
     moved = {}
     try:
         with transaction.atomic():
@@ -155,19 +213,19 @@ def merge_counterparties(actor, source, target):
                 n = model.all_objects.filter(**{field: source}).update(**{field: target})
                 if n:
                     moved[model._meta.label] = n
-            changes = {}
-            for f in ("legal_name", "address", "inn"):
-                if not getattr(target, f) and getattr(source, f):
-                    changes[f] = getattr(source, f)
             source_inn = source.inn
             source.inn = None  # освобождаем ИНН до переноса, иначе уникальность
             _soft_delete(source, actor)
             source.merged_into = target
             source.save()
-            for f, v in changes.items():
-                setattr(target, f, v)
+            for f in ("legal_name", "address", "inn"):
+                value = source_inn if f == "inn" else getattr(source, f)
+                if value and not getattr(target, f):
+                    setattr(target, f, value)
+                    lost.pop(f, None)
             if not target.bank_details and source.bank_details:
                 target.bank_details = source.bank_details
+                lost.pop("bank_details", None)
             target.is_supplier = target.is_supplier or source.is_supplier
             target.is_customer = target.is_customer or source.is_customer
             target.save()
@@ -177,6 +235,6 @@ def merge_counterparties(actor, source, target):
         "counterparty.merged",
         target,
         actor,
-        {"source": str(source.pk), "target": str(target.pk), "moved": moved, "source_inn": source_inn},
+        {"source": str(source.pk), "target": str(target.pk), "moved": moved, "lost": lost},
     )
     return target

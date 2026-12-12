@@ -3,12 +3,13 @@
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.db.models.functions import Length
 from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.scopes import get_access_context
 from apps.audit import services as audit
-from apps.common.exceptions import conflict, permission_denied, validation_error
+from apps.common.exceptions import ApiError, conflict, permission_denied, validation_error
 from apps.directory import services as directory
 from apps.directory.models import Person
 from apps.directory.normalize import normalize
@@ -114,7 +115,7 @@ def create_pipeline(actor, data):
 
 
 def _apply_stages(actor, pipeline, stages):
-    current = {s.pk: s for s in pipeline.stages.select_for_update()}
+    current = {s.pk: s for s in pipeline.stages.select_for_update(of=("self",))}
     seen = set()
     for s in stages:
         sid = s.get("id")
@@ -164,7 +165,7 @@ def _apply_stages(actor, pipeline, stages):
 
 @transaction.atomic
 def update_pipeline(actor, pipeline, data):
-    pipeline = Pipeline.objects.select_for_update().get(pk=pipeline.pk)
+    pipeline = Pipeline.objects.select_for_update(of=("self",)).get(pk=pipeline.pk)
     require_in_branch(actor, "crm.sales_pipeline.update", pipeline.branch_id)
     changes = {}
     for f in ("title", "is_active"):
@@ -182,7 +183,7 @@ def update_pipeline(actor, pipeline, data):
 
 @transaction.atomic
 def archive_pipeline(actor, pipeline):
-    pipeline = Pipeline.objects.select_for_update().get(pk=pipeline.pk)
+    pipeline = Pipeline.objects.select_for_update(of=("self",)).get(pk=pipeline.pk)
     require_in_branch(actor, "crm.sales_pipeline.archive", pipeline.branch_id)
     if pipeline.deals.exists():
         raise conflict("В воронке есть сделки.", code="pipeline_in_use")
@@ -261,7 +262,7 @@ def create_lead(actor, data):
 
 @transaction.atomic
 def update_lead(actor, lead, data):
-    lead = Lead.objects.select_for_update().get(pk=lead.pk)
+    lead = Lead.objects.select_for_update(of=("self",)).get(pk=lead.pk)
     require_in_branch(actor, "crm.leads.update", lead.branch_id)
     if lead.status in (L.CONVERTED, L.DISQUALIFIED):
         raise conflict("Лид закрыт, изменить его нельзя.", code="lead_closed")
@@ -298,16 +299,17 @@ def update_lead(actor, lead, data):
         lead.status = to
     if changes:
         lead.save()
-        action = "lead.status_changed" if "status" in changes else "lead.updated"
-        audit.log("lead.updated", lead, actor, changes)
-        if action == "lead.status_changed":
-            audit.log(action, lead, actor, {"status": changes["status"]})
+        status_change = changes.pop("status", None)
+        if changes:
+            audit.log("lead.updated", lead, actor, changes)
+        if status_change:
+            audit.log("lead.status_changed", lead, actor, {"status": status_change})
     return lead
 
 
 @transaction.atomic
 def archive_lead(actor, lead):
-    lead = Lead.objects.select_for_update().get(pk=lead.pk)
+    lead = Lead.objects.select_for_update(of=("self",)).get(pk=lead.pk)
     require_in_branch(actor, "crm.leads.archive", lead.branch_id)
     if lead.status == L.CONVERTED:
         raise conflict("Лид уже превращён в сделку.", code="lead_closed")
@@ -346,7 +348,7 @@ def _pick_pipeline(user, branch_id, pipeline_id):
 @transaction.atomic
 def convert_lead(actor, lead, data):
     """Person, Counterparty, Customer и Deal создаются одной транзакцией; повтор - 409 already_converted."""
-    lead = Lead.objects.select_for_update().get(pk=lead.pk)
+    lead = Lead.objects.select_for_update(of=("self",)).get(pk=lead.pk)
     if lead.status == L.CONVERTED:
         raise conflict(
             "Лид уже конвертирован.",
@@ -377,13 +379,19 @@ def convert_lead(actor, lead, data):
         if counterparty is None:
             raise validation_error({"counterparty_id": ["Контрагент не найден."]})
     else:
-        counterparty = Counterparty.objects.filter(person=person).first()
+        counterparty = legal.counterparty_for_person(person)
         if counterparty is None:
             if not get_access_context(actor).has_perm("legal.counterparties.create"):
                 raise permission_denied()
-            counterparty = legal.create_counterparty(
-                actor, {"kind": "person", "person_id": str(person.pk), "is_customer": True}
-            )
+            try:
+                counterparty = legal.create_counterparty(
+                    actor, {"kind": "person", "person_id": str(person.pk), "is_customer": True}
+                )
+            except ApiError as exc:
+                if exc.code != "counterparty_exists":
+                    raise
+                # параллельная конверсия успела создать контрагента этого человека - используем его
+                counterparty = Counterparty.objects.get(person=person)
     customer = Customer.all_objects.filter(counterparty=counterparty).first()
     if customer is not None and customer.is_deleted:
         raise conflict("Клиент этого контрагента в архиве.", code="customer_archived")
@@ -413,6 +421,7 @@ def convert_lead(actor, lead, data):
 
 
 # ================================================================== клиенты
+CURRENCY = "KGS"
 C = CustomerStatus
 CUSTOMER_TRANSITIONS = {C.PROSPECT: {C.ACTIVE}, C.ACTIVE: {C.INACTIVE}, C.INACTIVE: {C.ACTIVE}}
 
@@ -453,7 +462,7 @@ def create_customer(actor, data):
 
 @transaction.atomic
 def update_customer(actor, customer, data):
-    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    customer = Customer.objects.select_for_update(of=("self",)).get(pk=customer.pk)
     require_in_branch(actor, "crm.customers.update", customer.branch_id)
     changes = {}
     if "owner_id" in data and data["owner_id"] != customer.owner_id:
@@ -492,7 +501,7 @@ def update_customer(actor, customer, data):
 
 @transaction.atomic
 def archive_customer(actor, customer):
-    customer = Customer.objects.select_for_update().get(pk=customer.pk)
+    customer = Customer.objects.select_for_update(of=("self",)).get(pk=customer.pk)
     require_in_branch(actor, "crm.customers.archive", customer.branch_id)
     if customer.deals.filter(stage__is_won=False, stage__is_lost=False).exists():
         raise conflict("У клиента есть открытые сделки.", code="customer_in_use")
@@ -515,7 +524,7 @@ def _clear_primary(customer, except_pk=None):
 def create_contact(actor, data):
     customer = (
         access.customers_for_contacts(actor, "crm.contacts.create")
-        .select_for_update()
+        .select_for_update(of=("self",))
         .filter(pk=data.get("customer_id"))
         .first()
     )
@@ -550,7 +559,9 @@ def create_contact(actor, data):
 
 @transaction.atomic
 def update_contact(actor, contact, data):
-    contact = CustomerContact.objects.select_for_update().select_related("customer").get(pk=contact.pk)
+    contact = (
+        CustomerContact.objects.select_for_update(of=("self",)).select_related("customer").get(pk=contact.pk)
+    )
     require_in_branch(actor, "crm.contacts.update", contact.customer.branch_id)
     changes = {}
     if "role" in data and (data["role"] or "") != contact.role:
@@ -569,7 +580,9 @@ def update_contact(actor, contact, data):
 
 @transaction.atomic
 def archive_contact(actor, contact):
-    contact = CustomerContact.objects.select_for_update().select_related("customer").get(pk=contact.pk)
+    contact = (
+        CustomerContact.objects.select_for_update(of=("self",)).select_related("customer").get(pk=contact.pk)
+    )
     require_in_branch(actor, "crm.contacts.archive", contact.customer.branch_id)
     _soft_delete(contact, actor)
     audit.log("customer_contact.archived", contact, actor, {"customer": str(contact.customer_id)})
@@ -578,7 +591,12 @@ def archive_contact(actor, contact):
 
 # ================================================================== сделки
 def _next_number():
-    last = Deal.all_objects.order_by("-number").values_list("number", flat=True).first()
+    last = (
+        Deal.all_objects.annotate(size=Length("number"))
+        .order_by("-size", "-number")
+        .values_list("number", flat=True)
+        .first()
+    )
     n = int(last.split("-")[1]) + 1 if last else 1
     return f"D-{n:06d}"
 
@@ -590,6 +608,13 @@ def _course(course_id):
     if course is None:
         raise validation_error({"course_id": ["Курс не найден или неактивен."]})
     return course
+
+
+def _currency(value):
+    value = (value or CURRENCY).upper()
+    if value != CURRENCY:
+        raise validation_error({"currency": ["Сейчас поддерживается только KGS."]})
+    return value
 
 
 def _amount(value):
@@ -646,7 +671,7 @@ def create_deal(actor, data):
                     customer=customer,
                     title=data["title"].strip(),
                     amount=_amount(amount),
-                    currency=data.get("currency") or "KGS",
+                    currency=_currency(data.get("currency")),
                     owner=owner,
                     expected_close=data.get("expected_close"),
                     course=course,
@@ -664,7 +689,7 @@ def create_deal(actor, data):
 
 
 def _lock_deal(deal):
-    return Deal.objects.select_for_update().select_related("stage", "pipeline").get(pk=deal.pk)
+    return Deal.objects.select_for_update(of=("self",)).select_related("stage", "pipeline").get(pk=deal.pk)
 
 
 @transaction.atomic
@@ -695,6 +720,8 @@ def update_deal(actor, deal, data):
         if amount != deal.amount:
             changes["amount"] = [str(deal.amount), str(amount)]
             deal.amount = amount
+    if "currency" in data:
+        data = {**data, "currency": _currency(data["currency"])}
     for f in ("title", "currency", "expected_close"):
         if f in data and data[f] != getattr(deal, f):
             changes[f] = [str(getattr(deal, f) or ""), str(data[f] or "")]
@@ -726,20 +753,37 @@ def move_deal(actor, deal, stage_id, data):
     return deal
 
 
-def _enroll_student(actor, deal, group_id):
+def _link_student(actor, deal):
     """Студент создаётся только через education.services.create_student; повтор не плодит дублей."""
     person = deal.student_person
-    student = Student.objects.filter(person=person).first()
-    if student is None:
-        student = education.create_student(
-            actor, {"branch_id": deal.branch_id, "person_id": str(person.pk), "source": f"crm:{deal.number}"}
-        )
-    if group_id:
-        group = Group.objects.filter(pk=group_id).first()
-        if group is None or group.course_id != deal.course_id:
-            raise validation_error({"group_id": ["Группа не найдена или относится к другому курсу."]})
-        education.enroll(actor, student, group, {"price": deal.amount})
-    return student
+    existing = Student.all_objects.filter(person=person).first()
+    if existing is not None:
+        if existing.is_deleted:
+            raise conflict(
+                "Студент этого человека в архиве: восстановите его в обучении.", code="student_archived"
+            )
+        if existing.branch_id != deal.branch_id:
+            raise conflict("Нельзя связать сделку со студентом.", code="student_unavailable")
+        return existing
+    try:
+        with transaction.atomic():
+            return education.create_student(
+                actor,
+                {"branch_id": deal.branch_id, "person_id": str(person.pk), "source": f"crm:{deal.number}"},
+            )
+    except IntegrityError:
+        raise conflict("Студент этого человека уже создан параллельным запросом.", code="student_exists")
+
+
+def _group_for_win(actor, deal, group_id):
+    """Группу и права проверяем до любых операций: менеджер сразу получает понятный отказ."""
+    if not (deal.course_id and deal.student_person_id):
+        raise validation_error({"group_id": ["В сделке нужны курс и ученик."]})
+    group = Group.objects.filter(pk=group_id).first()
+    if group is None or group.course_id != deal.course_id:
+        raise validation_error({"group_id": ["Группа не найдена или относится к другому курсу."]})
+    require_in_branch(actor, "education.enrollments.manage", group.branch_id)
+    return group
 
 
 @transaction.atomic
@@ -750,17 +794,19 @@ def win_deal(actor, deal, data):
         return deal  # идемпотентно: повтор ничего не создаёт
     _version(deal, data, required=False)
     _open_deal(deal)
-    if data.get("group_id") and not (deal.course_id and deal.student_person_id):
-        raise validation_error({"group_id": ["В сделке нужны курс и ученик."]})
+    group = _group_for_win(actor, deal, data["group_id"]) if data.get("group_id") else None
     student = None
     if deal.course_id and deal.student_person_id:
-        student = _enroll_student(actor, deal, data.get("group_id"))
+        require_in_branch(actor, "education.students.create", deal.branch_id)
+        student = _link_student(actor, deal)
+        if group is not None:
+            education.enroll(actor, student, group, {})  # цена - цена курса; скидки только через EDU-18
         deal.student = student
     deal.stage = deal.pipeline.stages.get(is_won=True)
     deal.closed_at = timezone.now()
     deal.lock_version += 1
     deal.save()
-    customer = Customer.objects.select_for_update().get(pk=deal.customer_id)
+    customer = Customer.objects.select_for_update(of=("self",)).get(pk=deal.customer_id)
     if customer.status != C.ACTIVE:
         customer.status = C.ACTIVE
         customer.since = customer.since or timezone.localdate()

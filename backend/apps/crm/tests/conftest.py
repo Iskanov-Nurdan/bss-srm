@@ -32,3 +32,14 @@ def make_pipeline(api, who, branch=None, title="Набор", stages=STAGES, **ex
     if branch is not None:
         body["branch_id"] = str(branch.pk)
     return api(who).post("/api/v1/pipelines/", body, format="json")
+
+
+def grant(user, role_code, branch):
+    """Дополнительная роль в области филиала (расширяет права пользователя)."""
+    from apps.accounts.models import Role, RoleAssignment
+    from apps.accounts.scopes import invalidate_user
+
+    RoleAssignment.objects.create(
+        user=user, role=Role.objects.get(code=role_code), scope_type="branch", scope_id=branch.pk
+    )
+    invalidate_user(user.pk)

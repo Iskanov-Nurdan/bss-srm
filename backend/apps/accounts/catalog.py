@@ -165,9 +165,8 @@ DEFAULT_MATRIX = {
     "crm.deals.archive": [DIRECTOR],
     "crm.deals.export": [DIRECTOR, SALES_MANAGER],
 }
-# Менеджер по продажам заводит людей, студентов и зачисления (передача выигранной сделки в обучение).
+# Менеджер по продажам заводит людей и студентов (передача выигранной сделки в обучение).
 DEFAULT_MATRIX["platform.identity.view"].append(SALES_MANAGER)
 DEFAULT_MATRIX["platform.identity.create"].append(SALES_MANAGER)
 DEFAULT_MATRIX["education.students.create"].append(SALES_MANAGER)
 DEFAULT_MATRIX["education.courses.view"].append(SALES_MANAGER)
-DEFAULT_MATRIX["education.enrollments.manage"].append(SALES_MANAGER)

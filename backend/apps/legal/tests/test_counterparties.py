@@ -169,4 +169,4 @@ def test_registered_reference_blocks_archive_and_is_moved_on_merge(api, lw):
     finally:
         from apps.legal import references
 
-        references._REFERENCES.remove((Counterparty, "merged_into"))
+        references._REFERENCES.remove((Counterparty, "merged_into", None))

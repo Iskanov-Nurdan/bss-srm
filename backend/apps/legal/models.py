@@ -44,6 +44,11 @@ class Counterparty(TimeStampedModel, SoftDeleteModel):
                 condition=models.Q(inn__isnull=False, is_deleted=False),
                 name="uniq_counterparty_inn",
             ),
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(kind="person", person__isnull=False, is_deleted=False),
+                name="uniq_counterparty_person",
+            ),
             models.CheckConstraint(
                 condition=models.Q(kind="person", person__isnull=False)
                 | models.Q(kind="company", person__isnull=True),
