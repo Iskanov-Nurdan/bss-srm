@@ -2,6 +2,7 @@ import pytest
 from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.catalog import DEFAULT_MATRIX
 from tests.helpers import PASSWORD, client_for, make_user
 
 LOGIN = "/api/v1/auth/login/"
@@ -25,8 +26,6 @@ def test_login_success_sets_cookies(world, anon):
     body = r.json()
     assert body["access"] and body["access_expires_at"].endswith("Z")
     assert body["user"]["role"]["code"] == "director"
-    from apps.accounts.catalog import DEFAULT_MATRIX
-
     assert len(body["user"]["permissions"]) == sum("director" in roles for roles in DEFAULT_MATRIX.values())
     assert body["user"]["role_rank"] == 80
     c = r.cookies[settings.AUTH_COOKIE_NAME]

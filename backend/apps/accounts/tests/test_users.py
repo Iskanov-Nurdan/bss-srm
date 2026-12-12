@@ -51,11 +51,8 @@ def test_sync_does_not_overwrite_configured_matrix(world):
 @pytest.mark.django_db
 def test_roles_endpoints(world, api):
     r = api(world.emp_it).get("/api/v1/roles/")
-    assert (
-        r.status_code == 200
-        and len(r.json()["roles"]) == len(ROLES)
-        and len(r.json()["permissions"]) == len(PERMISSIONS)
-    )
+    assert r.status_code == 200
+    assert len(r.json()["roles"]) == len(ROLES) and len(r.json()["permissions"]) == len(PERMISSIONS)
     assert api(world.sa).put(
         "/api/v1/roles/employee/permissions/", {"permissions": ["users.view"]}, format="json"
     ).json()["permissions"] == ["users.view"]

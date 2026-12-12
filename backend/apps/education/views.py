@@ -360,7 +360,7 @@ class GroupStudentsView(APIView):
 # ------------------------------------------------------------------ зачисления
 class EnrollmentsView(APIView):
     def get_permissions(self):
-        return _perm(self.request, "education.enrollments.view", "education.enrollments.manage")
+        return _perm(self.request, "education.enrollments.view", "education.enrollments.create")
 
     @extend_schema(responses={200: dict})
     def get(self, request):

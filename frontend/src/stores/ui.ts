@@ -23,6 +23,9 @@ interface UiState {
   theme: ThemeMode;
   sidebarCollapsed: boolean;
   searchOpen: boolean;
+  /** Выбранное вручную рабочее пространство сайдбара (null — по текущему маршруту). */
+  workspace: string | null;
+  setWorkspace: (id: string | null) => void;
   taskDialogOpen: boolean;
   setTaskDialog: (v: boolean) => void;
   setTheme: (m: ThemeMode) => void;
@@ -40,6 +43,8 @@ export const useUiStore = create<UiState>((set, get) => ({
     }
   })(),
   searchOpen: false,
+  workspace: null,
+  setWorkspace: (workspace) => set({ workspace }),
   taskDialogOpen: false,
   setTaskDialog: (taskDialogOpen) => set({ taskDialogOpen }),
   setTheme: (theme) => {

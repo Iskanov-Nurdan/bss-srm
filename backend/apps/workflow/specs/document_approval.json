@@ -1,0 +1,12 @@
+{
+  "code": "document_approval",
+  "version": 1,
+  "object_type": "document",
+  "trigger": "document.submitted",
+  "steps": [
+    {"key": "head", "approvers": {"rule": "department_manager"}, "mode": "any", "due_hours": 48,
+     "escalate_to": {"rule": "role", "role": "director"}},
+    {"key": "director", "when": {"field": "is_confidential", "eq": true},
+     "approvers": {"rule": "role", "role": "director"}, "mode": "any", "due_hours": 48}
+  ]
+}

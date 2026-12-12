@@ -17,3 +17,4 @@ Pillow==12.3.0
 psycopg[binary]==3.3.9
 gunicorn==23.0.0
 uvicorn[standard]==0.56.0
+sentry-sdk==2.78.0

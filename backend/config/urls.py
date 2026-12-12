@@ -65,9 +65,13 @@ api = [
     path("health/", HealthView.as_view(), name="health"),
     path("", include("apps.directory.urls")),
     path("", include("apps.education.urls")),
+    path("", include("apps.legal.urls")),
+    path("", include("apps.crm.urls")),
     path("", include("apps.tasks.urls")),
     path("", include("apps.documents.urls")),
     path("", include("apps.timekeeping.urls")),
+    path("", include("apps.workflow.urls")),
+    path("", include("apps.finance.urls")),
 ]
 
 urlpatterns = [

@@ -29,11 +29,24 @@ import {
   Users,
   CalendarOff,
   Palmtree,
+  Home,
+  BarChart3,
+  type LucideIcon,
 } from "lucide-react";
 import { tasksApi } from "@/api/endpoints";
 import type { PermissionCode } from "@/api/types";
 import type { ThemeMode } from "@/stores/ui";
 import { t } from "@/i18n";
+
+/** Рабочие пространства (docs/design/NAVIGATION_STRUCTURE.md). Добавляются только реализованные направления. */
+export type WorkspaceId = "my" | "work" | "staff" | "analytics";
+
+export const WORKSPACES: { id: WorkspaceId; label: string; icon: LucideIcon }[] = [
+  { id: "my", label: t("workspace.my"), icon: Home },
+  { id: "work", label: t("workspace.work"), icon: Briefcase },
+  { id: "staff", label: t("workspace.staff"), icon: Users },
+  { id: "analytics", label: t("workspace.analytics"), icon: BarChart3 },
+];
 
 export interface NavItem {
   id: string;
@@ -43,6 +56,8 @@ export interface NavItem {
   perm?: PermissionCode;
   /** Пункт виден, если есть хотя бы одно из разрешений. */
   anyPerm?: PermissionCode[];
+  /** Пространство пункта; по умолчанию — пространство группы. */
+  workspace?: WorkspaceId;
   badge?: "my" | "overdue";
   end?: boolean;
   /** Ссылка с query: в сайдбаре не подсвечивается как активная. */
@@ -55,8 +70,9 @@ const ic = "size-[18px]";
 const under = (base: string) => (p: string) => p === base || p.startsWith(`${base}/`);
 
 /** Единственный источник пунктов навигации: сайдбар и BottomNav. Группы — по меню заказчика (WORKFORCE §7). */
-export const NAV: { title?: string; items: NavItem[] }[] = [
+export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[] = [
   {
+    workspace: "my",
     items: [
       {
         id: "dashboard",
@@ -78,6 +94,7 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
   },
   {
     title: t("nav.group_work"),
+    workspace: "work",
     items: [
       { id: "my-tasks", to: "/tasks/my-tasks", label: t("nav.my_tasks"), icon: <CheckSquare className={ic} />, badge: "my" },
       {
@@ -101,6 +118,7 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
   },
   {
     title: t("nav.group_staff"),
+    workspace: "staff",
     items: [
       { id: "employees", to: "/employees", label: t("nav.employees"), icon: <Users className={ic} />, perm: "users.view" },
       { id: "departments", to: "/departments", label: t("nav.departments"), icon: <Building2 className={ic} /> },
@@ -110,6 +128,7 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
   },
   {
     title: t("nav.group_worktime"),
+    workspace: "staff",
     items: [
       { id: "shifts", to: "/work/shifts", label: t("nav.shifts"), icon: <Clock className={ic} />, anyPerm: ["schedules.manage", "timesheet.view"] },
       { id: "timesheet", to: "/work/timesheet", label: t("nav.timesheet"), icon: <Table2 className={ic} /> },
@@ -122,11 +141,12 @@ export const NAV: { title?: string; items: NavItem[] }[] = [
   },
   {
     title: t("nav.group_control"),
+    workspace: "analytics",
     items: [
       { id: "reports", to: "/reports", label: t("nav.reports"), icon: <PieChart className={ic} />, perm: "reports.view" },
       { id: "audit", to: "/audit", label: t("nav.audit"), icon: <ShieldCheck className={ic} />, perm: "audit.view" },
-      { id: "notifications", to: "/notifications", label: t("nav.notifications"), icon: <Bell className={ic} /> },
-      { id: "settings", to: "/settings", label: t("nav.settings"), icon: <Settings className={ic} /> },
+      { id: "notifications", to: "/notifications", label: t("nav.notifications"), icon: <Bell className={ic} />, workspace: "my" },
+      { id: "settings", to: "/settings", label: t("nav.settings"), icon: <Settings className={ic} />, workspace: "my" },
     ],
   },
 ];
@@ -136,6 +156,32 @@ export function visibleNav(permissions: PermissionCode[]) {
   const allowed = (i: NavItem) =>
     (!i.perm || permissions.includes(i.perm)) && (!i.anyPerm || i.anyPerm.some((p) => permissions.includes(p)));
   return NAV.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length);
+}
+
+export type NavGroupView = { title?: string; items: NavItem[] };
+
+/** Пространства, в которых есть хотя бы один доступный пункт; внутри — группы с пунктами по me.permissions. */
+export function visibleWorkspaces(permissions: PermissionCode[]) {
+  const groups = visibleNav(permissions);
+  return WORKSPACES.map((w) => ({
+    ...w,
+    groups: groups
+      .map((g): NavGroupView => ({ title: g.title, items: g.items.filter((i) => (i.workspace ?? g.workspace) === w.id) }))
+      .filter((g) => g.items.length),
+  })).filter((w) => w.groups.length);
+}
+
+/** Пространство, которому принадлежит текущий маршрут (по самому длинному совпавшему `to`). */
+export function workspaceForPath(pathname: string, permissions: PermissionCode[]): WorkspaceId | null {
+  let best: { id: WorkspaceId; len: number } | null = null;
+  for (const w of visibleWorkspaces(permissions))
+    for (const g of w.groups)
+      for (const i of g.items) {
+        if (i.passive) continue;
+        const base = i.to.split("?")[0];
+        if ((pathname === base || pathname.startsWith(`${base}/`)) && (!best || base.length > best.len)) best = { id: w.id, len: base.length };
+      }
+  return best?.id ?? null;
 }
 
 const OPEN_STATUSES = "new,assigned,in_progress,on_review,paused";

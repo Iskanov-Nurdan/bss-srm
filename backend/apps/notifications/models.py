@@ -31,6 +31,10 @@ class NotificationType(models.TextChoices):
     ABSENCE_REQUESTED = "absence_requested"
     ABSENCE_DECIDED = "absence_decided"
     ABSENCE_CANCELLED = "absence_cancelled"
+    APPROVAL_REQUESTED = "approval_requested"
+    APPROVAL_DECIDED = "approval_decided"
+    APPROVAL_OVERDUE = "approval_overdue"
+    APPROVAL_ESCALATED = "approval_escalated"
     LESSON_CANCELLED = "lesson_cancelled"
     LESSON_RESCHEDULED = "lesson_rescheduled"
     LESSON_SUBSTITUTED = "lesson_substituted"
@@ -50,6 +54,9 @@ EMAIL_TYPES = {
     "overtime_decided",
     "absence_decided",
     "absence_cancelled",
+    "approval_requested",
+    "approval_decided",
+    "approval_escalated",
 }
 
 
