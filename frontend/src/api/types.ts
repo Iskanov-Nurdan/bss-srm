@@ -172,6 +172,18 @@ export const PERMISSION_CODES = [
   "education.grades.view",
   "education.grades.create",
   "education.grades.update",
+  "hr.positions.view",
+  "hr.positions.create",
+  "hr.positions.update",
+  "hr.positions.archive",
+  "hr.onboarding.view",
+  "hr.onboarding.create",
+  "hr.onboarding.update",
+  "hr.offboarding.view",
+  "hr.offboarding.create",
+  "hr.offboarding.update",
+  "hr.offboarding.approve",
+  "hr.onboarding.archive",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 

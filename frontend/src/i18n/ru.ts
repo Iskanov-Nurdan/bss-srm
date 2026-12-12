@@ -1,4 +1,6 @@
 /** Все строки интерфейса (русский). Хелпер — `t()` из ./index.ts */
+import { hr } from "./hr";
+
 export const ru = {
   "app.name": "CRM Управление",
 
@@ -1476,4 +1478,5 @@ export const ru = {
   "grades.history_empty": "Изменений нет",
   "grades.need_value": "Укажите балл или отметку",
   "grades.out_of_range": "Балл от 0 до {max}",
+  ...hr,
 } as const;
