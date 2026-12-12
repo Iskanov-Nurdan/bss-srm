@@ -102,6 +102,7 @@ def group_payload(g):
         "start_date": g.start_date,
         "end_date": g.end_date,
         "status": g.status,
+        "curator_id": g.curator_id,
     }
 
 
@@ -298,7 +299,9 @@ class GroupsView(APIView):
     def post(self, request):
         ser = GroupCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        data = {k: (str(v) if k.endswith("_id") else v) for k, v in ser.validated_data.items()}
+        data = {
+            k: (str(v) if k.endswith("_id") and v is not None else v) for k, v in ser.validated_data.items()
+        }
         group = services.create_group(request.user, data)
         return Response(group_payload(_groups().get(pk=group.pk)), status=201)
 

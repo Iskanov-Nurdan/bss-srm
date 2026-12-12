@@ -25,6 +25,15 @@ OBJECT_TYPES = [
     "course",
     "group",
     "enrollment",
+    "teacher",
+    "guardian",
+    "guardian_link",
+    "room",
+    "lesson_schedule",
+    "lesson",
+    "lesson_attendance",
+    "assessment",
+    "grade",
 ]
 
 ACTIONS = [
@@ -50,6 +59,16 @@ ACTIONS = [
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",
     "timesheet.exported",
     "overtime.decided", "swap.decided",
+    "teacher.created", "teacher.updated", "teacher.archived",
+    "guardian.created", "guardian.archived",
+    "guardian_link.created", "guardian_link.updated", "guardian_link.revoked",
+    "room.created", "room.updated", "room.archived",
+    "lesson_schedule.created", "lesson_schedule.updated", "lesson_schedule.archived",
+    "lesson.created", "lesson.updated", "lesson.generated", "lesson.held", "lesson.cancelled",
+    "lesson.rescheduled", "lesson.substituted", "lesson.archived",
+    "lesson_attendance.marked", "lesson_attendance.changed",
+    "assessment.created", "assessment.updated", "assessment.published",
+    "grade.set", "grade.changed",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
 ]  # fmt: skip
 
@@ -79,6 +98,15 @@ _PREFIX_TYPE = {
     "course": "course",
     "group": "group",
     "enrollment": "enrollment",
+    "teacher": "teacher",
+    "guardian": "guardian",
+    "guardian_link": "guardian_link",
+    "room": "room",
+    "lesson_schedule": "lesson_schedule",
+    "lesson": "lesson",
+    "lesson_attendance": "lesson_attendance",
+    "assessment": "assessment",
+    "grade": "grade",
 }
 
 

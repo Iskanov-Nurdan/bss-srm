@@ -31,6 +31,9 @@ class NotificationType(models.TextChoices):
     ABSENCE_REQUESTED = "absence_requested"
     ABSENCE_DECIDED = "absence_decided"
     ABSENCE_CANCELLED = "absence_cancelled"
+    LESSON_CANCELLED = "lesson_cancelled"
+    LESSON_RESCHEDULED = "lesson_rescheduled"
+    LESSON_SUBSTITUTED = "lesson_substituted"
 
 
 # Типы, которые дублируются на email (ARCHITECTURE §8.1)

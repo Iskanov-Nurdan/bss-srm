@@ -29,7 +29,9 @@ def body(world, **kw):
 
 @pytest.mark.django_db
 def test_catalog_matches_db(world):
-    assert {p.codename for p in Permission.objects.all()} == set(PERMISSION_CODES) and len(PERMISSIONS) == 37
+    assert {p.codename for p in Permission.objects.all()} == set(PERMISSION_CODES) and len(
+        PERMISSIONS
+    ) == len(PERMISSION_CODES)
     assert {r.code: r.rank for r in Role.objects.all()} == {c: rk for c, _, _, rk in ROLES}
     for role in Role.objects.all():
         assert {p.codename for p in role.permissions.all()} == {
@@ -50,7 +52,11 @@ def test_sync_does_not_overwrite_configured_matrix(world):
 @pytest.mark.django_db
 def test_roles_endpoints(world, api):
     r = api(world.emp_it).get("/api/v1/roles/")
-    assert r.status_code == 200 and len(r.json()["roles"]) == 8 and len(r.json()["permissions"]) == 37
+    assert (
+        r.status_code == 200
+        and len(r.json()["roles"]) == len(ROLES)
+        and len(r.json()["permissions"]) == len(PERMISSIONS)
+    )
     assert api(world.sa).put(
         "/api/v1/roles/employee/permissions/", {"permissions": ["users.view"]}, format="json"
     ).json()["permissions"] == ["users.view"]
