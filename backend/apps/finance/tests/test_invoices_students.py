@@ -244,3 +244,12 @@ def test_invoice_list_shows_and_searches_person_name(api, fin):
         rows = api(fin.acc_a).get(A + "invoices/", {"search": query}).json()["results"]
         assert [r["person_name"] for r in rows] == [str(student.person)]
     assert api(fin.acc_a).get(A + "invoices/", {"search": "Нетакого"}).json()["count"] == 0
+
+
+def test_invoice_list_query_count(api, fin, django_assert_max_num_queries):
+    for n in range(8):
+        schedule(api, fin.acc_a, make_enrollment(fin, make_student(fin, fin.a, f"Студент{n}"), "100.00"), 1)
+    client = api(fin.acc_a)
+    client.get(A + "invoices/")  # прогрев кэша прав
+    with django_assert_max_num_queries(8):
+        assert client.get(A + "invoices/").json()["count"] == 8
