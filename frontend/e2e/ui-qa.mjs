@@ -292,6 +292,12 @@ const STATES = [
     const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
     await b.waitFor({ timeout: 4000 }); await b.click({ timeout: 4000 }); await sleep(500);
   } },
+  { id: "edu-students", url: "/education/students" },
+  { id: "edu-student-register-drawer", url: "/education/students", act: clickName(/Зарегистрировать студента/) },
+  { id: "edu-courses", url: "/education/courses" },
+  { id: "edu-course-drawer", url: "/education/courses", act: clickName(/Создать курс/) },
+  { id: "edu-groups", url: "/education/groups" },
+  { id: "edu-group-drawer", url: "/education/groups", act: clickName(/Создать группу/) },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },

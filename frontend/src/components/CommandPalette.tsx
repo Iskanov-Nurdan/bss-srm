@@ -34,6 +34,7 @@ export function CommandPalette() {
   const open = useUiStore((s) => s.searchOpen);
   const setOpen = useUiStore((s) => s.setSearchOpen);
   const permissions = useAuthStore((s) => s.me?.permissions);
+  const scoped = useAuthStore((s) => s.me?.scoped_permissions);
   const navigate = useNavigate();
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
@@ -51,7 +52,7 @@ export function CommandPalette() {
 
   const navRows = useMemo<Row[]>(() => {
     const needle = trimmed.toLowerCase();
-    return visibleNav(permissions ?? [])
+    return visibleNav(permissions ?? [], scoped)
       .flatMap((g) => g.items)
       .filter((i) => !needle || i.label.toLowerCase().includes(needle))
       .map((i) => ({
@@ -67,7 +68,7 @@ export function CommandPalette() {
           </span>
         ),
       }));
-  }, [permissions, trimmed]);
+  }, [permissions, scoped, trimmed]);
 
   const found = useMemo<Row[]>(() => {
     if (!data || !searching) return [];
