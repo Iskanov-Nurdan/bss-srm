@@ -13,7 +13,7 @@ from apps.notifications import ws
 from apps.organizations.models import Branch, Company, Department
 
 from .catalog import DIRECTOR, SUPER_ADMIN
-from .models import Role, User, UserDepartmentScope
+from .models import Role, RoleAssignment, ScopeType, User, UserDepartmentScope
 from .scopes import can_act_on_user, get_access_context, invalidate_user
 
 HEAD_RANK = 40
@@ -323,6 +323,76 @@ def change_access(actor, target, role_code, supervised_ids):
         invalidate_user(target.pk)
         notify_me_changed(target.pk)
     return target, warnings
+
+
+def _check_scope(scope_type, scope_id):
+    if scope_type == ScopeType.ORGANIZATION:
+        if scope_id is not None:
+            raise validation_error({"scope_id": ["Для всей организации идентификатор не указывается."]})
+        return
+    model = {
+        ScopeType.COMPANY: Company,
+        ScopeType.BRANCH: Branch,
+        ScopeType.DEPARTMENT: Department,
+    }[scope_type]
+    obj = model.objects.filter(pk=scope_id).first() if scope_id else None
+    if obj is None or not obj.is_active:
+        raise validation_error({"scope_id": ["Область не найдена или неактивна."]})
+
+
+def add_assignment(actor, target, data):
+    """POST /users/{id}/assignments/ — дополнительная роль в области."""
+    if target.is_portal:
+        raise validation_error({"role": ["Внешней учётке нельзя назначать внутренние роли."]})
+    role = Role.objects.filter(code=data["role"]).first()
+    if role is None:
+        raise validation_error({"role": ["Неизвестная роль."]})
+    if actor.role.code != SUPER_ADMIN and not role.rank < get_access_context(actor).rank:
+        raise permission_denied("Нельзя назначить роль не ниже вашей.")
+    scope_type, scope_id = data["scope_type"], data.get("scope_id")
+    _check_scope(scope_type, scope_id)
+    start, end = data.get("valid_from"), data.get("valid_to")
+    if start and end and end < start:
+        raise validation_error({"valid_to": ["Конец срока раньше начала."]})
+    with transaction.atomic():
+        try:
+            with transaction.atomic():
+                assignment = RoleAssignment.objects.create(
+                    user=target,
+                    role=role,
+                    scope_type=scope_type,
+                    scope_id=scope_id,
+                    valid_from=start,
+                    valid_to=end,
+                    granted_by=actor,
+                )
+        except IntegrityError:
+            raise conflict("Такое назначение уже есть.")
+        audit.log(
+            "user.assignment_added",
+            target,
+            actor,
+            {"role": role.code, "scope_type": scope_type, "scope_id": str(scope_id) if scope_id else None},
+            target_user=target,
+        )
+        invalidate_user(target.pk)
+        notify_me_changed(target.pk)
+    return assignment
+
+
+def remove_assignment(actor, target, assignment):
+    if actor.role.code != SUPER_ADMIN and not assignment.role.rank < get_access_context(actor).rank:
+        raise permission_denied("Нельзя снять роль не ниже вашей.")
+    with transaction.atomic():
+        info = {
+            "role": assignment.role.code,
+            "scope_type": assignment.scope_type,
+            "scope_id": str(assignment.scope_id) if assignment.scope_id else None,
+        }
+        assignment.delete()
+        audit.log("user.assignment_removed", target, actor, info, target_user=target)
+        invalidate_user(target.pk)
+        notify_me_changed(target.pk)
 
 
 def ensure_can_act(actor, target):

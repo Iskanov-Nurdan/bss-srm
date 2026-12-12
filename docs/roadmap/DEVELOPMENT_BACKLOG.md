@@ -23,14 +23,14 @@
 | CORE-06 | CI | pipeline из `testing/TEST_STRATEGY.md` | P0 | FIX-01 | DevOps | M | обязательные проверки на PR | In Development (ждёт первого запуска на GitHub) |
 | CORE-01 | Person | app `directory`, миграция пользователей | P0 | CORE-06 | Backend | L | у каждого User есть Person, откат проверен | Done |
 | CORE-02 | Изоляция портала | `account_type`, deny by default, тест маршрутов | P0 | CORE-06 | Backend | M | перебор маршрутов портальным токеном | Done |
-| CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | Todo |
+| CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CORE-05 | Outbox событий | app `platform`, доставка, мониторинг | P0 | CORE-06 | Backend | M | повторы и идемпотентность в тестах | Todo |
 | CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Todo |
 | CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | Todo |
 | CORE-08 | Общие UI-компоненты и пространства | DataTable, Drawer, ⌘K, workspace-навигация | P1 | — | Frontend | L | используются первым новым модулем | Todo |
 | CORE-09 | Мониторинг | трекинг ошибок, uptime, метрики | P0 | — | DevOps | M | тестовый алерт получен | Todo |
 | CORE-10 | Границы модулей | import-linter, реестры уведомлений и аудита (TD-10) | P1 | CORE-06 | Backend | M | проверка в CI | Todo |
-| CORE-11 | Документы для доменов | связь документ—объект, ClamAV | P1 | CORE-03 | Backend | L | SEC-08 закрыт до портала | Todo |
+| CORE-11 | Документы для доменов | связь документ—объект, ClamAV | P1 | CORE-03 | Backend | L | SEC-08 закрыт до портала | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CORE-12 | Типизированный OpenAPI | сериализаторы ответов, генерация `types.ts` | P2 | CORE-06 | Full-stack | L | `types.ts` генерируется | Todo |
 
 ## Модульные задачи
@@ -39,21 +39,21 @@
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| PLT-01 | Единый справочник лиц | Один человек — одна запись Person; учётка, сотрудник, студент, представитель и клиент ссылаются на неё. | P0 | CORE-01, CORE-02 | Backend (платформа) | XL | критерии `docs/modules/platform/identity.md` §15 + DoD | Todo |
+| PLT-01 | Единый справочник лиц | Один человек — одна запись Person; учётка, сотрудник, студент, представитель и клиент ссылаются на неё. | P0 | CORE-01, CORE-02 | Backend (платформа) | XL | критерии `docs/modules/platform/identity.md` §15 + DoD | Done (API; UI не сделан) |
 | PLT-02 | Роли и области | Несколько ролей на пользователя, каждая со своей областью действия. | P0 | CORE-01, CORE-02 | Backend (платформа) | XL | критерии `docs/modules/platform/access-control.md` §15 + DoD | Todo |
-| MGT-02 | Оргструктура | Единая структура: организация, юрлица, филиалы, отделы. | P0 | CORE-03 | Full-stack | S | критерии `docs/modules/management/organization-structure.md` §15 + DoD | Todo |
-| MGT-05 | Согласования | Единый «Мои согласования» поверх всех доменов. | P0 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/approvals.md` §15 + DoD | Todo |
+| MGT-02 | Оргструктура | Единая структура: организация, юрлица, филиалы, отделы. | P0 | CORE-03 | Full-stack | S | критерии `docs/modules/management/organization-structure.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| MGT-05 | Согласования | Единый «Мои согласования» поверх всех доменов. | P0 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/approvals.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | HR-01 | Сотрудники | Карточка сотрудника и учётная запись. | P0 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/hr/employees.md` §15 + DoD | Todo |
 | HR-07 | Отпуска и отсутствия | Отпуск, больничный, отгул, без содержания, командировка с остатком отпуска. | P0 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/hr/leave-requests.md` §15 + DoD | Done (не влито в main) |
-| MGT-01 | Главный дашборд | Первая страница: что требует внимания сегодня. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/management/dashboard.md` §15 + DoD | Todo |
-| MGT-03 | Проекты | Группировать задачи в проекты с этапами и сроками. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/projects.md` §15 + DoD | Todo |
-| MGT-04 | Внутренние заявки | Любая внутренняя просьба (справка, пропуск, ремонт, канцтовары) по типизированной форме с SLA. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/internal-requests.md` §15 + DoD | Todo |
+| MGT-01 | Главный дашборд | Первая страница: что требует внимания сегодня. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/management/dashboard.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| MGT-03 | Проекты | Группировать задачи в проекты с этапами и сроками. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/projects.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| MGT-04 | Внутренние заявки | Любая внутренняя просьба (справка, пропуск, ремонт, канцтовары) по типизированной форме с SLA. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/internal-requests.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | HR-04 | Должности | Штатное расписание. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/positions.md` §15 + DoD | Todo |
 | HR-06 | Увольнение | Гарантированный отзыв доступов, возврат имущества и расчёт. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/offboarding.md` §15 + DoD | Todo |
 | HR-10 | Личное дело | Договоры, приказы, копии удостоверений сотрудника. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/employee-documents.md` §15 + DoD | Todo |
-| MGT-06 | База знаний | Регламенты и инструкции с версиями. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/knowledge-base.md` §15 + DoD | Todo |
-| MGT-07 | Совещания | Повестка, протокол и решения с контролем исполнения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/meetings.md` §15 + DoD | Todo |
-| MGT-08 | Объявления | Официальные сообщения с подтверждением прочтения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/announcements.md` §15 + DoD | Todo |
+| MGT-06 | База знаний | Регламенты и инструкции с версиями. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/knowledge-base.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| MGT-07 | Совещания | Повестка, протокол и решения с контролем исполнения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/meetings.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| MGT-08 | Объявления | Официальные сообщения с подтверждением прочтения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/announcements.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | HR-05 | Приём и адаптация | Чек-лист приёма: учётка, доступы, техника, обучение, документы. | P2 | CORE-01, CORE-03 | Full-stack | L | критерии `docs/modules/hr/onboarding.md` §15 + DoD | Todo |
 
 ### Phase 2 — модульные задачи
@@ -130,11 +130,11 @@
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| ITS-01 | IT-поддержка | Единая точка обращения в IT. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/helpdesk.md` §15 + DoD | Todo |
-| ITS-02 | Обращения | Жизненный цикл обращения. | P1 | CORE-03 | Full-stack | L | критерии `docs/modules/itsm/tickets.md` §15 + DoD | Todo |
-| ITS-04 | IT-активы | Компьютеры и периферия с держателями. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/it-assets.md` §15 + DoD | Todo |
-| ITS-12 | Управление доступами | Заявки на доступы к внешним системам и их отзыв. | P1 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/access-management.md` §15 + DoD | Todo |
-| ITS-14 | Мониторинг | Доступность сервисов и внутренний healthcheck. | P1 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/monitoring.md` §15 + DoD | Todo |
+| ITS-01 | IT-поддержка | Единая точка обращения в IT. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/helpdesk.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-02 | Обращения | Жизненный цикл обращения. | P1 | CORE-03 | Full-stack | L | критерии `docs/modules/itsm/tickets.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-04 | IT-активы | Компьютеры и периферия с держателями. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/it-assets.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-12 | Управление доступами | Заявки на доступы к внешним системам и их отзыв. | P1 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/access-management.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-14 | Мониторинг | Доступность сервисов и внутренний healthcheck. | P1 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/monitoring.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | RES-01 | Склады | Склады и номенклатура. | P1 | CORE-03, CORE-04 | Full-stack | L | критерии `docs/modules/resources/warehouse.md` §15 + DoD | Todo |
 | RES-02 | Остатки | Текущие остатки и дефицит. | P1 | CORE-03, CORE-04 | Full-stack | S | критерии `docs/modules/resources/inventory.md` §15 + DoD | Todo |
 | RES-03 | Оборудование и имущество | Единый реестр имущества, включая IT. | P1 | CORE-03, CORE-04 | Full-stack | M | критерии `docs/modules/resources/equipment.md` §15 + DoD | Todo |
@@ -145,13 +145,13 @@
 | HR-11 | Внутреннее обучение | Обязательное и добровольное обучение сотрудников. | P2 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/internal-training.md` §15 + DoD | Todo |
 | LEG-08 | Судебные дела | Ведение дел и заседаний. | P2 | CORE-03, CORE-04 | Full-stack | M | критерии `docs/modules/legal/legal-cases.md` §15 + DoD | Todo |
 | LEG-10 | Юридический архив | Архив с режимом хранения. | P2 | CORE-03, CORE-04 | Full-stack | S | критерии `docs/modules/legal/legal-archive.md` §15 + DoD | Todo |
-| ITS-03 | Инциденты | Аварии: severity, хронология, разбор. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/incidents.md` §15 + DoD | Todo |
-| ITS-05 | Лицензии | Лицензии, места, сроки. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/itsm/software-licenses.md` §15 + DoD | Todo |
-| ITS-06 | Инфраструктура | Реестр сервисов и ресурсов с владельцами. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/infrastructure.md` §15 + DoD | Todo |
-| ITS-07 | Серверы | Серверы, окружения, провайдеры. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/servers.md` §15 + DoD | Todo |
-| ITS-08 | Домены | Домены и TLS-сертификаты со сроками. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/domains.md` §15 + DoD | Todo |
-| ITS-09 | Проекты разработки | Разработка поверх общих проектов и задач. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/development-projects.md` §15 + DoD | Todo |
-| ITS-13 | Техдокументация | Инструкции и runbook в базе знаний. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/technical-documentation.md` §15 + DoD | Todo |
+| ITS-03 | Инциденты | Аварии: severity, хронология, разбор. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/incidents.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-05 | Лицензии | Лицензии, места, сроки. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/itsm/software-licenses.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-06 | Инфраструктура | Реестр сервисов и ресурсов с владельцами. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/infrastructure.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-07 | Серверы | Серверы, окружения, провайдеры. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/servers.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-08 | Домены | Домены и TLS-сертификаты со сроками. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/domains.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-09 | Проекты разработки | Разработка поверх общих проектов и задач. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/development-projects.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-13 | Техдокументация | Инструкции и runbook в базе знаний. | P2 | CORE-03 | Full-stack | S | критерии `docs/modules/itsm/technical-documentation.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | OPS-01 | Командировки | Согласование, аванс, отчёт и табель. | P2 | CORE-04 | Full-stack | M | критерии `docs/modules/operations/business-trips.md` §15 + DoD | Todo |
 | OPS-04 | Посетители | Регистрация гостей на ресепшене. | P2 | CORE-04 | Full-stack | L | критерии `docs/modules/operations/visitor-management.md` §15 + DoD | Todo |
 | OPS-05 | Внутренние мероприятия | Корпоративные мероприятия с регистрацией участия. | P2 | CORE-04 | Full-stack | S | критерии `docs/modules/operations/internal-events.md` §15 + DoD | Todo |
@@ -178,7 +178,7 @@
 
 | ID | Название | Описание | P | Зависимости | Профиль | Сложность | Критерий завершения | Статус |
 |---|---|---|---|---|---|---|---|---|
-| ITS-10 | Интеграция с GitHub | Связать коммиты и PR с задачами, получать выкаты. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/github-integration.md` §15 + DoD | Todo |
-| ITS-11 | Выкаты | Журнал выкатов и откатов. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/deployment-tracking.md` §15 + DoD | Todo |
+| ITS-10 | Интеграция с GitHub | Связать коммиты и PR с задачами, получать выкаты. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/github-integration.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| ITS-11 | Выкаты | Журнал выкатов и откатов. | P2 | CORE-03 | Full-stack | M | критерии `docs/modules/itsm/deployment-tracking.md` §15 + DoD | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CRM-07 | Звонки | Журнал звонков и записи. | P2 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/crm/calls.md` §15 + DoD | Todo |
 | CRM-08 | Сообщения | Переписка с клиентами из мессенджеров. | P2 | CORE-01, CORE-03 | Full-stack | S | критерии `docs/modules/crm/messages.md` §15 + DoD | Todo |

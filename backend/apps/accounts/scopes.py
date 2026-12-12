@@ -9,14 +9,51 @@ import uuid
 from dataclasses import dataclass, field
 
 from django.core.cache import cache
+from django.db.models import Q
+from django.utils import timezone
 
-from .catalog import DIRECTOR, SUPER_ADMIN
+from .catalog import DEPUTY, DIRECTOR, EMPLOYEE, HEAD, OBSERVER, SUPER_ADMIN
 
 logger = logging.getLogger(__name__)
 
 ACL_TTL = 300
 GEN_KEY = "acl:gen"
 ORG_WIDE_ROLES = (SUPER_ADMIN, DIRECTOR)
+
+
+@dataclass(frozen=True)
+class Grant:
+    """Разрешения, действующие только в области: вся организация, отделы или филиалы."""
+
+    permissions: frozenset
+    organization: bool = False
+    departments: frozenset = frozenset()
+    branches: frozenset = frozenset()
+
+    def covers(self, department_id=None, branch_id=None):
+        if self.organization:
+            return True
+        return (department_id is not None and department_id in self.departments) or (
+            branch_id is not None and branch_id in self.branches
+        )
+
+    def to_dict(self):
+        return {
+            "permissions": sorted(self.permissions),
+            "organization": self.organization,
+            "departments": sorted(str(i) for i in self.departments),
+            "branches": sorted(str(i) for i in self.branches),
+        }
+
+    @classmethod
+    def from_dict(cls, d):
+        u = uuid.UUID
+        return cls(
+            permissions=frozenset(d["permissions"]),
+            organization=d["organization"],
+            departments=frozenset(u(i) for i in d["departments"]),
+            branches=frozenset(u(i) for i in d["branches"]),
+        )
 
 
 @dataclass
@@ -29,9 +66,21 @@ class AccessContext:
     managed: frozenset = field(default_factory=frozenset)
     supervised: frozenset = field(default_factory=frozenset)
     visible: frozenset = field(default_factory=frozenset)
+    grants: tuple = ()
 
     def has_perm(self, codename):
+        """Право есть где-либо. Для проверки конкретной записи используйте `has_perm_in`."""
         return codename in self.permissions
+
+    def has_perm_in(self, codename, *, department_id=None, branch_id=None):
+        """Право действует для записи: хотя бы одно назначение с этим правом покрывает её отдел или филиал."""
+        return any(codename in g.permissions and g.covers(department_id, branch_id) for g in self.grants)
+
+    def branch_scope(self):
+        """None - без ограничения по филиалам; иначе множество доступных филиалов (запись вне него - 404)."""
+        if any(g.organization for g in self.grants):
+            return None
+        return frozenset().union(*(g.branches for g in self.grants)) if self.grants else frozenset()
 
     @property
     def is_org_wide(self):
@@ -47,6 +96,7 @@ class AccessContext:
             "managed": sorted(str(i) for i in self.managed),
             "supervised": sorted(str(i) for i in self.supervised),
             "visible": sorted(str(i) for i in self.visible),
+            "grants": [g.to_dict() for g in self.grants],
         }
 
     @classmethod
@@ -61,6 +111,7 @@ class AccessContext:
             managed=frozenset(u(i) for i in d["managed"]),
             supervised=frozenset(u(i) for i in d["supervised"]),
             visible=frozenset(u(i) for i in d["visible"]),
+            grants=tuple(Grant.from_dict(g) for g in d["grants"]),
         )
 
 
@@ -100,16 +151,71 @@ def compute_access_context(user):
         visible = managed
     else:
         visible = managed
+    branch_id = profile.branch_id if profile else None
+    own_scope = frozenset(managed | supervised | ({dept_id} if dept_id else set()))
+    grants = [
+        Grant(
+            permissions=perms,
+            organization=role.code in ORG_WIDE_ROLES,
+            departments=own_scope,
+            branches=frozenset([branch_id]) if branch_id else frozenset(),
+        )
+    ]
+    managed, visible = set(managed), set(visible)
+    for assignment in _active_assignments(user):
+        perms, managed, visible = _merge_assignment(assignment, grants, perms, managed, visible)
     return AccessContext(
         user_id=str(user.pk),
         role_code=role.code,
         rank=role.rank,
         department_id=dept_id,
         permissions=perms,
-        managed=managed,
+        managed=frozenset(managed),
         supervised=supervised,
         visible=frozenset(visible),
+        grants=tuple(grants),
     )
+
+
+def _active_assignments(user):
+    today = timezone.now().date()
+    return list(
+        user.assignments.filter(Q(valid_from__isnull=True) | Q(valid_from__lte=today))
+        .filter(Q(valid_to__isnull=True) | Q(valid_to__gte=today))
+        .select_related("role")
+        .prefetch_related("role__permissions")
+    )
+
+
+def _merge_assignment(a, grants, perms, managed, visible):
+    """Добавляет назначение. Для существующих модулей (знают только отделы) учитываются организация и отделы;
+    филиалы и компании попадают лишь в `grants` - их читают новые модули."""
+    from apps.organizations.models import Branch, Department
+
+    role_perms = frozenset(p.codename for p in a.role.permissions.all())
+    organization, departments, branches = False, frozenset(), frozenset()
+    if a.scope_type == "organization":
+        organization = True
+    elif a.scope_type == "department":
+        departments = frozenset([a.scope_id])
+    elif a.scope_type == "branch":
+        branches = frozenset([a.scope_id])
+    elif a.scope_type == "company":
+        branches = frozenset(Branch.objects.filter(company_id=a.scope_id).values_list("pk", flat=True))
+    grants.append(Grant(role_perms, organization, departments, branches))
+    if organization or departments:
+        legacy = (
+            frozenset(Department.objects.filter(is_active=True).values_list("id", flat=True))
+            if organization
+            else departments
+        )
+        if a.role.code in (*ORG_WIDE_ROLES, DEPUTY, HEAD):
+            managed |= legacy
+            visible |= legacy
+        elif a.role.code == OBSERVER or organization and a.role.code != EMPLOYEE:
+            visible |= legacy
+        perms = perms | role_perms
+    return perms, managed, visible
 
 
 def get_access_context(user):

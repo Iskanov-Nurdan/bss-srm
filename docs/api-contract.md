@@ -412,6 +412,15 @@ Auth: perm `roles.manage`.
 ```
 Auth дополнительно: правило рангов для цели; назначаемая роль — строго ниже ранга актора (super_admin может назначить любую). Пишет аудит `user.role_changed` и `user.scope_changed` со старыми и новыми значениями (`target_user` = этот пользователь), сбрасывает кэш прав, отправляет пользователю WS `me.changed`. Если пользователь был `Department.head`, а новая роль не `department_head`, head снимается (`warnings`). Нельзя снять роль `super_admin` у последнего активного super_admin — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
 
+### 5.8a Дополнительные роли с областью (ADR-004)
+Основная роль пользователя остаётся в `User.role` (5.8). Дополнительная роль действует только в своей области: `organization`, `company`, `branch` или `department`.
+
+- `GET /users/{id}/assignments/` — список; доступен самому пользователю и `roles.manage`. Ответ: `[{ id, role: {code, name}, scope_type, scope_id, valid_from, valid_to, created_at }]`.
+- `POST /users/{id}/assignments/` — perm `roles.manage` (сейчас только `super_admin`) + правило рангов. Тело: `{ "role": "department_head", "scope_type": "department", "scope_id": "…", "valid_from": null, "valid_to": null }`; для `organization` `scope_id` не указывается. `201` — назначение. Ошибки: `400` (роль, область неактивна или не найдена, `valid_to` раньше `valid_from`, внешняя учётка), `403`, `404`, `409` (такое назначение уже есть).
+- `DELETE /users/{id}/assignments/{assignment_id}/` — `204`; `404`, если назначения нет.
+
+Действие в существующих модулях: область `organization` и `department` расширяет `managed`/`visible` отделы по роли (начальник, заместитель, наблюдатель) и добавляет разрешения роли. `branch` и `company` в существующих модулях **не действуют**: они читаются новыми модулями через `AccessContext.has_perm_in(...)` и `branch_scope()`. Ранг пользователя дополнительная роль не повышает. Аудит: `user.assignment_added`, `user.assignment_removed`; сбрасывается кэш прав, пользователю уходит WS `me.changed`. Просроченные и ещё не начавшиеся назначения игнорируются (кэш прав живёт до 5 минут).
+
 ### 5.9 *(удалён: `GET /users/{id}/access-history/` — используйте `GET /audit/?target_user=<id>`, §12.1)*
 История прав пользователя: `GET /audit/?target_user=<id>&action=user.role_changed,user.scope_changed,user.deactivated,user.activated,auth.password_reset_by_admin,document.access_changed,category.access_changed`. Доступна с `audit.view`, либо с `users.manage` (с правилом рангов) или `roles.manage` без `audit.view` (§12.1).
 
@@ -448,6 +457,26 @@ Auth: **нет** — исключение, чтобы `<img src>` работал
 
 ### 5.14 `DELETE /users/{id}/avatar/`
 Auth: сам пользователь или `users.manage` + правило рангов. `204`.
+
+---
+
+## 5b. Справочник лиц (Person)
+
+Один человек — одна запись. Учётная запись, сотрудник, студент и представитель ссылаются на неё. Записи с контактами; доступ к лицу не раскрывает его роли в других модулях.
+
+**Person**: `{ id, last_name, first_name, middle_name, full_name, birth_date, contacts: [{kind, value, is_primary}], merged_into_id, created_at }`. `kind`: `phone | email | telegram | whatsapp | address`. Контакты сравниваются в нормализованном виде (телефон — цифры в формате `996…`, email — нижний регистр).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/persons/` | `platform.identity.view` | список; `search` — по ФИО, контакту или телефону в любом написании; `ordering`: `last_name`, `created_at` |
+| POST | `/persons/` | `platform.identity.create` | создать; тело — поля Person без `id` + `force` |
+| GET | `/persons/lookup/` | `platform.identity.view` | возможные дубли: `phone`, `email`, `telegram` или `last_name`+`first_name`+`birth_date` |
+| GET | `/persons/{id}/` | `platform.identity.view` | карточка (объединённая отдаёт `merged_into_id`) |
+| PATCH | `/persons/{id}/` | `platform.identity.update` | изменить; `contacts` заменяет список целиком |
+| DELETE | `/persons/{id}/` | `platform.identity.archive` | в архив; `409`, если у лица есть учётка или связи |
+| POST | `/persons/{id}/merge/` | `platform.identity.update` | `{ "target_id": "…" }`: перенести ссылки и контакты на целевое лицо |
+
+`POST /persons/` без `force` отвечает `409 possible_duplicate` (`details.person_ids`), если совпал контакт либо ФИО вместе с датой рождения; повтор с `force: true` создаёт лицо. Слияние возвращает `409`, если у обоих лиц есть учётная запись одного типа. Аудит: `person.created`, `person.updated`, `person.archived`, `person.merged`. Модули регистрируют свои ссылки на Person в `directory.references`, и слияние переносит их все. Права по умолчанию: `director` — все; `super_admin`, `deputy_director` — просмотр; остальные роли появятся вместе со своими модулями.
 
 ---
 

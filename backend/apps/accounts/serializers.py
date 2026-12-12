@@ -137,6 +137,14 @@ class UserPatchSerializer(serializers.Serializer):
     hire_date = serializers.DateField(required=False, allow_null=True)
 
 
+class AssignmentSerializer(serializers.Serializer):
+    role = serializers.CharField()
+    scope_type = serializers.ChoiceField(choices=["organization", "company", "branch", "department"])
+    scope_id = serializers.UUIDField(required=False, allow_null=True)
+    valid_from = serializers.DateField(required=False, allow_null=True)
+    valid_to = serializers.DateField(required=False, allow_null=True)
+
+
 class SetActiveSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
