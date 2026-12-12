@@ -2,18 +2,17 @@
 
 ## С чего продолжить (точка остановки 2026-12-12, вечер)
 
-Вечером влиты: `feat/education-assessment`, `feat/hr-staffing`, `feat/set-password-ui`, `feat/approvals-ui`.
+Вечером влиты: `feat/education-assessment`, `feat/hr-staffing`, `feat/set-password-ui`, `feat/approvals-ui`, `feat/education-ui`.
 
 Ещё не влиты (локальные ветки):
 
 | Ветка | Worktree | Что внутри | Что осталось до слияния |
 |---|---|---|---|
-| `feat/education-ui` | `crm-wt-6e` | экраны студентов, курсов, групп, зачислений | дождаться UI QA, обновить `reports/education-ui.md` |
-| `feat/student-payments-ui` | `crm-wt-pay` | экраны оплат; основана на `feat/education-ui`, меняет backend finance и контракт | UI QA, проверка правок backend, отчёт |
+| `feat/student-payments-ui` | `crm-wt-pay` | экраны оплат; основана на `feat/education-ui`, меняет backend finance и контракт | правки backend просмотрены, замечаний нет; дождаться UI QA и отчёта |
 | `feat/lessons-ui` | `crm-wt-les` | начата 19:30: занятия, посещаемость, оценки, расписание; основана на `feat/education-ui` | см. `reports/lessons-ui.md` в ветке |
 | `feat/hr-ui` | `crm-wt-hrui` | начата 19:30: увольнение, приём, должности, шаблоны | см. `reports/hr-ui.md` в ветке |
 
-Сливать в этом порядке. Первые две меняют `StudentDetailPage.tsx`, `ru.ts`, заголовок в `components/ui/misc.tsx` (перенос уже есть в основной ветке). После слияния: полный `pytest` через `scripts/test-backend.sh .`, lint, typecheck, Vitest, сборка.
+Сливать в этом порядке. Ветки меняют `StudentDetailPage.tsx`, `ru.ts`, заголовок в `components/ui/misc.tsx` (перенос уже есть в основной ветке). После слияния: полный `pytest` через `scripts/test-backend.sh .`, lint, typecheck, Vitest, сборка.
 
 Порядок дальше:
 
@@ -72,3 +71,4 @@
 | `modules/hr/onboarding.md` | Может ли HR или начальник отдела закрывать пункты собственного приёма? Сейчас может |
 | `modules/hr/offboarding.md` | Нужны ли роли `it_admin` и `owner`, права на увольнения главному бухгалтеру? |
 | `modules/education/learning-materials.md` | Показывать ли скрытые материалы в списке тем, кто не вправе их менять? |
+| `modules/education/enrollments.md` | У `sales_manager` есть право зачислять, но нет просмотра студентов и групп: зачислить из интерфейса он не может. Дать просмотр или оставить только через сделку? |
