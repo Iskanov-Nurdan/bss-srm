@@ -163,6 +163,7 @@ Auth: да (разрешён и при `must_change_password`).
   "role": { "code": "director", "name": "Директор" },
   "permissions": ["org.manage", "users.view", "users.manage", "departments.manage", "tasks.create", "tasks.manage", "documents.upload", "documents.manage_categories", "calendar.create_events", "calendar.org_events", "reports.view", "reports.export", "audit.view", "dashboard.org"],
   "role_rank": 80,
+  "scoped_permissions": [],
   "managed_department_ids": ["a1...", "b2...", "c3..."],
   "supervised_department_ids": [],
   "visible_department_ids": ["a1...", "b2...", "c3..."],
@@ -171,6 +172,8 @@ Auth: да (разрешён и при `must_change_password`).
   "organization": { "id": "o1...", "name": "ОсОО Пример", "timezone": "Asia/Bishkek", "working_days": [1,2,3,4,5], "workday_start": "09:00", "workday_end": "18:00" }
 }
 ```
+`scoped_permissions` — права из дополнительных ролей, выданных только на филиал или компанию (§5.8a). Они действуют лишь в модулях с областью по филиалам: справочник лиц, обучение, продажи, финансы. Пункты и кнопки этих модулей показываются, если право есть в `permissions` или в `scoped_permissions`; остальные модули смотрят только на `permissions`.
+
 Фронт по `permissions` и `managed_department_ids` показывает или скрывает пункты меню и кнопки. Селекты «Отдел» в фильтрах dashboard, отчётов и задач предлагают только `visible_department_ids`. `role_rank` нужен, чтобы не показывать действия над пользователями равного и старшего ранга (ARCHITECTURE §7.2). Это только UX: права всегда проверяет backend. При изменении прав приходит WS `me.changed` (§14) — фронт перезапрашивает `/auth/me/`.
 
 **Пока `must_change_password=true`** разрешены только: `POST /auth/refresh/`, `POST /auth/logout/`, `GET`/`PATCH /auth/me/`, `POST /auth/change-password/`, `POST /auth/ws-ticket/`, `GET /organization/`, `GET /health/`, `GET /users/{id}/avatar/`. Остальные — `403 password_change_required`. Фронт показывает экран смены пароля и другие запросы не отправляет.
@@ -419,7 +422,7 @@ Auth дополнительно: правило рангов для цели; н
 - `POST /users/{id}/assignments/` — perm `roles.manage` (сейчас только `super_admin`) + правило рангов. Тело: `{ "role": "department_head", "scope_type": "department", "scope_id": "…", "valid_from": null, "valid_to": null }`; для `organization` `scope_id` не указывается. `201` — назначение. Ошибки: `400` (роль, область неактивна или не найдена, `valid_to` раньше `valid_from`, внешняя учётка), `403`, `404`, `409` (такое назначение уже есть).
 - `DELETE /users/{id}/assignments/{assignment_id}/` — `204`; `404`, если назначения нет.
 
-Действие в существующих модулях: область `organization` и `department` расширяет `managed`/`visible` отделы по роли (начальник, заместитель, наблюдатель) и добавляет разрешения роли. `branch` и `company` в существующих модулях **не действуют**: они читаются новыми модулями через `AccessContext.has_perm_in(...)` и `branch_scope()`. Ранг пользователя дополнительная роль не повышает. Аудит: `user.assignment_added`, `user.assignment_removed`; сбрасывается кэш прав, пользователю уходит WS `me.changed`. Просроченные и ещё не начавшиеся назначения игнорируются (кэш прав живёт до 5 минут).
+Действие в существующих модулях: область `organization` и `department` расширяет `managed`/`visible` отделы по роли (начальник, заместитель, наблюдатель) и добавляет разрешения роли. `branch` и `company` в существующих модулях **не действуют**: они читаются новыми модулями: доступ к эндпоинту проверяет `HasScopedPerm`, филиал записи — `AccessContext.has_perm_in(...)` и `branches_for(...)`. Такие права приходят в `me.scoped_permissions`. Ранг пользователя дополнительная роль не повышает. Аудит: `user.assignment_added`, `user.assignment_removed`; сбрасывается кэш прав, пользователю уходит WS `me.changed`. Просроченные и ещё не начавшиеся назначения игнорируются (кэш прав живёт до 5 минут).
 
 ### 5.9 *(удалён: `GET /users/{id}/access-history/` — используйте `GET /audit/?target_user=<id>`, §12.1)*
 История прав пользователя: `GET /audit/?target_user=<id>&action=user.role_changed,user.scope_changed,user.deactivated,user.activated,auth.password_reset_by_admin,document.access_changed,category.access_changed`. Доступна с `audit.view`, либо с `users.manage` (с правилом рангов) или `roles.manage` без `audit.view` (§12.1).
@@ -1294,7 +1297,7 @@ WebSocket: `/ws/notifications/` (§14).
 
 Общие правила (§0) действуют без изменений: UUID, UTC ISO 8601 с `Z`, ошибки `{"error": {code, message, details}}`, невидимое → 404, видимое без права → 403. Даты (`date`) — `ГГГГ-ММ-ДД` в поясе организации, месяц — `ГГГГ-ММ`. Списки этого раздела **не пагинируются** (ограничены периодом и лимитом в ответе). Новые коды ошибок: `409 period_closed` (месяц табеля закрыт), `409 shift_exists`, `409 assignment_overlap`, `409 swap_pending`, `409 duplicate_mark`, `409 shift_cancelled`, `409 invalid_state`.
 
-Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `checkpoints.display`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
+Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
 
 ### 16.1 Компании и филиалы
 ```ts
@@ -1316,15 +1319,19 @@ BranchShort { id; name }
 ### 16.2 Точки отметки и QR
 ```ts
 Checkpoint { id; name; branch: BranchShort; latitude: number|null; longitude: number|null; radius_m: number; is_active; created_at }
-CheckpointQr { checkpoint: Checkpoint; token: string /*16 симв.*/; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
+Kiosk { id; name; last_seen_at: string|null; created_at }
+KioskQr { checkpoint: { id; name }; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
 ```
 | Метод | Путь | Права | Ответ |
 |---|---|---|---|
-| GET | /checkpoints/ | `checkpoints.manage` или `checkpoints.display` | `?is_active&branch` → `Checkpoint[]` |
+| GET | /checkpoints/ | `checkpoints.manage` | `?is_active&branch` → `Checkpoint[]` |
 | POST | /checkpoints/ | `checkpoints.manage` | `{branch_id, name, latitude?, longitude?, radius_m? (20–5000)}` → 201 |
 | PATCH | /checkpoints/{id}/ | `checkpoints.manage` | → `Checkpoint` |
 | POST | /checkpoints/{id}/rotate-secret/ | `checkpoints.manage` | → `Checkpoint` (все ранее показанные QR перестают работать) |
-| GET | /checkpoints/{id}/qr/ | `checkpoints.display` | → `CheckpointQr`. Фронт запрашивает заново каждые 25 с; токен действует ~60 с. Неактивная точка → 400 |
+| GET | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | действующие экраны точки → `Kiosk[]` |
+| POST | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | `{name}` → 201 `Kiosk & { key }`. `key` отдаётся один раз, хранится только хеш. Не больше 10 экранов на точку, иначе 409 |
+| DELETE | /checkpoints/{id}/kiosks/{kiosk_id}/ | `checkpoints.manage` | отключить экран → 204 |
+| GET | /kiosk/qr/ | заголовок `Authorization: Kiosk <key>` | → `KioskQr`. Единственный способ получить QR: учётные записи сюда не подходят (401 `kiosk_invalid`). Экран запрашивает заново каждые 25 с; токен действует ~60 с. Точка отключена → 400 |
 
 ### 16.3 Графики работы
 ```ts

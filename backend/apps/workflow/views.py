@@ -4,7 +4,7 @@ from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasScopedPerm
 from apps.accounts.presenters import user_short
 from apps.common.idempotency import run_idempotent
 from apps.common.pagination import StandardPagination
@@ -46,7 +46,7 @@ def _step_item(step, *, decided=None):
 class ApprovalsView(APIView):
     """«Мои согласования»: tab=pending (ждут меня, по умолчанию) | decided (мои решения)."""
 
-    permission_classes = [HasPerm(VIEW)]
+    permission_classes = [HasScopedPerm(VIEW)]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -130,7 +130,7 @@ def _card(user, step):
 
 
 class ApprovalDetailView(APIView):
-    permission_classes = [HasPerm(VIEW)]
+    permission_classes = [HasScopedPerm(VIEW)]
 
     @extend_schema(responses={200: dict})
     def get(self, request, step_id):
@@ -139,7 +139,7 @@ class ApprovalDetailView(APIView):
 
 
 class ApprovalDecideView(APIView):
-    permission_classes = [HasPerm(VIEW)]
+    permission_classes = [HasScopedPerm(VIEW)]
 
     @extend_schema(request=DecisionSerializer, responses={200: dict})
     def post(self, request, step_id):
