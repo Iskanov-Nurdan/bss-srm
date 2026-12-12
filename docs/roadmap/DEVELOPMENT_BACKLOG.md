@@ -26,7 +26,7 @@
 | CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CORE-05 | Outbox событий | app `platform`, доставка, мониторинг | P0 | CORE-06 | Backend | M | повторы и идемпотентность в тестах | Todo |
 | CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Todo |
-| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | Todo |
+| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | In Development (сброс и приглашения: backend готов, страницы /set-password нет; MFA не начата) |
 | CORE-08 | Общие UI-компоненты и пространства | DataTable, Drawer, ⌘K, workspace-навигация | P1 | — | Frontend | L | используются первым новым модулем | Todo |
 | CORE-09 | Мониторинг | трекинг ошибок, uptime, метрики | P0 | — | DevOps | M | тестовый алерт получен | Todo |
 | CORE-10 | Границы модулей | import-linter, реестры уведомлений и аудита (TD-10) | P1 | CORE-06 | Backend | M | проверка в CI | Todo |

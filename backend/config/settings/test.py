@@ -24,6 +24,8 @@ THROTTLE_RATES = {
     "login_email_fail": (10, 3600),
     "login_email_total_fail": (50, 3600),
     "refresh": (100000, 60),
+    "password_link_ip": (100000, 60),
+    "password_reset_email": (3, 3600),
     "avatar": (100000, 60),
     "attendance_scan": (100000, 60),
 }

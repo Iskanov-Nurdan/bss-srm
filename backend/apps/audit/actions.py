@@ -29,6 +29,7 @@ OBJECT_TYPES = [
 
 ACTIONS = [
     "auth.login", "auth.login_failed", "auth.logout", "auth.password_changed", "auth.password_reset_by_admin",
+    "auth.password_reset_requested", "auth.password_set_by_link", "user.invited",
     "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed",
     "person.created", "person.updated", "person.archived", "person.merged",
     "student.created", "student.updated", "student.status_changed", "student.archived",

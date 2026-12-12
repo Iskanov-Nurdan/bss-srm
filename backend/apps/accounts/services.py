@@ -1,7 +1,9 @@
 """Бизнес-логика пользователей и сессий."""
 
+from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -12,6 +14,7 @@ from apps.employees.models import EmployeeProfile
 from apps.notifications import ws
 from apps.organizations.models import Branch, Company, Department
 
+from . import links
 from .catalog import DIRECTOR, SUPER_ADMIN
 from .models import Role, RoleAssignment, ScopeType, User, UserDepartmentScope
 from .scopes import can_act_on_user, get_access_context, invalidate_user
@@ -121,17 +124,19 @@ def create_user(actor, data):
         if manager is None:
             raise validation_error({"manager_id": ["Руководитель не найден."]})
     company, branch = resolve_placement(data)
-    check_password_strength(data["password"], field="password")
+    password = data.get("password") or None
+    if password:
+        check_password_strength(password, field="password")
     try:
         with transaction.atomic():
             user = User.objects.create_user(
                 email=data["email"],
-                password=data["password"],
+                password=password,
                 role=role,
                 first_name=data["first_name"],
                 last_name=data["last_name"],
                 middle_name=data.get("middle_name") or "",
-                must_change_password=True,
+                must_change_password=bool(password),
                 department=department,
                 company=company,
                 branch=branch,
@@ -153,6 +158,8 @@ def create_user(actor, data):
                 },
                 target_user=user,
             )
+            if not password:
+                _queue_invite(actor, user)
     except IntegrityError:
         raise conflict("Пользователь с таким email уже существует.")
     return user
@@ -273,6 +280,90 @@ def reset_password(actor, target, new_password):
         target.save(update_fields=["password", "must_change_password"])
         revoke_user_tokens(target)
         audit.log("auth.password_reset_by_admin", target, actor, {}, target_user=target)
+
+
+def _queue_invite(actor, user):
+    from .tasks import send_invite_email
+
+    audit.log("user.invited", user, actor, {"email": user.email}, target_user=user)
+    transaction.on_commit(lambda: send_invite_email.delay(str(user.pk)))
+
+
+def invite_user(actor, target):
+    """Повторное приглашение. Только пока человек не установил пароль: потом есть сброс."""
+    with transaction.atomic():
+        target = User.staff.select_for_update(of=("self",)).get(pk=target.pk)
+        if not target.is_active:
+            raise conflict("Пользователь деактивирован.")
+        if target.has_usable_password():
+            raise conflict("Пользователь уже установил пароль.", code="already_accepted")
+        _queue_invite(actor, target)
+
+
+def send_invite(user_id):
+    user = User.objects.filter(pk=user_id, is_active=True).first()
+    if user is None or user.has_usable_password():
+        return False
+    days = settings.PASSWORD_LINK_INVITE_SECONDS // 86400
+    send_mail(
+        "Приглашение в CRM",
+        f"Здравствуйте, {user.first_name}!\n\n"
+        "Для вас создана учётная запись. Чтобы начать работу, установите пароль по ссылке:\n"
+        f"{links.build_link(user, links.invite_token)}\n\n"
+        f"Ссылка действует {days} дн. и только один раз. Если она устарела, попросите новую у администратора.",
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+    )
+    return True
+
+
+def send_password_reset(email, ip=""):
+    user = User.objects.filter(email__iexact=email, is_active=True).first()
+    if user is None:
+        return False
+    minutes = settings.PASSWORD_LINK_RESET_SECONDS // 60
+    send_mail(
+        "Сброс пароля в CRM",
+        f"Здравствуйте, {user.first_name}!\n\n"
+        "Чтобы установить новый пароль, перейдите по ссылке:\n"
+        f"{links.build_link(user, links.reset_token)}\n\n"
+        f"Ссылка действует {minutes} мин. и только один раз. "
+        "Если вы не запрашивали сброс, ничего не делайте: пароль останется прежним.",
+        settings.DEFAULT_FROM_EMAIL,
+        [user.email],
+    )
+    audit.log("auth.password_reset_requested", user, None, {"ip": ip}, target_user=user)
+    return True
+
+
+def set_password_by_link(uid, token, new_password):
+    """Установка пароля по ссылке сброса или приглашения. Все открытые сессии завершаются."""
+    invalid = ApiError(400, "link_invalid", "Ссылка недействительна или устарела. Запросите новую.")
+    pk = links.user_pk_from_uid(uid)
+    with transaction.atomic():
+        try:
+            # блокировка не даёт использовать одну ссылку дважды параллельно
+            user = User.objects.select_for_update(of=("self",)).filter(pk=pk).first()
+        except (DjangoValidationError, ValueError):
+            user = None
+        if user is None or not user.is_active:
+            raise invalid
+        invited = links.invite_token.check_token(user, token)
+        if not invited and not links.reset_token.check_token(user, token):
+            raise invalid
+        check_password_strength(new_password, user, field="new_password")
+        user.set_password(new_password)
+        user.must_change_password = False
+        user.save(update_fields=["password", "must_change_password"])
+        revoke_user_tokens(user)
+        audit.log(
+            "auth.password_set_by_link",
+            user,
+            user,
+            {"kind": "invite" if invited else "reset"},
+            target_user=user,
+        )
+    return user
 
 
 def change_access(actor, target, role_code, supervised_ids):

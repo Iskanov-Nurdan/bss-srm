@@ -415,6 +415,14 @@ Auth: perm `roles.manage`.
 ```
 Auth дополнительно: правило рангов для цели; назначаемая роль — строго ниже ранга актора (super_admin может назначить любую). Пишет аудит `user.role_changed` и `user.scope_changed` со старыми и новыми значениями (`target_user` = этот пользователь), сбрасывает кэш прав, отправляет пользователю WS `me.changed`. Если пользователь был `Department.head`, а новая роль не `department_head`, head снимается (`warnings`). Нельзя снять роль `super_admin` у последнего активного super_admin — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
 
+### 5.7a Приглашение и сброс пароля по почте (CORE-07)
+- `POST /users/` без `password` — приглашение: человек получает ссылку и задаёт пароль сам. С `password` поведение прежнее (`must_change_password=true`).
+- `POST /users/{id}/invite/` — perm `users.manage` + ранги. Повторное письмо, `204`. `409 already_accepted`, если пароль уже установлен. В `UserDetail` есть `invite_pending`.
+- `POST /auth/password-reset/` — без входа, `{email}` → всегда `202`, даже если адреса нет. Не больше 3 писем на адрес в час.
+- `POST /auth/password-reset/confirm/` — без входа, `{uid, token, new_password}` → `204`, все сессии завершаются. `400 link_invalid` — ссылка использована или устарела.
+
+Ссылка: `{FRONTEND_URL}/set-password#uid=…&token=…`. Сброс действует 1 час, приглашение 3 дня; вход, смена email или деактивация делают ссылку недействительной.
+
 ### 5.8a Дополнительные роли с областью (ADR-004)
 Основная роль пользователя остаётся в `User.role` (5.8). Дополнительная роль действует только в своей области: `organization`, `company`, `branch` или `department`.
 
