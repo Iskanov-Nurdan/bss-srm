@@ -1,4 +1,6 @@
 /** Все строки интерфейса (русский). Хелпер — `t()` из ./index.ts */
+import { hr } from "./hr";
+
 export const ru = {
   "app.name": "CRM Управление",
 
@@ -1224,4 +1226,5 @@ export const ru = {
   "ap.event.finished": "Согласование завершено",
   "ap.decided_done": "Решение сохранено",
   "ap.already_decided": "Решение уже принято",
+  ...hr,
 } as const;

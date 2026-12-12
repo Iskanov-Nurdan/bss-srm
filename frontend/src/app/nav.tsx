@@ -26,6 +26,7 @@ import {
   Sun,
   Table2,
   Timer,
+  UserMinus,
   Users,
   CalendarOff,
   ClipboardCheck,
@@ -125,6 +126,13 @@ export const NAV: { title?: string; workspace: WorkspaceId; items: NavItem[] }[]
       { id: "departments", to: "/departments", label: t("nav.departments"), icon: <Building2 className={ic} /> },
       { id: "companies", to: "/staff/companies", label: t("nav.companies"), icon: <Briefcase className={ic} />, perm: "companies.manage" },
       { id: "branches", to: "/staff/branches", label: t("nav.branches"), icon: <Building className={ic} />, perm: "companies.manage" },
+    ],
+  },
+  {
+    title: t("nav.group_hr"),
+    workspace: "staff",
+    items: [
+      { id: "hr-offboarding", to: "/hr/offboarding", label: t("nav.hr_offboarding"), icon: <UserMinus className={ic} />, perm: "hr.offboarding.view" },
     ],
   },
   {

@@ -41,6 +41,9 @@ const AbsencesPage = lazy(() => import("@/features/workforce/AbsencesPage"));
 const ApprovalsPage = lazy(() => import("@/features/approvals/ApprovalsPage"));
 const ApprovalDetailPage = lazy(() => import("@/features/approvals/ApprovalDetailPage"));
 
+const OffboardingPage = lazy(() => import("@/features/hr/RunsPage").then((m) => ({ default: m.OffboardingPage })));
+const OffboardingRunPage = lazy(() => import("@/features/hr/RunDetailPage").then((m) => ({ default: m.OffboardingRunPage })));
+
 export function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
@@ -84,6 +87,8 @@ export function AppRoutes() {
           <Route path="/work/absences" element={<RequirePermission perm="absences.approve"><AbsencesPage /></RequirePermission>} />
           <Route path="/approvals" element={<RequirePermission perm="management.approvals.view"><ApprovalsPage /></RequirePermission>} />
           <Route path="/approvals/:id" element={<RequirePermission perm="management.approvals.view"><ApprovalDetailPage /></RequirePermission>} />
+          <Route path="/hr/offboarding" element={<RequirePermission perm="hr.offboarding.view"><OffboardingPage /></RequirePermission>} />
+          <Route path="/hr/offboarding/:id" element={<RequirePermission perm="hr.offboarding.view"><OffboardingRunPage /></RequirePermission>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
