@@ -60,6 +60,7 @@ api = [
     path("", include("apps.tasks.urls")),
     path("", include("apps.documents.urls")),
     path("", include("apps.timekeeping.urls")),
+    path("", include("apps.workflow.urls")),
 ]
 
 urlpatterns = [

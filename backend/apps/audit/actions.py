@@ -21,6 +21,7 @@ OBJECT_TYPES = [
     "swap",
     "absence",
     "person",
+    "workflow",
 ]
 
 ACTIONS = [
@@ -43,6 +44,8 @@ ACTIONS = [
     "timesheet.exported",
     "overtime.decided", "swap.decided",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
+    "workflow.started", "workflow.decided", "workflow.finished", "workflow.cancelled", "workflow.escalated",
+    "workflow.failed",
 ]  # fmt: skip
 
 _PREFIX_TYPE = {
@@ -66,6 +69,7 @@ _PREFIX_TYPE = {
     "overtime": "overtime",
     "swap": "swap",
     "absence": "absence",
+    "workflow": "workflow",
 }
 
 
