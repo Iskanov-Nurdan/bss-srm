@@ -15,7 +15,7 @@ from tests.helpers import PASSWORD, make_user
 pytestmark = pytest.mark.django_db
 
 # маршруты без JWT-аутентификации и то, что порталу разрешено явно
-OPEN = {"auth-login", "auth-refresh", "auth-logout", "health", "auth-me", "auth-change-password"}
+OPEN = {"auth-login", "auth-refresh", "auth-logout", "health", "auth-me", "auth-change-password", "kiosk-qr"}
 METHODS = ("get", "post", "put", "patch", "delete")
 
 
@@ -58,6 +58,12 @@ def test_every_internal_route_is_closed(api, portal):
                 leaks.append((method, url, res.status_code))
     assert checked > 300, checked
     assert leaks == []
+
+
+def test_kiosk_route_rejects_user_tokens(api, portal, world):
+    for user in (portal, world.sa):
+        res = api(user).get("/api/v1/kiosk/qr/")
+        assert res.status_code == 401 and res.json()["error"]["code"] == "kiosk_invalid"
 
 
 def test_avatar_changes_are_closed(api, portal, world):

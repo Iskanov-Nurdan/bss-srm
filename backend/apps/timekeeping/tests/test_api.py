@@ -8,7 +8,14 @@ from apps.common.models import ImmutableError
 from apps.notifications.models import Notification
 from apps.organizations.models import Branch, Company
 from apps.timekeeping import qr, services
-from apps.timekeeping.models import AttendanceMark, Checkpoint, Shift, TimesheetDay, WorkSchedule
+from apps.timekeeping.models import (
+    AttendanceMark,
+    Checkpoint,
+    CheckpointKiosk,
+    Shift,
+    TimesheetDay,
+    WorkSchedule,
+)
 
 V = "/api/v1/"
 
@@ -64,28 +71,90 @@ def test_companies_branches_permissions(world, api):
     assert AuditLog.objects.filter(action="branch.created").count() == 1
 
 
+def _kiosk(api, site, name="Планшет"):
+    return api(site.director).post(f"{V}checkpoints/{site.cp.pk}/kiosks/", {"name": name}, format="json")
+
+
+def _kiosk_qr(api, key, scheme="Kiosk"):
+    return api().get(f"{V}kiosk/qr/", HTTP_AUTHORIZATION=f"{scheme} {key}")
+
+
 @pytest.mark.django_db
-def test_checkpoint_qr_display_and_secret(site, api):
+def test_checkpoints_are_for_managers_only(site, api):
     r = api(site.director).post(
         f"{V}checkpoints/", {"branch_id": str(site.branch.pk), "name": "Склад"}, format="json"
     )
     assert r.status_code == 201 and "qr_secret" not in r.json()
-    assert api(site.emp_it).get(f"{V}checkpoints/").status_code == 403
-    assert api(site.head_it).get(f"{V}checkpoints/").status_code == 200
-    assert (
-        api(site.head_it)
-        .post(f"{V}checkpoints/", {"branch_id": str(site.branch.pk), "name": "Q"})
-        .status_code
-        == 403
+    assert api(site.director).get(f"{V}checkpoints/").status_code == 200
+    for who in (site.emp_it, site.head_it, site.deputy):
+        assert api(who).get(f"{V}checkpoints/").status_code == 403
+        url = f"{V}checkpoints/{site.cp.pk}/kiosks/"
+        assert api(who).get(url).status_code == 403
+        assert api(who).post(url, {"name": "Q"}, format="json").status_code == 403
+
+
+@pytest.mark.django_db
+def test_kiosk_gets_qr_of_its_own_checkpoint(site, api):
+    """SEC-03: QR получает только подключённый экран, ни одна учётная запись его не видит."""
+    created = _kiosk(api, site)
+    assert created.status_code == 201
+    key = created.json()["key"]
+    q = _kiosk_qr(api, key)
+    assert q.status_code == 200 and q["Cache-Control"] == "no-store"
+    assert set(q.json()["checkpoint"]) == {"id", "name"}
+    cp_id, token = q.json()["path"].removeprefix("/checkin?c=").split("&t=")
+    assert cp_id == str(site.cp.pk) and qr.verify(site.cp, token)
+    # сотрудник по этому коду отмечается
+    scan = api(site.emp_it).post(
+        f"{V}attendance/scan/", {"checkpoint_id": cp_id, "token": token}, format="json"
     )
-    q = api(site.head_it).get(f"{V}checkpoints/{site.cp.pk}/qr/")
-    assert q.status_code == 200 and q.json()["path"].startswith("/checkin?c=")
-    assert qr.verify(site.cp, q.json()["token"])
-    assert api(site.emp_it).get(f"{V}checkpoints/{site.cp.pk}/qr/").status_code == 403
-    old = q.json()["token"]
+    assert scan.status_code in (200, 201), scan.content
+    # прежнего маршрута, который отдавал QR по праву пользователя, больше нет
+    assert api(site.director).get(f"{V}checkpoints/{site.cp.pk}/qr/").status_code == 404
+    # смена секрета обесценивает старый код, но не отключает экран
     assert api(site.director).post(f"{V}checkpoints/{site.cp.pk}/rotate-secret/").status_code == 200
     site.cp.refresh_from_db()
-    assert not qr.verify(site.cp, old)
+    assert not qr.verify(site.cp, token)
+    assert qr.verify(site.cp, _kiosk_qr(api, key).json()["path"].split("&t=")[1])
+
+
+@pytest.mark.django_db
+def test_kiosk_key_is_stored_as_hash_and_shown_once(site, api):
+    body = _kiosk(api, site).json()
+    listed = api(site.director).get(f"{V}checkpoints/{site.cp.pk}/kiosks/").json()
+    assert [k["id"] for k in listed] == [body["id"]] and "key" not in listed[0]
+    stored = CheckpointKiosk.objects.get(pk=body["id"])
+    assert body["key"] not in stored.key_hash
+    log = AuditLog.objects.get(action="checkpoint.kiosk_added")
+    assert body["key"] not in str(log.changes)
+
+
+@pytest.mark.django_db
+def test_kiosk_rejects_bad_revoked_and_disabled(site, api):
+    body = _kiosk(api, site).json()
+    for res in (_kiosk_qr(api, "wrong"), _kiosk_qr(api, body["key"], "Bearer"), api().get(f"{V}kiosk/qr/")):
+        assert res.status_code == 401 and res.json()["error"]["code"] == "kiosk_invalid"
+    site.cp.is_active = False
+    site.cp.save()
+    assert _kiosk_qr(api, body["key"]).status_code == 400
+    site.cp.is_active = True
+    site.cp.save()
+    url = f"{V}checkpoints/{site.cp.pk}/kiosks/{body['id']}/"
+    assert api(site.head_it).delete(url).status_code == 403
+    assert api(site.director).delete(url).status_code == 204
+    assert _kiosk_qr(api, body["key"]).status_code == 401
+    assert api(site.director).delete(url).status_code == 404
+    assert AuditLog.objects.filter(action="checkpoint.kiosk_revoked").count() == 1
+
+
+@pytest.mark.django_db
+def test_kiosk_limit_validation_and_last_seen(site, api):
+    assert _kiosk(api, site, "").status_code == 400
+    keys = [_kiosk(api, site, f"Экран {i}").json()["key"] for i in range(10)]
+    assert _kiosk(api, site, "Лишний").status_code == 409
+    assert CheckpointKiosk.objects.filter(last_seen_at__isnull=False).count() == 0
+    _kiosk_qr(api, keys[0])
+    assert CheckpointKiosk.objects.filter(last_seen_at__isnull=False).count() == 1
 
 
 def test_qr_token_window():

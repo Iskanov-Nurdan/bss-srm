@@ -39,6 +39,7 @@ def build_me(user):
             else {"code": user.role.code, "name": user.role.name}
         ),
         "permissions": perms,
+        "scoped_permissions": sorted(ctx.scoped_permissions),
         "role_rank": ctx.rank,
         "managed_department_ids": sorted(ctx.managed, key=str),
         "supervised_department_ids": sorted(ctx.supervised, key=str),

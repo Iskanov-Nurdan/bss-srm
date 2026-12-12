@@ -47,6 +47,7 @@ ACTIONS = [
     "report.exported",
     "company.created", "company.updated", "branch.created", "branch.updated",
     "checkpoint.created", "checkpoint.updated", "checkpoint.secret_rotated",
+    "checkpoint.kiosk_added", "checkpoint.kiosk_revoked",
     "schedule.created", "schedule.updated", "schedule.assigned", "schedule.unassigned",
     "shift.created", "shift.updated", "shift.cancelled", "shift.generated", "shift.imported", "shift.exported",
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",

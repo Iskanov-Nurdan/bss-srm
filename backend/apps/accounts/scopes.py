@@ -76,6 +76,16 @@ class AccessContext:
         """Право действует для записи: хотя бы одно назначение с этим правом покрывает её отдел или филиал."""
         return any(codename in g.permissions and g.covers(department_id, branch_id) for g in self.grants)
 
+    @property
+    def scoped_permissions(self):
+        """Права, которые действуют только в части филиалов: в `permissions` их нет."""
+        return frozenset().union(*(g.permissions for g in self.grants)) - self.permissions
+
+    def has_perm_anywhere(self, codename):
+        """Право действует хотя бы в одной области. Годится только там, где запись затем проверяется
+        через `has_perm_in` или `branches_for`: сама по себе эта проверка область не ограничивает."""
+        return codename in self.permissions or any(codename in g.permissions for g in self.grants)
+
     def branches_for(self, codename):
         """Филиалы, где действует разрешение: None - везде, пустое множество - нигде."""
         grants = [g for g in self.grants if codename in g.permissions]

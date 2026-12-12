@@ -15,6 +15,16 @@ export function useCan(perm: PermissionCode): boolean {
   return useAuthStore((s) => !!s.me && s.me.permissions.includes(perm));
 }
 
+/**
+ * Право хотя бы в одном филиале. Только для модулей с областью по филиалам (обучение, продажи, финансы,
+ * справочник лиц): доступ к конкретной записи всё равно решает сервер.
+ */
+export function useCanAnywhere(perm: PermissionCode): boolean {
+  return useAuthStore(
+    (s) => !!s.me && (s.me.permissions.includes(perm) || !!s.me.scoped_permissions?.includes(perm)),
+  );
+}
+
 export function useOrganization() {
   return useQuery({ queryKey: ["organization"], queryFn: orgApi.get, staleTime: 10 * 60_000 });
 }

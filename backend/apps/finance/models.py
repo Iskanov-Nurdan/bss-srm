@@ -244,7 +244,7 @@ class InvoiceLine(UUIDModel):
 
 
 class PaymentAllocation(UUIDModel):
-    """Часть платежа, зачтённая в счёт. При сторно платежа проставляется reversed_at."""
+    """Часть платежа, зачтённая в счёт. Строки только добавляются; при сторно проставляется reversed_at (один раз)."""
 
     payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="allocations")
     invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name="allocations")
@@ -258,7 +258,6 @@ class PaymentAllocation(UUIDModel):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(amount__gt=0), name="allocation_amount_positive"),
-            models.UniqueConstraint(fields=["payment", "invoice"], name="uniq_allocation_payment_invoice"),
         ]
 
 

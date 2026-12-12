@@ -211,6 +211,7 @@ def test_allocation_limits(api, fin):
         f"{A}payments/{pid}/allocate/",
         {"allocations": [{"invoice_id": i, "amount": a} for i, a in items]},
         format="json",
+        **idem(),
     )
     over_invoice = alloc((i2, "50.01"))
     assert over_invoice.status_code == 409 and over_invoice.json()["error"]["code"] == "over_allocation"
@@ -230,7 +231,9 @@ def test_allocation_limits(api, fin):
     assert alloc((i1, "0.01")).status_code == 409  # счёт закрыт
     assert alloc((i1, "5"), (i1, "6")).status_code == 400  # дубль счёта в запросе
     assert (
-        api(fin.op_a).post(f"{A}payments/{pid}/allocate/", {"allocations": []}, format="json").status_code
+        api(fin.op_a)
+        .post(f"{A}payments/{pid}/allocate/", {"allocations": []}, format="json", **idem())
+        .status_code
         == 403
     )
 
@@ -284,7 +287,10 @@ def test_allocation_rules(api, fin):
     api(fin.chief).post(f"{A}invoices/{foreign_branch}/issue/")
     pid = pay(api, fin.op_a, fin.cash_a, "100.00").json()["id"]
     unposted = api(fin.acc_a).post(
-        f"{A}payments/{pid}/allocate/", {"allocations": [{"invoice_id": draft, "amount": "1"}]}, format="json"
+        f"{A}payments/{pid}/allocate/",
+        {"allocations": [{"invoice_id": draft, "amount": "1"}]},
+        format="json",
+        **idem(),
     )
     assert unposted.status_code == 409  # сначала проведение
     post(api, fin.chief, pid)
@@ -293,6 +299,7 @@ def test_allocation_rules(api, fin):
             f"{A}payments/{pid}/allocate/",
             {"allocations": [{"invoice_id": target, "amount": "1"}]},
             format="json",
+            **idem(),
         )
         assert r.status_code == expected, (target, r.json())
 

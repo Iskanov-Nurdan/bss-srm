@@ -95,9 +95,9 @@ def test_void_archive_and_payments_block(api, fin):
     )
 
 
-def test_overdue_marking_is_idempotent(api, fin):
+def test_overdue_marking_is_idempotent(api, fin, monkeypatch):
     iid = invoice(api, fin.acc_a, fin, "100.00")
-    Invoice.objects.filter(pk=iid).update(due_on=timezone.localdate() - dt.timedelta(days=3))
+    monkeypatch.setattr(services, "_today", lambda: timezone.localdate() + dt.timedelta(days=30))
     assert mark_overdue() == 1 and mark_overdue() == 0
     assert inv(api, fin.chief, iid)["status"] == "overdue"
     pid = pay(api, fin.op_a, fin.cash_a, "30.00").json()["id"]

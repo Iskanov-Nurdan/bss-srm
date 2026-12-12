@@ -1,12 +1,12 @@
 import html
 
-from django.db.models import Q
+from django.db.models import Case, DecimalField, F, Q, Sum, When
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasScopedPerm
 from apps.common.exceptions import not_found, validation_error
 from apps.common.filters import apply_ordering
 from apps.common.idempotency import run_idempotent
@@ -15,11 +15,11 @@ from apps.common.pagination import StandardPagination
 from . import access, services
 from . import serializers as sz
 from .models import FinCategory, Invoice, Payment
-from .money import s
+from .money import q2, s
 
 
 def _perm(request, read, write, methods=("GET",)):
-    return [HasPerm(read if request.method in methods else write)()]
+    return [HasScopedPerm(read if request.method in methods else write)()]
 
 
 def _body(serializer_class, request):
@@ -48,6 +48,13 @@ def _filter(request, qs, params):
 
 
 # ------------------------------------------------------------------ payloads
+def _balance(a):
+    annotated = getattr(a, "tx_total", None)
+    if annotated is None and not hasattr(a, "tx_total"):
+        return services.account_balance(a)
+    return q2(a.opening_balance + (annotated or services.ZERO))
+
+
 def account_payload(a):
     return {
         "id": a.pk,
@@ -58,7 +65,7 @@ def account_payload(a):
         "currency": a.currency,
         "number": a.number or None,
         "opening_balance": s(a.opening_balance),
-        "balance": s(services.account_balance(a)),
+        "balance": s(_balance(a)),
         "is_active": a.is_active,
         "created_at": a.created_at,
     }
@@ -181,6 +188,16 @@ class AccountsView(APIView):
         qs = _filter(request, qs, {"company": "company_id", "branch": "branch_id", "kind": "kind"})
         if request.query_params.get("is_active") in ("true", "false"):
             qs = qs.filter(is_active=request.query_params["is_active"] == "true")
+        qs = qs.annotate(
+            tx_total=Sum(
+                Case(
+                    When(transactions__direction="in", then=F("transactions__amount")),
+                    default=-F("transactions__amount"),
+                    output_field=DecimalField(max_digits=14, decimal_places=2),
+                ),
+                filter=Q(transactions__status__in=["posted", "reversed"]),
+            )
+        )
         return _paged(request, qs.order_by("company_id", "name", "id"), account_payload)
 
     @extend_schema(request=sz.AccountCreateSerializer, responses={201: dict})
@@ -193,7 +210,7 @@ class AccountDetailView(APIView):
     def get_permissions(self):
         m = self.request.method
         code = {"GET": "view", "PATCH": "update", "DELETE": "archive"}.get(m, "view")
-        return [HasPerm(f"finance.accounts.{code}")()]
+        return [HasScopedPerm(f"finance.accounts.{code}")()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -211,8 +228,12 @@ class AccountDetailView(APIView):
 
 
 class CategoriesView(APIView):
+    """Статьи общие для организации: читают все с правом просмотра в любой области, правят - с правом на организацию."""
+
     def get_permissions(self):
-        return _perm(self.request, "finance.transactions.view", "finance.transactions.create")
+        if self.request.method == "GET":
+            return [HasScopedPerm("finance.transactions.view")()]
+        return [HasPerm("finance.transactions.create")()]
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -228,7 +249,8 @@ class CategoriesView(APIView):
 class CategoryDetailView(APIView):
     def get_permissions(self):
         code = {"GET": "view", "PATCH": "update", "DELETE": "approve"}.get(self.request.method, "view")
-        return [HasPerm(f"finance.transactions.{code}")()]
+        perm = HasScopedPerm if self.request.method == "GET" else HasPerm
+        return [perm(f"finance.transactions.{code}")()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -294,7 +316,7 @@ class TransactionDetailView(APIView):
 
 
 class TransactionPostView(APIView):
-    permission_classes = [HasPerm("finance.transactions.approve")]
+    permission_classes = [HasScopedPerm("finance.transactions.approve")]
 
     @extend_schema(request=None, responses={200: dict})
     def post(self, request, pk):
@@ -302,7 +324,7 @@ class TransactionPostView(APIView):
 
 
 class TransactionReverseView(APIView):
-    permission_classes = [HasPerm("finance.transactions.approve")]
+    permission_classes = [HasScopedPerm("finance.transactions.approve")]
 
     @extend_schema(request=sz.ReasonSerializer, responses={201: dict})
     def post(self, request, pk):
@@ -311,7 +333,7 @@ class TransactionReverseView(APIView):
 
 
 class TransferView(APIView):
-    permission_classes = [HasPerm("finance.transactions.approve")]
+    permission_classes = [HasScopedPerm("finance.transactions.approve")]
 
     @extend_schema(request=sz.TransferSerializer, responses={201: dict})
     def post(self, request):
@@ -365,7 +387,7 @@ class InvoicesView(APIView):
 class InvoiceDetailView(APIView):
     def get_permissions(self):
         code = {"GET": "view", "PATCH": "update", "DELETE": "archive"}.get(self.request.method, "view")
-        return [HasPerm(f"finance.invoices.{code}")()]
+        return [HasScopedPerm(f"finance.invoices.{code}")()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -386,7 +408,7 @@ class InvoiceDetailView(APIView):
 
 
 class InvoiceIssueView(APIView):
-    permission_classes = [HasPerm("finance.invoices.update")]
+    permission_classes = [HasScopedPerm("finance.invoices.update")]
 
     @extend_schema(request=None, responses={200: dict})
     def post(self, request, pk):
@@ -395,7 +417,7 @@ class InvoiceIssueView(APIView):
 
 
 class InvoiceVoidView(APIView):
-    permission_classes = [HasPerm("finance.invoices.approve")]
+    permission_classes = [HasScopedPerm("finance.invoices.approve")]
 
     @extend_schema(request=sz.ReasonSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -404,7 +426,7 @@ class InvoiceVoidView(APIView):
 
 
 class InvoicePdfView(APIView):
-    permission_classes = [HasPerm("finance.invoices.view")]
+    permission_classes = [HasScopedPerm("finance.invoices.view")]
 
     @extend_schema(responses={200: bytes})
     def get(self, request, pk):
@@ -486,7 +508,7 @@ class PaymentDetailView(APIView):
 
 
 class PaymentPostView(APIView):
-    permission_classes = [HasPerm("finance.payments.approve")]
+    permission_classes = [HasScopedPerm("finance.payments.approve")]
 
     @extend_schema(request=sz.PaymentPostSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -496,7 +518,7 @@ class PaymentPostView(APIView):
 
 
 class PaymentCancelView(APIView):
-    permission_classes = [HasPerm("finance.payments.update")]
+    permission_classes = [HasScopedPerm("finance.payments.update")]
 
     @extend_schema(request=None, responses={200: dict})
     def post(self, request, pk):
@@ -504,18 +526,22 @@ class PaymentCancelView(APIView):
 
 
 class PaymentAllocateView(APIView):
-    permission_classes = [HasPerm("finance.payments.update")]
+    permission_classes = [HasScopedPerm("finance.payments.update")]
 
     @extend_schema(request=sz.AllocateSerializer, responses={200: dict})
     def post(self, request, pk):
         d = _body(sz.AllocateSerializer, request)
-        return _payment_response(
-            services.allocate_payment(request.user, pk, [dict(a) for a in d["allocations"]])
-        )
+
+        def handler():
+            return _payment_response(
+                services.allocate_payment(request.user, pk, [dict(a) for a in d["allocations"]])
+            )
+
+        return run_idempotent(request, f"payment-allocate-{pk}", handler, required=True)
 
 
 class PaymentReverseView(APIView):
-    permission_classes = [HasPerm("finance.payments.approve")]
+    permission_classes = [HasScopedPerm("finance.payments.approve")]
 
     @extend_schema(request=sz.ReasonSerializer, responses={200: dict})
     def post(self, request, pk):
@@ -526,7 +552,7 @@ class PaymentReverseView(APIView):
 
 # ------------------------------------------------------- оплаты студентов
 class ChargeScheduleView(APIView):
-    permission_classes = [HasPerm("education.student_payments.create")]
+    permission_classes = [HasScopedPerm("education.student_payments.create")]
 
     @extend_schema(request=sz.ScheduleSerializer, responses={201: dict})
     def post(self, request, pk):
@@ -536,7 +562,7 @@ class ChargeScheduleView(APIView):
 
 
 class StudentBalanceView(APIView):
-    permission_classes = [HasPerm("education.student_payments.view")]
+    permission_classes = [HasScopedPerm("education.student_payments.view")]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
