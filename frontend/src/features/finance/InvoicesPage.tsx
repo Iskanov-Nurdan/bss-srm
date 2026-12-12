@@ -56,10 +56,26 @@ export default function InvoicesPage() {
         );
       },
     },
-    { id: "number", header: t("fin.number"), cell: (i) => i.number ?? "—" },
-    { id: "due", header: t("fin.due_on"), cell: (i) => formatPlainDate(i.due_on) },
-    { id: "total", header: t("fin.total"), cell: (i) => money(i.total) },
-    { id: "rest", header: t("fin.balance_due"), cell: (i) => money(i.balance_due) },
+    {
+      id: "number",
+      header: t("fin.number"),
+      cell: (i) => <span className="whitespace-nowrap">{i.number ?? "—"}</span>,
+    },
+    {
+      id: "due",
+      header: t("fin.due_on"),
+      cell: (i) => <span className="whitespace-nowrap">{formatPlainDate(i.due_on)}</span>,
+    },
+    {
+      id: "total",
+      header: t("fin.total"),
+      cell: (i) => <span className="whitespace-nowrap">{money(i.total)}</span>,
+    },
+    {
+      id: "rest",
+      header: t("fin.balance_due"),
+      cell: (i) => <span className="whitespace-nowrap">{money(i.balance_due)}</span>,
+    },
     { id: "status", header: t("edu.status"), cell: (i) => <FinBadge kind="invoice" status={i.status} /> },
   ];
 
