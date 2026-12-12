@@ -50,6 +50,10 @@ PERMISSIONS = [
     ("platform.identity.create", "Создание лиц", "Новое физическое лицо с контактами"),
     ("platform.identity.update", "Изменение лиц", "ФИО, дата рождения, контакты; слияние дублей"),
     ("platform.identity.archive", "Архивация лиц", "Убрать лицо из справочника"),
+    # Согласования (docs/modules/management/approvals.md)
+    ("management.approvals.view", "Просмотр согласований", "Мои согласования и карточки по своей области"),
+    ("management.approvals.approve", "Решения по согласованиям", "Согласовать, отклонить, вернуть на доработку"),
+    ("management.approvals.update", "Управление согласованиями", "Отмена чужих согласований в своей области"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -82,4 +86,7 @@ DEFAULT_MATRIX = {
     "platform.identity.create": [DIRECTOR],
     "platform.identity.update": [DIRECTOR],
     "platform.identity.archive": [DIRECTOR],
+    "management.approvals.view": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
+    "management.approvals.approve": [DIRECTOR, DEPUTY, HEAD],
+    "management.approvals.update": [SUPER_ADMIN, DIRECTOR],
 }
