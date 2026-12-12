@@ -8,6 +8,7 @@ EMPLOYEE = "employee"
 OBSERVER = "observer"
 EDUCATION_MANAGER = "education_manager"
 OPERATOR = "operator"
+HR_MANAGER = "hr_manager"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -18,6 +19,7 @@ ROLES = [
     (OBSERVER, "Наблюдатель", "Чтение в своей области видимости", 10),
     (EDUCATION_MANAGER, "Менеджер по обучению", "Студенты, группы и зачисления своего филиала", 30),
     (OPERATOR, "Оператор", "Приём студентов и зачисления своего филиала", 15),
+    (HR_MANAGER, "HR-менеджер", "Штатное расписание, приём и увольнение; без ролей и зарплат", 35),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -64,6 +66,21 @@ PERMISSIONS = [
     ("education.groups.manage", "Управление группами", "Создание и изменение групп"),
     ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
     ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
+    # Кадры (docs/modules/hr)
+    ("hr.positions.view", "Просмотр должностей", "Штатное расписание"),
+    ("hr.positions.create", "Создание должностей", "Новая должность и штатные единицы"),
+    ("hr.positions.update", "Изменение должностей", "Единицы, назначение сотрудников на должность"),
+    ("hr.positions.archive", "Архивация должностей", "Убрать должность из расписания"),
+    ("hr.positions.approve", "Утверждение штатного расписания", "Решения по изменению штата"),
+    ("hr.positions.export", "Экспорт штатного расписания", "Выгрузка расписания"),
+    ("hr.onboarding.view", "Просмотр чек-листов приёма", "Шаблоны и чек-листы адаптации"),
+    ("hr.onboarding.create", "Запуск приёма", "Шаблоны и запуск чек-листа приёма"),
+    ("hr.onboarding.update", "Выполнение чек-листа приёма", "Закрытие пунктов и завершение приёма"),
+    ("hr.onboarding.archive", "Архивация чек-листов приёма", "Убрать шаблон или чек-лист"),
+    ("hr.offboarding.view", "Просмотр увольнений", "Чек-листы увольнения"),
+    ("hr.offboarding.create", "Запуск увольнения", "Начать процедуру увольнения"),
+    ("hr.offboarding.update", "Ведение увольнения", "Пункты, отзыв доступов, передача задач, закрытие"),
+    ("hr.offboarding.approve", "Утверждение увольнения", "Решения директора по увольнению"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -105,4 +122,20 @@ DEFAULT_MATRIX = {
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
     "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "hr.positions.view": [DIRECTOR, DEPUTY, HEAD, HR_MANAGER],
+    "hr.positions.create": [DIRECTOR, HR_MANAGER],
+    "hr.positions.update": [DIRECTOR, HR_MANAGER],
+    "hr.positions.archive": [DIRECTOR, HR_MANAGER],
+    "hr.positions.approve": [DIRECTOR],
+    "hr.positions.export": [DIRECTOR, HR_MANAGER],
+    "hr.onboarding.view": [DIRECTOR, HEAD, EMPLOYEE, HR_MANAGER],
+    "hr.onboarding.create": [DIRECTOR, HR_MANAGER],
+    "hr.onboarding.update": [DIRECTOR, HEAD, HR_MANAGER],
+    "hr.onboarding.archive": [DIRECTOR, HR_MANAGER],
+    "hr.offboarding.view": [DIRECTOR, HR_MANAGER],
+    "hr.offboarding.create": [DIRECTOR, HR_MANAGER],
+    "hr.offboarding.update": [DIRECTOR, HR_MANAGER],
+    "hr.offboarding.approve": [DIRECTOR],
 }
+# HR-менеджер видит справочник лиц и сотрудников, но не роли и не зарплаты.
+DEFAULT_MATRIX["platform.identity.view"].append(HR_MANAGER)
