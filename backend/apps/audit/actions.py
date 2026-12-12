@@ -43,6 +43,7 @@ OBJECT_TYPES = [
 
 ACTIONS = [
     "auth.login", "auth.login_failed", "auth.logout", "auth.password_changed", "auth.password_reset_by_admin",
+    "auth.password_reset_requested", "auth.password_set_by_link", "user.invited",
     "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed",
     "person.created", "person.updated", "person.archived", "person.merged",
     "student.created", "student.updated", "student.status_changed", "student.archived",
@@ -59,6 +60,7 @@ ACTIONS = [
     "report.exported",
     "company.created", "company.updated", "branch.created", "branch.updated",
     "checkpoint.created", "checkpoint.updated", "checkpoint.secret_rotated",
+    "checkpoint.kiosk_added", "checkpoint.kiosk_revoked",
     "schedule.created", "schedule.updated", "schedule.assigned", "schedule.unassigned",
     "shift.created", "shift.updated", "shift.cancelled", "shift.generated", "shift.imported", "shift.exported",
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",

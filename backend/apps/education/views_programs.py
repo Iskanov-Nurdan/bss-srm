@@ -4,7 +4,7 @@ from rest_framework.views import APIView
 
 from . import access, services_programs
 from .models import Program
-from .permissions import HasPerm
+from apps.accounts.permissions import HasPerm, HasScopedPerm
 from .serializers import ProgramCreateSerializer, ProgramPatchSerializer
 from .views import _paged, _perm
 
@@ -39,7 +39,7 @@ def _program(pk):
 
 class ProgramsView(APIView):
     def get_permissions(self):
-        return _perm(self.request, "education.programs.view", "education.programs.create")
+        return _perm(self.request, "education.programs.view", "education.programs.create", plain_write=True)
 
     @extend_schema(responses={200: dict})
     def get(self, request):
@@ -69,7 +69,9 @@ def _clean(data):
 class ProgramDetailView(APIView):
     def get_permissions(self):
         write = {"PATCH": "education.programs.update", "DELETE": "education.programs.archive"}
-        return [HasPerm(write.get(self.request.method, "education.programs.view"))()]
+        if self.request.method in write:
+            return [HasPerm(write[self.request.method])()]
+        return [HasScopedPerm("education.programs.view")()]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):
@@ -92,7 +94,7 @@ class ProgramDetailView(APIView):
 class ProgramProgressView(APIView):
     """Прогресс студента по программе: `?student=<id>`; студент должен быть виден пользователю."""
 
-    permission_classes = [HasPerm("education.programs.view")]
+    permission_classes = [HasScopedPerm("education.programs.view")]
 
     @extend_schema(responses={200: dict})
     def get(self, request, pk):

@@ -11,7 +11,7 @@
 | FIX-03 | 500 на невалидных фильтрах | TD-02 | P1 | — | Backend | S | 400 с `details`, тесты | Done |
 | FIX-04 | Молчаливое обрезание списков | TD-03 | P1 | — | Full-stack | M | пагинация или признак `truncated` | Done |
 | FIX-05 | Часовые пояса филиалов | TD-07, TD-09 | P1 | — | Backend | M | тесты на два пояса | Done |
-| FIX-06 | Киоск-доступ к QR | SEC-03 | P1 | — | Full-stack | M | токен выдаётся только киоску точки | Todo |
+| FIX-06 | Киоск-доступ к QR | SEC-03 | P1 | — | Full-stack | M | токен выдаётся только киоску точки | Done |
 | FIX-07 | Защита `/admin/` и входа | SEC-02, SEC-04 | P1 | — | DevOps | S | лимит/allowlist, тест | Done |
 | FIX-08 | Restore-check и отчёт | TD-16 | P0 | — | DevOps | S | восстановление выполнено, `TEST_REPORT.md` обновлён | Done (на dev) |
 | FIX-09 | Актуализировать CLAUDE.md и README | C1–C4 | P1 | — | Tech lead | S | совпадает с кодом, ссылка на `docs/handoff` | Done |
@@ -26,11 +26,11 @@
 | CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CORE-05 | Outbox событий | app `platform`, доставка, мониторинг | P0 | CORE-06 | Backend | M | повторы и идемпотентность в тестах | Todo |
 | CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Todo |
-| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | Todo |
+| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | In Development (сброс и приглашения: backend готов, страницы /set-password нет; MFA не начата) |
 | CORE-08 | Общие UI-компоненты и пространства | DataTable, Drawer, ⌘K, workspace-навигация | P1 | — | Frontend | L | используются первым новым модулем | Todo |
 | CORE-09 | Мониторинг | трекинг ошибок, uptime, метрики | P0 | — | DevOps | M | тестовый алерт получен | Todo |
 | CORE-10 | Границы модулей | import-linter, реестры уведомлений и аудита (TD-10) | P1 | CORE-06 | Backend | M | проверка в CI | Todo |
-| CORE-11 | Документы для доменов | связь документ—объект, ClamAV | P1 | CORE-03 | Backend | L | SEC-08 закрыт до портала | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
+| CORE-11 | Документы для доменов | связь документ—объект, ClamAV | P1 | CORE-03 | Backend | L | SEC-08 закрыт до портала | Todo |
 | CORE-12 | Типизированный OpenAPI | сериализаторы ответов, генерация `types.ts` | P2 | CORE-06 | Full-stack | L | `types.ts` генерируется | Todo |
 
 ## Модульные задачи

@@ -4,6 +4,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
+from apps.accounts.scopes import get_access_context
 from apps.audit import services as audit
 from apps.common.exceptions import conflict, permission_denied, validation_error
 from apps.directory import services as directory
@@ -22,7 +23,6 @@ from .models import (
     Teacher,
     TeacherKind,
 )
-from .permissions import has_perm_anywhere
 from .services import _branch
 
 
@@ -40,7 +40,7 @@ def _resolve_person(actor, data, model, conflict_code, conflict_text):
         if model.all_objects.filter(person=person).exists():
             raise conflict(conflict_text, code=conflict_code, details={"person_id": str(person.pk)})
         return person
-    if not has_perm_anywhere(actor, "platform.identity.create"):
+    if not get_access_context(actor).has_perm_anywhere("platform.identity.create"):
         raise permission_denied()
     person_data = data.get("person")
     if not person_data:
@@ -92,7 +92,7 @@ def create_teacher(actor, data):
 @transaction.atomic
 def update_teacher(actor, teacher, data):
     teacher = Teacher.objects.select_for_update().get(pk=teacher.pk)
-    if not has_perm_anywhere(actor, "education.teachers.create"):
+    if not get_access_context(actor).has_perm_anywhere("education.teachers.create"):
         # преподаватель правит только свою квалификацию
         if teacher.employee_id != actor.pk:
             raise permission_denied()

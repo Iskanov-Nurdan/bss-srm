@@ -3,13 +3,13 @@ from drf_spectacular.utils import extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.permissions import HasScopedPerm as HasPerm
 from apps.common.filters import apply_ordering
 from apps.directory.normalize import normalize
 from apps.directory.views import person_payload
 
 from . import access, services_people
 from .models import Guardian, GuardianLink, Lesson, LessonStatus, Room, Teacher
-from .permissions import HasPerm
 from .serializers import (
     GuardianCreateSerializer,
     GuardianLinkCreateSerializer,
