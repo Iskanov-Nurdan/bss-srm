@@ -342,6 +342,14 @@ export interface ChangePasswordRequest {
   current_password: string;
   new_password: string;
 }
+export interface PasswordResetRequest {
+  email: string;
+}
+export interface PasswordResetConfirmRequest {
+  uid: string;
+  token: string;
+  new_password: string;
+}
 export interface WsTicketResponse {
   ticket: string;
   expires_in: number;
@@ -438,6 +446,8 @@ export interface UserDetail {
   role: { code: RoleCode; name: string; rank: number };
   supervised_departments: DepartmentShort[];
   is_active: boolean;
+  /** Приглашение отправлено и пароль ещё не задан (§5.7a). */
+  invite_pending: boolean;
   phone: string | null;
   hire_date: ISODate | null;
   email_notifications: boolean;
@@ -463,7 +473,8 @@ export interface UserCreate {
   supervised_department_ids: UUID[];
   phone: string | null;
   hire_date: ISODate | null;
-  password: string;
+  /** Без пароля сотруднику уходит приглашение (§5.7a). */
+  password?: string;
 }
 export interface UserPatch {
   company_id?: UUID | null;

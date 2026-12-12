@@ -4,6 +4,8 @@ import { RequireAuth, RequirePermission } from "./guards";
 import { NotFoundPage } from "./ErrorPages";
 import { PageLoader } from "@/components/ui/misc";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { SetPasswordPage } from "@/features/auth/SetPasswordPage";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 
 const DashboardPage = lazy(() => import("@/features/dashboard/DashboardPage"));
 const TasksAllPage = lazy(() => import("@/features/tasks/TasksAllPage"));
@@ -42,6 +44,8 @@ export function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/set-password" element={<SetPasswordPage />} />
         <Route path="/kiosk" element={<KioskPage />} />
         <Route element={<RequireAuth />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
