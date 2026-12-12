@@ -21,10 +21,12 @@ OBJECT_TYPES = [
     "swap",
     "absence",
     "person",
+    "workflow",
     "student",
     "course",
     "group",
     "enrollment",
+    "finance",
 ]
 
 ACTIONS = [
@@ -53,6 +55,16 @@ ACTIONS = [
     "timesheet.exported",
     "overtime.decided", "swap.decided",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
+    "workflow.started", "workflow.decided", "workflow.finished", "workflow.cancelled", "workflow.escalated",
+    "workflow.failed",
+    "finance.account_created", "finance.account_updated", "finance.account_archived",
+    "finance.category_created", "finance.category_updated", "finance.category_archived",
+    "finance.transaction_created", "finance.transaction_updated", "finance.transaction_posted",
+    "finance.transaction_reversed", "finance.transfer_posted",
+    "finance.invoice_created", "finance.invoice_updated", "finance.invoice_issued", "finance.invoice_voided",
+    "finance.invoice_archived", "finance.schedule_created",
+    "finance.payment_created", "finance.payment_updated", "finance.payment_posted", "finance.payment_cancelled",
+    "finance.payment_reversed", "finance.payment_allocated",
 ]  # fmt: skip
 
 _PREFIX_TYPE = {
@@ -76,11 +88,13 @@ _PREFIX_TYPE = {
     "overtime": "overtime",
     "swap": "swap",
     "absence": "absence",
+    "workflow": "workflow",
     "person": "person",
     "student": "student",
     "course": "course",
     "group": "group",
     "enrollment": "enrollment",
+    "finance": "finance",
 }
 
 

@@ -115,7 +115,7 @@ def test_every_audit_action_is_written_somewhere():
     )
     missing = [a for a in ACTIONS if f'"{a}"' not in src and f"'{a}'" not in src]
     assert not missing, missing
-    assert len(OBJECT_TYPES) == 24
+    assert len(OBJECT_TYPES) == 26
 
 
 # ------------------------------------------------------------------ search
@@ -147,7 +147,13 @@ def test_search(world, api):
 @pytest.mark.django_db
 def test_health_schema_docs(anon, world):
     r = anon.get("/api/v1/health/")
-    assert r.status_code == 200 and r.json() == {"status": "ok", "db": "ok", "redis": "ok"}
+    assert r.status_code == 200 and r.json() == {
+        "status": "ok",
+        "db": "ok",
+        "redis": "ok",
+        "outbox": "ok",
+        "outbox_stuck": 0,
+    }
     r = anon.get("/api/schema/")
     assert r.status_code == 200
     assert anon.get("/api/docs/").status_code == 200
@@ -164,6 +170,7 @@ def test_health_degraded_when_redis_down(anon, monkeypatch):
     monkeypatch.setattr(views, "redis_client", lambda: Boom())
     r = anon.get("/api/v1/health/")
     assert r.status_code == 503 and r.json()["status"] == "degraded" and r.json()["redis"] == "error"
+    assert "error" not in r.json() and "down" not in r.text
 
 
 @pytest.mark.django_db

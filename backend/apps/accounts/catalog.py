@@ -8,6 +8,8 @@ EMPLOYEE = "employee"
 OBSERVER = "observer"
 EDUCATION_MANAGER = "education_manager"
 OPERATOR = "operator"
+ACCOUNTANT = "accountant"
+CHIEF_ACCOUNTANT = "chief_accountant"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -18,6 +20,8 @@ ROLES = [
     (OBSERVER, "Наблюдатель", "Чтение в своей области видимости", 10),
     (EDUCATION_MANAGER, "Менеджер по обучению", "Студенты, группы и зачисления своего филиала", 30),
     (OPERATOR, "Оператор", "Приём студентов и зачисления своего филиала", 15),
+    (ACCOUNTANT, "Бухгалтер", "Учёт и платежи своей компании или филиала", 35),
+    (CHIEF_ACCOUNTANT, "Главный бухгалтер", "Финансы организации: счета, операции, проведение", 50),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -53,6 +57,14 @@ PERMISSIONS = [
     ("platform.identity.create", "Создание лиц", "Новое физическое лицо с контактами"),
     ("platform.identity.update", "Изменение лиц", "ФИО, дата рождения, контакты; слияние дублей"),
     ("platform.identity.archive", "Архивация лиц", "Убрать лицо из справочника"),
+    # Согласования (docs/modules/management/approvals.md)
+    ("management.approvals.view", "Просмотр согласований", "Мои согласования и карточки по своей области"),
+    (
+        "management.approvals.approve",
+        "Решения по согласованиям",
+        "Согласовать, отклонить, вернуть на доработку",
+    ),
+    ("management.approvals.update", "Управление согласованиями", "Отмена чужих согласований в своей области"),
     # Обучение (docs/modules/education)
     ("education.students.view", "Просмотр студентов", "Карточки студентов своего филиала"),
     ("education.students.create", "Регистрация студентов", "Новый студент, поиск дублей"),
@@ -64,6 +76,30 @@ PERMISSIONS = [
     ("education.groups.manage", "Управление группами", "Создание и изменение групп"),
     ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
     ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
+    # Финансы (docs/modules/finance)
+    ("finance.accounts.view", "Просмотр счетов и касс", "Счета, кассы и остатки в своей области"),
+    ("finance.accounts.create", "Создание счетов и касс", "Открыть расчётный счёт или кассу"),
+    ("finance.accounts.update", "Изменение счетов и касс", "Название, номер, активность"),
+    ("finance.accounts.archive", "Закрытие счетов и касс", "Убрать счёт без операций"),
+    ("finance.transactions.view", "Просмотр операций", "Реестр движения денег и статьи"),
+    ("finance.transactions.create", "Создание операций", "Черновики операций и статей"),
+    ("finance.transactions.update", "Изменение черновиков", "Правка черновиков и статей"),
+    (
+        "finance.transactions.approve",
+        "Проведение и сторно операций",
+        "Провести, сторнировать, перевод между счетами",
+    ),
+    ("finance.invoices.view", "Просмотр счетов на оплату", "Счета и их PDF"),
+    ("finance.invoices.create", "Создание счетов на оплату", "Черновики счетов"),
+    ("finance.invoices.update", "Изменение счетов на оплату", "Правка черновиков, выставление"),
+    ("finance.invoices.archive", "Архивация счетов", "Убрать черновик из списков"),
+    ("finance.invoices.approve", "Аннулирование счетов", "Аннулировать выставленный счёт"),
+    ("finance.payments.view", "Просмотр платежей", "Платежи и распределения"),
+    ("finance.payments.create", "Приём платежей", "Зарегистрировать платёж"),
+    ("finance.payments.update", "Изменение платежей", "Правка и отмена непроведённых, распределение"),
+    ("finance.payments.approve", "Проведение платежей", "Провести платёж, сторно"),
+    ("education.student_payments.view", "Баланс студента", "Начислено, оплачено, долг"),
+    ("education.student_payments.create", "График оплат студента", "Начисления по зачислению"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -95,6 +131,9 @@ DEFAULT_MATRIX = {
     "platform.identity.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "platform.identity.update": [DIRECTOR, EDUCATION_MANAGER],
     "platform.identity.archive": [DIRECTOR],
+    "management.approvals.view": [SUPER_ADMIN, DIRECTOR, DEPUTY, HEAD, EMPLOYEE],
+    "management.approvals.approve": [DIRECTOR, DEPUTY, HEAD],
+    "management.approvals.update": [SUPER_ADMIN, DIRECTOR],
     "education.students.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.students.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "education.students.update": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
@@ -105,4 +144,23 @@ DEFAULT_MATRIX = {
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
     "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
+    "finance.accounts.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.accounts.create": [CHIEF_ACCOUNTANT],
+    "finance.accounts.update": [CHIEF_ACCOUNTANT],
+    "finance.accounts.archive": [CHIEF_ACCOUNTANT],
+    "finance.transactions.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.transactions.create": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.transactions.update": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.transactions.approve": [CHIEF_ACCOUNTANT],
+    "finance.invoices.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT, OPERATOR],
+    "finance.invoices.create": [ACCOUNTANT, CHIEF_ACCOUNTANT, OPERATOR],
+    "finance.invoices.update": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.invoices.archive": [CHIEF_ACCOUNTANT],
+    "finance.invoices.approve": [CHIEF_ACCOUNTANT],
+    "finance.payments.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT, OPERATOR],
+    "finance.payments.create": [ACCOUNTANT, CHIEF_ACCOUNTANT, OPERATOR],
+    "finance.payments.update": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "finance.payments.approve": [CHIEF_ACCOUNTANT],
+    "education.student_payments.view": [ACCOUNTANT, CHIEF_ACCOUNTANT, EDUCATION_MANAGER],
+    "education.student_payments.create": [ACCOUNTANT, CHIEF_ACCOUNTANT],
 }
