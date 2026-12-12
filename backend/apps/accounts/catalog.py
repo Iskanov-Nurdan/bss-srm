@@ -10,6 +10,7 @@ EDUCATION_MANAGER = "education_manager"
 OPERATOR = "operator"
 ACCOUNTANT = "accountant"
 CHIEF_ACCOUNTANT = "chief_accountant"
+SALES_MANAGER = "sales_manager"
 
 ROLES = [
     (SUPER_ADMIN, "Супер-администратор", "Техническая роль: управление системой", 100),
@@ -22,6 +23,7 @@ ROLES = [
     (OPERATOR, "Оператор", "Приём студентов и зачисления своего филиала", 15),
     (ACCOUNTANT, "Бухгалтер", "Учёт и платежи своей компании или филиала", 35),
     (CHIEF_ACCOUNTANT, "Главный бухгалтер", "Финансы организации: счета, операции, проведение", 50),
+    (SALES_MANAGER, "Менеджер по продажам", "Лиды, клиенты и сделки своего филиала; контрагенты", 25),
 ]
 ROLE_RANK = {code: rank for code, _, _, rank in ROLES}
 ROLE_NAME = {code: name for code, name, _, _ in ROLES}
@@ -75,7 +77,8 @@ PERMISSIONS = [
     ("education.groups.view", "Просмотр групп", "Группы своего филиала"),
     ("education.groups.manage", "Управление группами", "Создание и изменение групп"),
     ("education.enrollments.view", "Просмотр зачислений", "Зачисления своего филиала"),
-    ("education.enrollments.manage", "Управление зачислениями", "Зачисление, завершение, отчисление"),
+    ("education.enrollments.create", "Зачисление", "Зачислить студента в группу по цене курса"),
+    ("education.enrollments.manage", "Управление зачислениями", "Своя цена, завершение, отчисление"),
     # Финансы (docs/modules/finance)
     ("finance.accounts.view", "Просмотр счетов и касс", "Счета, кассы и остатки в своей области"),
     ("finance.accounts.create", "Создание счетов и касс", "Открыть расчётный счёт или кассу"),
@@ -108,6 +111,34 @@ PERMISSIONS = [
     ("education.discounts.approve", "Согласование скидок", "Утверждение скидок сверх порога"),
     ("education.student_payments.view", "Баланс студента", "Начислено, оплачено, долг"),
     ("education.student_payments.create", "График оплат студента", "Начисления по зачислению"),
+    # Контрагенты и продажи (docs/modules/legal/counterparties.md, docs/modules/crm)
+    ("legal.counterparties.view", "Просмотр контрагентов", "Единый справочник контрагентов"),
+    ("legal.counterparties.create", "Создание контрагентов", "Новый контрагент с проверкой ИНН"),
+    ("legal.counterparties.update", "Изменение контрагентов", "Реквизиты и признаки контрагента"),
+    ("legal.counterparties.archive", "Архивация и слияние контрагентов", "Архив и слияние дублей"),
+    ("crm.sales_pipeline.view", "Просмотр воронок", "Воронки и этапы продаж"),
+    ("crm.sales_pipeline.create", "Создание воронок", "Новая воронка с этапами"),
+    ("crm.sales_pipeline.update", "Изменение воронок", "Название, этапы, вероятности"),
+    ("crm.sales_pipeline.archive", "Архивация воронок", "Убрать воронку из работы"),
+    ("crm.leads.view", "Просмотр лидов", "Лиды своего филиала"),
+    ("crm.leads.create", "Создание лидов", "Приём обращений"),
+    ("crm.leads.update", "Изменение лидов", "Квалификация, назначение, конверсия"),
+    ("crm.leads.archive", "Архивация лидов", "Убрать лид из списков"),
+    ("crm.leads.export", "Экспорт лидов", "Выгрузка лидов"),
+    ("crm.contacts.view", "Просмотр контактов клиентов", "Контактные лица клиентов"),
+    ("crm.contacts.create", "Создание контактов клиентов", "Добавить контактное лицо"),
+    ("crm.contacts.update", "Изменение контактов клиентов", "Роль и основной контакт"),
+    ("crm.contacts.archive", "Архивация контактов клиентов", "Убрать контактное лицо"),
+    ("crm.customers.view", "Просмотр клиентов", "Карточки клиентов своего филиала"),
+    ("crm.customers.create", "Создание клиентов", "Новый клиент на базе контрагента"),
+    ("crm.customers.update", "Изменение клиентов", "Сегмент, ответственный, статус"),
+    ("crm.customers.archive", "Архивация клиентов", "Убрать клиента из списков"),
+    ("crm.customers.export", "Экспорт клиентов", "Выгрузка клиентов"),
+    ("crm.deals.view", "Просмотр сделок", "Сделки своего филиала"),
+    ("crm.deals.create", "Создание сделок", "Новая сделка в воронке"),
+    ("crm.deals.update", "Изменение сделок", "Данные, перенос по этапам, выигрыш, проигрыш"),
+    ("crm.deals.archive", "Архивация сделок", "Убрать сделку из списков"),
+    ("crm.deals.export", "Экспорт сделок", "Выгрузка сделок"),
 ]
 PERMISSION_CODES = [p[0] for p in PERMISSIONS]
 
@@ -151,6 +182,7 @@ DEFAULT_MATRIX = {
     "education.groups.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
     "education.groups.manage": [DIRECTOR, EDUCATION_MANAGER],
     "education.enrollments.view": [DIRECTOR, DEPUTY, EDUCATION_MANAGER, OPERATOR],
+    "education.enrollments.create": [DIRECTOR, EDUCATION_MANAGER, OPERATOR, SALES_MANAGER],
     "education.enrollments.manage": [DIRECTOR, EDUCATION_MANAGER, OPERATOR],
     "finance.accounts.view": [DIRECTOR, ACCOUNTANT, CHIEF_ACCOUNTANT],
     "finance.accounts.create": [CHIEF_ACCOUNTANT],
@@ -171,6 +203,33 @@ DEFAULT_MATRIX = {
     "finance.payments.approve": [CHIEF_ACCOUNTANT],
     "education.student_payments.view": [ACCOUNTANT, CHIEF_ACCOUNTANT, EDUCATION_MANAGER],
     "education.student_payments.create": [ACCOUNTANT, CHIEF_ACCOUNTANT],
+    "legal.counterparties.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR],
+    "legal.counterparties.create": [DIRECTOR, SALES_MANAGER],
+    "legal.counterparties.update": [DIRECTOR, SALES_MANAGER],
+    "legal.counterparties.archive": [DIRECTOR],
+    "crm.sales_pipeline.view": [DIRECTOR, DEPUTY, SALES_MANAGER],
+    "crm.sales_pipeline.create": [DIRECTOR],
+    "crm.sales_pipeline.update": [DIRECTOR, SALES_MANAGER],
+    "crm.sales_pipeline.archive": [DIRECTOR],
+    "crm.leads.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR, EDUCATION_MANAGER],
+    "crm.leads.create": [SALES_MANAGER, OPERATOR],
+    "crm.leads.update": [SALES_MANAGER, OPERATOR],
+    "crm.leads.archive": [SALES_MANAGER],
+    "crm.leads.export": [DIRECTOR, SALES_MANAGER],
+    "crm.contacts.view": [DIRECTOR, SALES_MANAGER, OPERATOR],
+    "crm.contacts.create": [SALES_MANAGER, OPERATOR],
+    "crm.contacts.update": [SALES_MANAGER, OPERATOR],
+    "crm.contacts.archive": [SALES_MANAGER],
+    "crm.customers.view": [DIRECTOR, DEPUTY, SALES_MANAGER],
+    "crm.customers.create": [SALES_MANAGER],
+    "crm.customers.update": [SALES_MANAGER],
+    "crm.customers.archive": [DIRECTOR],
+    "crm.customers.export": [DIRECTOR, SALES_MANAGER],
+    "crm.deals.view": [DIRECTOR, DEPUTY, SALES_MANAGER, OPERATOR],
+    "crm.deals.create": [SALES_MANAGER],
+    "crm.deals.update": [SALES_MANAGER],
+    "crm.deals.archive": [DIRECTOR],
+    "crm.deals.export": [DIRECTOR, SALES_MANAGER],
 }
 # Возвраты и скидки (EDU-19, EDU-18). Согласует движок: согласующим нужны management.approvals.*.
 DEFAULT_MATRIX.update(
@@ -187,3 +246,8 @@ DEFAULT_MATRIX.update(
 )
 DEFAULT_MATRIX["management.approvals.view"].append(CHIEF_ACCOUNTANT)
 DEFAULT_MATRIX["management.approvals.approve"].append(CHIEF_ACCOUNTANT)
+# Менеджер по продажам заводит людей и студентов (передача выигранной сделки в обучение).
+DEFAULT_MATRIX["platform.identity.view"].append(SALES_MANAGER)
+DEFAULT_MATRIX["platform.identity.create"].append(SALES_MANAGER)
+DEFAULT_MATRIX["education.students.create"].append(SALES_MANAGER)
+DEFAULT_MATRIX["education.courses.view"].append(SALES_MANAGER)

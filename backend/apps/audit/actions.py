@@ -27,10 +27,17 @@ OBJECT_TYPES = [
     "group",
     "enrollment",
     "finance",
+    "counterparty",
+    "pipeline",
+    "lead",
+    "customer",
+    "customer_contact",
+    "deal",
 ]
 
 ACTIONS = [
     "auth.login", "auth.login_failed", "auth.logout", "auth.password_changed", "auth.password_reset_by_admin",
+    "auth.password_reset_requested", "auth.password_set_by_link", "user.invited",
     "user.created", "user.updated", "user.role_changed", "user.scope_changed", "user.assignment_added", "user.assignment_removed",
     "person.created", "person.updated", "person.archived", "person.merged",
     "student.created", "student.updated", "student.status_changed", "student.archived",
@@ -53,6 +60,12 @@ ACTIONS = [
     "attendance.manual_mark", "timesheet.adjusted", "timesheet.period_closed", "timesheet.period_reopened",
     "timesheet.exported",
     "overtime.decided", "swap.decided",
+    "counterparty.created", "counterparty.updated", "counterparty.archived", "counterparty.merged",
+    "pipeline.created", "pipeline.updated", "pipeline.archived",
+    "lead.created", "lead.updated", "lead.status_changed", "lead.converted", "lead.archived",
+    "customer.created", "customer.updated", "customer.status_changed", "customer.archived",
+    "customer_contact.created", "customer_contact.updated", "customer_contact.archived",
+    "deal.created", "deal.updated", "deal.moved", "deal.won", "deal.lost", "deal.archived",
     "absence.created", "absence.decided", "absence.cancelled", "absence.balance_updated",
     "workflow.started", "workflow.decided", "workflow.finished", "workflow.cancelled", "workflow.escalated",
     "workflow.failed",
@@ -97,6 +110,12 @@ _PREFIX_TYPE = {
     "group": "group",
     "enrollment": "enrollment",
     "finance": "finance",
+    "counterparty": "counterparty",
+    "pipeline": "pipeline",
+    "lead": "lead",
+    "customer": "customer",
+    "customer_contact": "customer_contact",
+    "deal": "deal",
 }
 
 

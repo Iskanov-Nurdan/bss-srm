@@ -36,6 +36,8 @@ INSTALLED_APPS = [
     "apps.organizations",
     "apps.directory",
     "apps.education",
+    "apps.legal",
+    "apps.crm",
     "apps.employees",
     "apps.tasks",
     "apps.documents",
@@ -187,6 +189,8 @@ THROTTLE_RATES = {
     "login_email_fail": (10, 3600),
     "login_email_total_fail": (50, 3600),
     "refresh": (30, 60),
+    "password_link_ip": (20, 3600),
+    "password_reset_email": (3, 3600),
     "avatar": (120, 60),
     "attendance_scan": (10, 60),
 }
@@ -262,6 +266,9 @@ EMAIL_HOST_USER = env("EMAIL_HOST_USER", default="")
 EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", default="")
 EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="crm@localhost")
+# срок ссылок на установку пароля
+PASSWORD_LINK_RESET_SECONDS = 60 * 60
+PASSWORD_LINK_INVITE_SECONDS = 3 * 24 * 60 * 60
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173")
 
 LOGGING = {

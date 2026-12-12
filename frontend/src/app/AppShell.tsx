@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronsLeft, ClipboardList, LogOut, Plus, Search, Settings } from "lucide-react";
+import { Check, ChevronDown, ChevronsLeft, ClipboardList, LogOut, Plus, Search, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { notificationsApi } from "@/api/endpoints";
 import { useAuthStore } from "@/stores/auth";
@@ -19,13 +19,13 @@ import {
   DropdownSeparator,
   DropdownTrigger,
 } from "@/components/ui/dropdown";
-import { GlobalSearch } from "@/features/search/GlobalSearch";
+import { CommandPalette, SHORTCUT_LABEL } from "@/components/CommandPalette";
 import { NotificationBell } from "@/features/notifications/NotificationBell";
 import { TaskCreateDialog } from "@/features/tasks/TaskCreateDialog";
 import { t } from "@/i18n";
 import { BottomNav } from "./BottomNav";
 import { Fab, useFabAction } from "./Fab";
-import { THEMES, useBadges, visibleNav } from "./nav";
+import { THEMES, useBadges, visibleWorkspaces, workspaceForPath } from "./nav";
 import { useLogout } from "./useLogout";
 
 function NavIcon({ children, active }: { children: ReactNode; active?: boolean }) {
@@ -66,16 +66,69 @@ function NavSearch({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
+function WorkspaceSwitcher({ items, activeId, collapsed, onSelect }: { items: ReturnType<typeof visibleWorkspaces>; activeId: string; collapsed: boolean; onSelect: (id: string) => void }) {
+  const cur = items.find((w) => w.id === activeId) ?? items[0];
+  const Icon = cur.icon;
+  return (
+    <div className={cn("px-3 pt-3", collapsed && "flex justify-center")}>
+      <DropdownMenu>
+        <DropdownTrigger asChild>
+          <button
+            type="button"
+            aria-label={`${t("workspace.label")}: ${cur.label}`}
+            title={collapsed ? cur.label : undefined}
+            className={cn(
+              "flex h-11 items-center gap-2.5 rounded-full bg-card text-sm font-semibold text-sidebar-foreground shadow-soft transition hover:shadow-lift",
+              collapsed ? "size-11 justify-center" : "w-full px-3",
+            )}
+          >
+            <Icon className="size-[18px] shrink-0 text-primary" aria-hidden />
+            {!collapsed && (
+              <>
+                <span className="min-w-0 flex-1 truncate text-left">{cur.label}</span>
+                <ChevronDown className="size-4 shrink-0 text-sidebar-muted" aria-hidden />
+              </>
+            )}
+          </button>
+        </DropdownTrigger>
+        <DropdownContent align="start" className="min-w-56">
+          <DropdownLabel>{t("workspace.label")}</DropdownLabel>
+          {items.map((w) => (
+            <DropdownItem key={w.id} onSelect={() => onSelect(w.id)}>
+              <w.icon className="size-4 shrink-0" aria-hidden />
+              <span className="flex-1 truncate">{w.label}</span>
+              {w.id === cur.id && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
+            </DropdownItem>
+          ))}
+        </DropdownContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
 function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const me = useAuthStore((s) => s.me)!;
   const badges = useBadges();
+  const { pathname } = useLocation();
   const [query, setQuery] = useState("");
   const q = collapsed ? "" : query.trim().toLowerCase();
-  const groups = visibleNav(me.permissions)
+  const stored = useUiStore((s) => s.workspace);
+  const setWorkspace = useUiStore((s) => s.setWorkspace);
+  const spaces = visibleWorkspaces(me.permissions);
+  const routeWs = workspaceForPath(pathname, me.permissions);
+  // Пространство «липкое»: меняется переходом в раздел другого пространства или ручным выбором.
+  useEffect(() => {
+    if (routeWs) setWorkspace(routeWs);
+  }, [routeWs, setWorkspace]);
+  const activeId = spaces.find((w) => w.id === stored)?.id ?? routeWs ?? spaces[0]?.id ?? "";
+  // При поиске по разделам ищем во всех пространствах.
+  const source = q ? spaces.flatMap((w) => w.groups) : (spaces.find((w) => w.id === activeId)?.groups ?? []);
+  const groups = source
     .map((g) => ({ ...g, items: q ? g.items.filter((i) => i.label.toLowerCase().includes(q)) : g.items }))
     .filter((g) => g.items.length);
   return (
     <>
+    {spaces.length > 1 && <WorkspaceSwitcher items={spaces} activeId={activeId} collapsed={collapsed} onSelect={setWorkspace} />}
     {!collapsed && <NavSearch value={query} onChange={setQuery} />}
     <nav aria-label={t("nav.main")} className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
       {groups.length === 0 && <p className="px-3 text-sm text-sidebar-muted">{t("nav.search_empty")}</p>}
@@ -297,7 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             <Search className="size-4 shrink-0" aria-hidden />
             <span className="flex-1 truncate text-left">{t("search.placeholder")}</span>
-            <kbd className="hidden rounded-full bg-muted px-2 py-0.5 font-mono text-xs sm:block">Ctrl K</kbd>
+            <kbd className="hidden rounded-full bg-muted px-2 py-0.5 font-mono text-xs sm:block">{SHORTCUT_LABEL}</kbd>
           </button>
           <div className="ml-auto flex items-center gap-1.5">
             {canCreate && (
@@ -320,7 +373,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <BottomNav />
       <Fab action={fab} />
-      <GlobalSearch />
+      <CommandPalette />
       <TaskCreateDialog open={taskDialogOpen} onOpenChange={setTaskDialog} />
       <Realtime
         onSessionRevoked={() => {

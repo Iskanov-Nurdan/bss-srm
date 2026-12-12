@@ -281,3 +281,94 @@ def test_lists_have_constant_query_count(api, edu):
         r = api(fin.mgr_a).get(A + "discounts/")
         api(fin.mgr_a).get(A + "refunds/")
     assert r.json()["count"] == 4 and len(many) == len(few)
+
+
+# ------------------------------------------------- параллельность (деньги)
+def _parallel(n, fn):
+    import threading
+
+    from django.db import connection
+
+    barrier = threading.Barrier(n)
+    results = []
+
+    def run():
+        try:
+            barrier.wait(timeout=5)
+            fn()
+            results.append("ok")
+        except Exception as exc:  # noqa: BLE001
+            results.append(getattr(exc, "code", type(exc).__name__))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run) for _ in range(n)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    return sorted(results)
+
+
+def _approved_refund(api, fin, en, pid, amount):
+    from apps.finance import edu_services
+
+    ref = create_refund(api, fin.mgr_a, en, pid, amount=amount).json()
+    Refund.objects.filter(pk=ref["id"]).update(status="approved")  # решение движка проверено в других тестах
+    return edu_services, ref["id"]
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_parallel_payout_of_one_refund_pays_once(api, edu):
+    fin = edu
+    en, pid = paid_enrollment(api, fin)
+    edu_services, rid = _approved_refund(api, fin, en, pid, "6000.00")
+    body = {"account_id": fin.cash_a.pk, "method": "cash"}
+    res = _parallel(4, lambda: edu_services.pay_refund(fin.acc_a, rid, body))
+    assert res == ["invalid_state"] * 3 + ["ok"]
+    assert Payment.objects.filter(direction="outgoing").count() == 1
+    assert Transaction.objects.filter(direction="out", amount=Decimal("6000.00")).count() == 1
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_parallel_payouts_never_exceed_payment(api, edu):
+    fin = edu
+    en, pid = paid_enrollment(api, fin)
+    edu_services, r1 = _approved_refund(api, fin, en, pid, "6000.00")
+    _, r2 = _approved_refund(api, fin, en, pid, "4000.00")
+    body = {"account_id": fin.cash_a.pk, "method": "cash"}
+    import threading
+
+    out = []
+
+    def pay_one(rid):
+        from django.db import connection
+
+        try:
+            edu_services.pay_refund(fin.acc_a, rid, body)
+            out.append("ok")
+        except Exception as exc:  # noqa: BLE001
+            out.append(getattr(exc, "code", type(exc).__name__))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=pay_one, args=(r,)) for r in (r1, r2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert out == ["ok", "ok"]  # 6000 + 4000 = ровно оплаченное
+    paid_out = sum(
+        Payment.objects.filter(direction="outgoing", status="posted").values_list("amount", flat=True)
+    )
+    assert paid_out == Decimal("10000.00")
+    # лишняя заявка на тот же платёж уже не создаётся
+    assert create_refund(api, fin.mgr_a, en, pid, amount="1.00").status_code == 409
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_parallel_refund_requests_never_exceed_payment(api, edu):
+    from apps.finance import edu_services
+
+    fin = edu
+    en, pid = paid_enrollment(api, fin)
+    data = {"enrollment_id": en.pk, "payment_id": pid, "reason": "Переезд", "amount": "6000.00"}
+    res = _parallel(3, lambda: edu_services.create_refund(fin.mgr_a, dict(data)))
+    assert res == ["ok"] + ["refund_exceeds_payment"] * 2
+    assert Refund.objects.count() == 1

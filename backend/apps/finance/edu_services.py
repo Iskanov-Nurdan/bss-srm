@@ -105,6 +105,7 @@ def _refund_locked(actor, pk, code="education.refunds.view"):
     return services._need(services._lock(Refund, found))
 
 
+@transaction.atomic
 def create_refund(actor, data):
     enrollment = _enrollment(actor, data.get("enrollment_id"), "education.refunds.create")
     branch = enrollment.student.branch
@@ -284,6 +285,7 @@ def _discount_amount(kind, value, price):
     return value
 
 
+@transaction.atomic
 def create_discount(actor, data):
     enrollment = _enrollment(actor, data.get("enrollment_id"), "education.discounts.create")
     branch = enrollment.student.branch
