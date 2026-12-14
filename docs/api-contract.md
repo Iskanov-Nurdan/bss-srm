@@ -538,15 +538,73 @@ Auth: сам пользователь или `users.manage` + правило р�
 | GET/POST | `/lesson-attendance/` | `education.attendance.view` / `.create` | список (`lesson`, `group`, `student`, `status`); `POST {lesson_id, enrollment_id, status, note?}` |
 | GET/PATCH | `/lesson-attendance/{id}/` | view / update | |
 | GET | `/groups/{id}/attendance-summary/` | `education.attendance.view` | по студентам: `present`, `late`, `absent`, `excused`, `percent` = (present+late) / (present+late+absent) |
-| GET/POST | `/assessments/` | `education.grades.view` / `.create` | минимальная контрольная точка: `{group_id, title, kind, max_score, weight, held_at?}` (полное управление — EDU-12) |
-| GET/PATCH/DELETE | `/assessments/{id}/` | view / update | `DELETE` — только без оценок (менеджер) |
-| POST | `/assessments/{id}/publish/` | `education.grades.update` | публикация результатов |
+| GET/POST | `/assessments/` | `education.assessments.view` / `.create` | контрольные точки, см. §5c.2 |
+| GET/PATCH/DELETE | `/assessments/{id}/` | `education.assessments.view` / `.update` / `.archive` | `DELETE` — только без оценок и пересдач |
+| POST | `/assessments/{id}/publish/` | `education.assessments.update` | публикация результатов, только из `grading` |
 | GET/PUT | `/assessments/{id}/grades/` | view / update | `PUT {grades: [{enrollment_id, score?, mark?, comment?, lock_version?, reason?}]}` — всё или ничего |
 | GET/POST | `/grades/` | view / create | `POST {assessment_id, enrollment_id, score?, mark?}`; `409 grade_exists` |
 | GET/PATCH | `/grades/{id}/` | view / update | `PATCH {score?, mark?, comment?, lock_version, reason?}` |
 | GET | `/grades/{id}/history/` | `education.grades.view` | неизменяемая история `[{old_score, new_score, old_mark, new_mark, reason, changed_by_id, created_at}]` |
 
 Правила. Пересечения по времени преподавателя, аудитории и группы дают `409 teacher_busy` / `room_busy` / `group_busy`; от гонок защищают ограничения исключения PostgreSQL (`btree_gist`) на занятия в статусах `planned`/`held`. Проведённым занятие можно отметить только после начала; преподаватель правит своё занятие и посещаемость в течение 48 часов после окончания, позже — менеджер (`403`). Посещаемость отмечается по зачислениям, действовавшим на дату занятия (иначе `400`), отменённое и будущее занятие — `409 invalid_state`. Существующую оценку меняют только с актуальным `lock_version` (`409 version_conflict`, `details.lock_version`); в опубликованной контрольной точке любое изменение и новая оценка требуют `reason`; каждое изменение пишет `GradeHistory` (триггер PostgreSQL запрещает правку и удаление) и аудит. Аудит: `teacher.*`, `guardian.*`, `guardian_link.*`, `room.*`, `lesson_schedule.*`, `lesson.*`, `lesson_attendance.*`, `assessment.*`, `grade.*`.
+
+### 5c.2 Контрольные точки, экзамены, программы, задания, материалы (EDU-12, 14, 05, 15, 16)
+
+Видимость — по правилам §5c.1: чужой филиал или чужая группа — `404`; видимый объект без права на действие — `403`. Писать в группе (контрольные точки, допуск, задания, сдачи, материалы группы) может тот, у кого есть право в филиале группы и группа доступна целиком (менеджер) или ведётся им (преподаватель). Списки постраничные. Поля курса и группы из §5c дополнены: `course.min_attendance_percent` (0–100 или `null`), `group.program_id` (активная программа, в состав которой входит курс группы; иначе `400`).
+
+**Контрольные точки и итог**
+
+`Assessment`: `{id, group:{id,name}, kind, title, max_score, weight, held_at, status, published_at, retake_of_id, is_exam}`. `status`: `planned→held→grading→published`. `weight` — процент итога (0–100), сумма по группе без пересдач не больше 100 (`409 weight_sum_exceeded`, `details.used`, `details.limit`). После публикации `max_score`, `weight`, `kind` не меняются; у пересдачи не меняются `weight`, `kind` (`409 invalid_state`). Экзамен (`is_exam`) — `kind` `exam` или `final` без `retake_of_id`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/assessments/` | `education.assessments.view` / `.create` | фильтры `group`, `status`; `POST {group_id, title, kind?, max_score?, weight?, held_at?}` |
+| POST | `/assessments/{id}/transition/` | `education.assessments.update` | `{status: held\|grading}`; иной переход — `409 invalid_state`, `details.allowed` |
+| GET | `/assessments/{id}/admission/` | `education.exams.view` | `{assessment, min_attendance_percent, students:[{enrollment_id, student:{id,full_name}, attendance_percent, computed_admitted, computed_reason, override:{admitted,reason,decided_by_id}\|null, admitted}]}`; не экзамен — `409 not_an_exam` |
+| PUT | `/assessments/{id}/admission/` | `education.exams.update` и менеджер филиала | `{overrides:[{enrollment_id, admitted, reason}]}` (1–200), всё или ничего |
+| POST | `/assessments/{id}/retake/` | `education.assessments.create` | `{title?, held_at?}` → `201 Assessment`; только к экзамену в `grading`/`published` |
+| GET | `/groups/{id}/final-grades/` | `education.grades.view` | `{group_id, weights_total, published_weights, weights_complete, students:[{enrollment_id, student, items:[{assessment_id, title, weight, max_score, score, percent}], final_percent}]}` |
+
+Посещаемость = (present+late) / (present+late+absent), `excused` не учитывается; при заданном минимуме и отсутствии отметок студент не допущен. Оценка недопущенному — `409 not_admitted`; по пересдаче без оценки за исходную работу — `409 not_eligible` (`details.enrollment_ids`). Итог считает только сервер по опубликованным точкам: пропущенная оценка — 0, пересдача с баллом заменяет исходную, результат нормируется на сумму опубликованных весов (`final_percent` = `null`, если она 0).
+
+**Программы** (не привязаны к филиалу; запись — только право на уровне организации)
+
+`Program`: `{id, name, description, duration_hours, completion_rules, is_active, courses:[{course:{id,name}, position, is_required}], open_groups}`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/programs/` | `education.programs.view` / `.create` | фильтры `is_active`, `search`; `POST {name, description?, duration_hours?, completion_rules?, courses?:[{course_id, is_required?}]}` (до 50, порядок задаёт `position`); дубль названия — `409` |
+| GET/PATCH/DELETE | `/programs/{id}/` | view / update / archive | `courses` в `PATCH` заменяет состав целиком; архив — `409` при группах `planned`/`active` |
+| GET | `/programs/{id}/progress/?student=` | `education.programs.view` | `{program_id, student, items:[{course, position, is_required, state: completed\|in_progress\|not_started, enrollment_id}], required_total, required_completed, completed, checked_at}`; невидимый студент — `404` |
+
+**Задания и сдачи** (это не задачи §6; сдачу вносит преподаватель, портала пока нет)
+
+`Assignment`: `{id, group_id, lesson_id, title, description, due_at, max_score, created_at, files:[File]}`. `File`: `{id, filename, mime_type, size, created_at, download_url}`. `Submission`: `{id, assignment_id, enrollment_id, student, status: submitted\|returned\|accepted, attempt, text, submitted_at, is_late, score, feedback, reviewed_at, files:[File + attempt]}`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/assignments/` | `education.assignments.view` / `.create` | фильтры `group`, `lesson`; `POST {group_id, lesson_id?, title, description?, due_at?, max_score?}` |
+| GET/PATCH/DELETE | `/assignments/{id}/` | view / update / archive | `max_score` не меняется после выставления баллов (`409 invalid_state`); архив при сдачах — `409 has_submissions` |
+| POST | `/assignments/{id}/files/` | `.update` | multipart `file` → `201 File` |
+| DELETE | `/assignments/{id}/files/{file_id}/` | `.update` | `204` |
+| GET | `/assignments/{id}/files/{file_id}/download/` | `.view` | файл; аудит |
+| POST | `/assignments/{id}/submit/` | `.update` | multipart `enrollment_id`, `text?`, `files[]` (до 10) → `201 Submission`; повтор только после возврата (`409 invalid_state`); зачисление должно быть активным |
+| GET | `/submissions/` | `.view` | фильтры `assignment`, `enrollment`, `status` |
+| GET | `/submissions/{id}/` | `.view` | |
+| POST | `/submissions/{id}/review/` | `.update` | `{action: return\|accept, feedback?, score?}`; для `return` нужен `feedback`; только из `submitted` |
+| GET | `/submissions/{id}/files/{file_id}/download/` | `.view` | файл; аудит |
+
+**Учебные материалы**
+
+`Material`: `{id, group_id, course_id, title, description, kind: file\|link, url, file:{filename,mime_type,size,download_url}\|null, is_visible, available_from, status: available\|hidden, created_at}`. Задаётся ровно одно из `group_id`, `course_id`. Материалы курса видны всем с правом просмотра, пишет их только держатель `education.courses.manage` на уровне организации. Пока материал `hidden`, `url` ссылки отдаётся `null`, а скачивание файла — `403` тем, кто не вправе менять материал.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/learning-materials/` | `education.learning_materials.view` / `.create` | фильтры `group`, `course`; `POST` multipart/JSON `{group_id\|course_id, title, description?, kind, url?, file?, is_visible?, available_from?}`; `url` только `http(s)://` |
+| GET/PATCH/DELETE | `/learning-materials/{id}/` | view / update / archive | `PATCH {title?, description?, url?, is_visible?, available_from?}` |
+| GET | `/learning-materials/{id}/download/` | `.view` | файл; аудит; для ссылки `404` |
+
+Аудит: `assessment.*`, `exam_admission.decided`, `program.*`, `assignment.*`, `submission.*`, `learning_material.*`.
 
 ---
 
@@ -1550,7 +1608,7 @@ FinAccount { id; company_id; branch_id|null; kind: "bank"|"cash"|"wallet"; name;
 FinCategory { id; code; title; direction: "income"|"expense"; parent_id|null; is_active }
 Transaction { id; company_id; branch_id|null; account_id; direction: "in"|"out"; amount; currency; occurred_on; category_id|null; payment_id|null;
               status: "draft"|"posted"|"reversed"; reversal_of_id|null; transfer_group|null; description; posted_at|null; created_at }
-Invoice { id; number|null /*после выставления*/; company_id; branch_id|null; direction: "outgoing"|"incoming"; person_id|null; party_name|null; student_id|null;
+Invoice { id; number|null /*после выставления*/; company_id; branch_id|null; direction: "outgoing"|"incoming"; person_id|null; person_name|null; party_name|null; student_id|null;
           issued_on|null; due_on; total; paid_total; balance_due; status: "draft"|"issued"|"partially_paid"|"paid"|"overdue"|"void"; created_at;
           /*в карточке*/ void_reason|null; lines: { id; title; quantity; unit_price; discount; amount; category_id|null; enrollment_id|null }[] }
 Payment { id; number; company_id; branch_id|null; account_id; payer_id|null; payer_name|null; direction: "incoming"|"outgoing"; method: "cash"|"card"|"bank"|"qr"|"other";
@@ -1568,7 +1626,7 @@ Payment { id; number; company_id; branch_id|null; account_id; payer_id|null; pay
 | POST | /transactions/{id}/post/ | `finance.transactions.approve` | повтор → 409 `invalid_state` |
 | POST | /transactions/{id}/reverse/ | `finance.transactions.approve` | `{reason}` → `201` Transaction-сторно (обратное направление, `status=posted`), исходная → `reversed`; повтор → 409 `already_reversed`; операцию, созданную платежом, сторнируют через платёж (409 `payment_linked`); сторно перевода сторнирует обе ноги |
 | POST | /transactions/transfer/ | `finance.transactions.approve` в обоих филиалах | `{from_account_id, to_account_id, amount, occurred_on, description?}` → `201` две проведённые проводки с общим `transfer_group` |
-| GET/POST | /invoices/ | `finance.invoices.view` / `.create` | `?status&student&company&branch&due_from&due_to&search&ordering`; POST `{company_id, branch_id?, direction?, person_id? \| party_name? \| student_id?, due_on, lines: [{title, quantity?, unit_price, discount?, category_id?}]}` → черновик; `Idempotency-Key` необязателен |
+| GET/POST | /invoices/ | `finance.invoices.view` / `.create` | `?status&student&company&branch&due_from&due_to&search&ordering` (`search` — номер, контрагент, фамилия и имя лица); POST `{company_id, branch_id?, direction?, person_id? \| party_name? \| student_id?, due_on, lines: [{title, quantity?, unit_price, discount?, category_id?}]}` → черновик; `Idempotency-Key` необязателен |
 | GET/PATCH/DELETE | /invoices/{id}/ | `.view` / `.update` / `.archive` | PATCH и DELETE — только черновик (иначе 409 `immutable_record` / `invalid_state`) |
 | POST | /invoices/{id}/issue/ | `finance.invoices.update` | присваивает `INV-<год>-<000001>` (уникально по компании и году), срок не в прошлом |
 | POST | /invoices/{id}/void/ | `finance.invoices.approve` | `{reason}`; есть платежи → 409 `invoice_has_payments` |
@@ -1683,3 +1741,55 @@ Discount { id; enrollment_id; branch_id; kind: "percent"|"amount"; value; amount
 Расчёт возврата (**ASSUMPTION**, формула владельцем не названа): `оплачено по зачислению − цена × доля отработанного периода`, минус удержание `FINANCE_REFUND_PENALTY_PERCENT` (по умолчанию 0), не больше остатка по платежу; доля отработанного — линейно по дням между `start_date` и `end_date` группы, дат конца нет — период считается отработанным. Ошибки: 409 `refund_exceeds_payment` (больше оплаченного по платежу с учётом других возвратов), `refund_exceeds_calculation`, `nothing_to_refund`, `discount_exceeds_amount`, `discount_applied`, `no_approvers`, `invalid_state`. Скидка: до `FINANCE_DISCOUNT_AUTO_PERCENT` (10 %) утверждается сразу, сверх — согласование, от `FINANCE_DISCOUNT_DIRECTOR_PERCENT` (30 %) ещё директор; возвраты от `FINANCE_REFUND_DIRECTOR_THRESHOLD` (50 000 сом) — ещё директор. Утверждённая скидка срезает неоплаченные счета графика по срокам, оплаченные не меняет; без графика входит в него при создании. `GET /students/{id}/balance/` дополнен `refunded`. Новые права: `education.refunds.{view,create,update,approve,export}`, `education.discounts.{view,create,approve}`; главный бухгалтер получил `management.approvals.{view,approve}`. Действия аудита `finance.refund_*`, `finance.discount_*`. Итого раздел 20 добавляет **7** эндпоинтов.
 
 Пороги согласования считаются по сумме всех скидок и всех возвратов зачисления, а не по одной заявке. Платёж, по которому есть неотклонённый возврат, сторнировать нельзя: `409 payment_has_refund`. Сторно самой выплаты возвращает заявлению статус `approved`, его можно выплатить снова.
+
+---
+
+## 21. Кадры: штатное расписание, приём и увольнение (HR-04..06; `apps/employees`)
+
+Невидимое → 404, видимое без права → 403; если права нет вовсе, 403 возвращается до поиска объекта. Даты «сегодня» считаются в поясе организации. `super_admin` (техническая роль) прав кадров не имеет.
+
+**Области.** `director` и основная роль `hr_manager` — вся организация. Начальник отдела (в том числе по назначению) — должности и чек-листы приёма своего отдела. Сотрудник — только свой чек-лист приёма. Увольнения видят только директор и HR; своё увольнение нельзя вести, отменять и откладывать. Шаблоны читаются и правятся только в области всей организации.
+
+```ts
+Position { id; title; company_id|null; department_id|null; headcount; filled; note|null; is_active }
+ChecklistTemplate { id; kind: "onboarding"|"offboarding"; title; department_id|null; is_active;
+  items: { order; title; assignee_kind: "hr"|"manager"|"it"|"employee"; is_blocking;
+           action: "revoke_access"|"handover_tasks"|"assets"|null; due_offset_days }[] }
+ChecklistRun { id; kind; status: "active"|"done"|"cancelled"; user_id; user_name; starts_on; ends_on|null;
+  handover_to_id|null; approval_status: "pending"|"approved"|null; approved_by_id|null;
+  access_revoked_at|null; completed_at|null; note|null; progress: { done; total };
+  items: { id; order; title; assignee_kind; assignee_id|null; is_blocking; action|null; due_on|null;
+           done_at|null; done_by_id|null; note|null }[] }
+```
+
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | `/positions/` | `hr.positions.view` | `?department_id&is_active=true\|false`; пагинация |
+| POST | `/positions/` | `hr.positions.create` | `{title, company_id?, department_id?, headcount=1, note?}` → `201` |
+| GET | `/positions/{id}/` | `hr.positions.view` | |
+| PATCH | `/positions/{id}/` | `hr.positions.update` | `{title?, headcount?, note?, is_active?}`; новое название переносится в профили |
+| DELETE | `/positions/{id}/` | `hr.positions.archive` | `204`, soft delete |
+| POST | `/positions/{id}/assign/` | `hr.positions.update` | `{user_id}` → `Position & { warnings: ["over_headcount"]? }`; превышение штата — предупреждение; сотрудник другого отдела → 400 |
+| POST | `/positions/{id}/unassign/` | `hr.positions.update` | `{user_id}` |
+| GET | `/checklist-templates/` | `hr.onboarding.view` | `?kind`; пагинация; вне области организации список пуст |
+| POST | `/checklist-templates/` | `hr.<kind>.create` | `{kind, title, department_id?, items[]}`; `action` только у увольнения → `201` |
+| GET | `/checklist-templates/{id}/` | `hr.onboarding.view` | |
+| PATCH | `/checklist-templates/{id}/` | `hr.<kind>.update` | `{title?, department_id?, is_active?, items?}`; запущенные чек-листы не меняются |
+| DELETE | `/checklist-templates/{id}/` | приём — `hr.onboarding.archive`, увольнение — `hr.offboarding.approve` | `204` |
+| GET | `/checklist-runs/` | `hr.<kind>.view` | `?kind&status&user_id`; пагинация |
+| POST | `/checklist-runs/` | `hr.<kind>.create` | `{kind, user_id, template_id?, starts_on?, ends_on?, handover_to_id?, note?}` → `201`; `ends_on` обязателен для увольнения, не в прошлом и не раньше `starts_on`; без `template_id` берётся шаблон отдела, затем общий, затем встроенный набор |
+| GET | `/checklist-runs/{id}/` | `hr.<kind>.view` | |
+| PATCH | `/checklist-runs/{id}/` | `hr.<kind>.update` | `{note?, ends_on?, handover_to_id?}` (два последних — только увольнение) |
+| DELETE | `/checklist-runs/{id}/` | приём — `hr.onboarding.archive`, увольнение — `hr.offboarding.approve` | `204`; только закрытый или отменённый |
+| POST | `/checklist-runs/{id}/items/{item_id}/complete/` | `hr.<kind>.update` | `{note?}`; повтор ничего не меняет |
+| POST | `/checklist-runs/{id}/complete/` | `hr.<kind>.update` | все блокирующие пункты закрыты; увольнение — передаёт задачи и отключает учётку |
+| POST | `/checklist-runs/{id}/cancel/` | `hr.<kind>.update` | отзыв идущего согласования — инициатор или директор |
+| POST | `/checklist-runs/{id}/revoke-access/` | `hr.offboarding.update` | досрочная передача задач и отключение учётки; идемпотентно |
+
+**Согласование увольнения.** Если запускающий сам вправе действовать над учётной записью (ранги ролей), увольнение согласовано сразу. Иначе (HR) запускается процесс `offboarding_approval` (§17, шаг директора, 24 ч): `approval_status: "pending"`, отключение и закрытие дают `409 approval_required`. Отклонение, возврат или отзыв согласования отменяют чек-лист. HR не может начать увольнение директора и `super_admin` (403).
+
+**Отключение по сроку.** Задача `employees.process_due_offboarding` (каждые 30 минут) отключает учётку согласованного увольнения, когда наступил `ends_on` (в этот же день). Чек-лист остаётся `active`; если задачи передать не удалось, пункт передачи остаётся открытым. Отключение отзывает refresh-токены.
+
+Ошибки `409`: `position_exists`, `position_in_use`, `position_inactive`, `checklist_exists` (`details.run_id`), `self_offboarding`, `no_approvers`, `approval_required`, `blocking_items_open`, `assets_not_returned`, `handover_required`, `handover_failed`, `system_item` (пункты отзыва доступа и передачи задач закрывает система), `run_closed`, `run_active`, `run_locked` (дата ухода после отключения), `wrong_kind`, `access_already_revoked`.
+
+Права: `hr.positions.{view,create,update,archive,approve,export}`, `hr.onboarding.{view,create,update,archive}`, `hr.offboarding.{view,create,update,approve}`. Действия аудита `position.*`, `checklist_template.*`, `checklist_run.*`. Итого раздел 21 добавляет **21** эндпоинт.

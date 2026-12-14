@@ -25,8 +25,8 @@
 | CORE-02 | Изоляция портала | `account_type`, deny by default, тест маршрутов | P0 | CORE-06 | Backend | M | перебор маршрутов портальным токеном | Done |
 | CORE-03 | RBAC v2 | назначения и области, без изменения поведения | P0 | CORE-01 | Backend | XL | T-09, T-10 | In Development (дополнительные роли с областью сделаны; основная роль ещё в User.role) |
 | CORE-05 | Outbox событий | app `platform`, доставка, мониторинг | P0 | CORE-06 | Backend | M | повторы и идемпотентность в тестах | Done |
-| CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Done (API; экрана «Мои согласования» нет) |
-| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | In Development (сброс и приглашения: backend готов, страницы /set-password нет; MFA не начата) |
+| CORE-04 | Workflow engine | app `workflow`, «Мои согласования» | P0 | CORE-03, CORE-05 | Full-stack | XL | T-08, пилот на заявках | Done |
+| CORE-07 | MFA, приглашения, сброс пароля | SEC-05 | P1 | CORE-02 | Full-stack | M | обязательна для привилегированных | In Development (сброс и приглашения готовы; MFA не начата) |
 | CORE-08 | Общие UI-компоненты и пространства | DataTable, Drawer, ⌘K, workspace-навигация | P1 | — | Frontend | L | используются первым новым модулем | Done |
 | CORE-09 | Мониторинг | трекинг ошибок, uptime, метрики | P0 | — | DevOps | M | тестовый алерт получен | Done (Sentry выключен, пока не задан DSN) |
 | CORE-10 | Границы модулей | import-linter, реестры уведомлений и аудита (TD-10) | P1 | CORE-06 | Backend | M | проверка в CI | Todo |
@@ -48,13 +48,13 @@
 | MGT-01 | Главный дашборд | Первая страница: что требует внимания сегодня. | P1 | CORE-03 | Full-stack | S | критерии `docs/modules/management/dashboard.md` §15 + DoD | Todo |
 | MGT-03 | Проекты | Группировать задачи в проекты с этапами и сроками. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/projects.md` §15 + DoD | Todo |
 | MGT-04 | Внутренние заявки | Любая внутренняя просьба (справка, пропуск, ремонт, канцтовары) по типизированной форме с SLA. | P1 | CORE-03 | Full-stack | XL | критерии `docs/modules/management/internal-requests.md` §15 + DoD | Todo |
-| HR-04 | Должности | Штатное расписание. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/positions.md` §15 + DoD | Todo |
-| HR-06 | Увольнение | Гарантированный отзыв доступов, возврат имущества и расчёт. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/offboarding.md` §15 + DoD | Todo |
+| HR-04 | Должности | Штатное расписание. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/positions.md` §15 + DoD | Backend Done (UI не сделан) |
+| HR-06 | Увольнение | Гарантированный отзыв доступов, возврат имущества и расчёт. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/offboarding.md` §15 + DoD | Backend Done (UI не сделан) |
 | HR-10 | Личное дело | Договоры, приказы, копии удостоверений сотрудника. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/hr/employee-documents.md` §15 + DoD | Todo |
 | MGT-06 | База знаний | Регламенты и инструкции с версиями. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/knowledge-base.md` §15 + DoD | Todo |
 | MGT-07 | Совещания | Повестка, протокол и решения с контролем исполнения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/meetings.md` §15 + DoD | Todo |
 | MGT-08 | Объявления | Официальные сообщения с подтверждением прочтения. | P2 | CORE-03 | Full-stack | L | критерии `docs/modules/management/announcements.md` §15 + DoD | Todo |
-| HR-05 | Приём и адаптация | Чек-лист приёма: учётка, доступы, техника, обучение, документы. | P2 | CORE-01, CORE-03 | Full-stack | L | критерии `docs/modules/hr/onboarding.md` §15 + DoD | Todo |
+| HR-05 | Приём и адаптация | Чек-лист приёма: учётка, доступы, техника, обучение, документы. | P2 | CORE-01, CORE-03 | Full-stack | L | критерии `docs/modules/hr/onboarding.md` §15 + DoD | Backend Done (UI не сделан) |
 
 ### Phase 2 — модульные задачи
 
@@ -77,10 +77,10 @@
 | FIN-06 | Счета на оплату | Начисления студентам и клиентам, входящие счета поставщиков. | P0 | CORE-01, CORE-03, CORE-05 | Backend (финансовый) + Frontend | L | критерии `docs/modules/finance/invoices.md` §15 + DoD | Backend Done (UI не сделан) |
 | FIN-07 | Платежи | Приём и выплата денег с распределением по счетам. | P0 | CORE-01, CORE-03, CORE-05 | Backend (финансовый) + Frontend | L | критерии `docs/modules/finance/payments.md` §15 + DoD | Backend Done (UI не сделан) |
 | LEG-05 | Контрагенты | Единый справочник для юристов, финансов, продаж и закупок. | P0 | CORE-03, CORE-04 | Full-stack | M | критерии `docs/modules/legal/counterparties.md` §15 + DoD | Backend Done (UI не сделан) |
-| EDU-05 | Программы | Объединение курсов в программу обучения. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/programs.md` §15 + DoD | Todo |
+| EDU-05 | Программы | Объединение курсов в программу обучения. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/programs.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-08 | Аудитории | Аудитории филиалов. Бронирование общее с operations/room-booking. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/classrooms.md` §15 + DoD | Backend Done (UI не сделан) |
-| EDU-12 | Контрольные точки | Тесты и срезы с весами. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/assessments.md` §15 + DoD | Todo |
-| EDU-14 | Экзамены | Экзамены как вид контрольной точки с допуском и пересдачей. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | S | критерии `docs/modules/education/exams.md` §15 + DoD | Todo |
+| EDU-12 | Контрольные точки | Тесты и срезы с весами. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/assessments.md` §15 + DoD | Backend Done (UI не сделан) |
+| EDU-14 | Экзамены | Экзамены как вид контрольной точки с допуском и пересдачей. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | S | критерии `docs/modules/education/exams.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-18 | Скидки | Скидки с основанием и согласованием. | P1 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/discounts.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-21 | Портал студента | Расписание, посещаемость, оценки, задания и платежи студента. | P1 | CORE-01, CORE-02, CORE-03, CORE-02, CORE-07 | Backend + Frontend | L | критерии `docs/modules/education/student-portal.md` §15 + DoD | Todo |
 | EDU-22 | Портал родителя | Дети, их расписание, посещаемость, оценки и оплаты. | P1 | CORE-01, CORE-02, CORE-03, CORE-02, CORE-07 | Backend + Frontend | M | критерии `docs/modules/education/parent-portal.md` §15 + DoD | Todo |
@@ -92,8 +92,8 @@
 | CRM-06 | Взаимодействия | Единая лента касаний с клиентом. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/crm/interactions.md` §15 + DoD | Todo |
 | CRM-09 | Повторные касания | Следующее действие по лиду и сделке. | P1 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/crm/follow-ups.md` §15 + DoD | Todo |
 | OPS-03 | Бронирование помещений | Бронь переговорных и аудиторий без накладок. | P1 | CORE-04 | Full-stack | M | критерии `docs/modules/operations/room-booking.md` §15 + DoD | Todo |
-| EDU-15 | Задания | Домашние задания и их проверка. Отдельно от рабочих tasks. | P2 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | XL | критерии `docs/modules/education/assignments.md` §15 + DoD | Todo |
-| EDU-16 | Учебные материалы | Материалы курса и группы. | P2 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/learning-materials.md` §15 + DoD | Todo |
+| EDU-15 | Задания | Домашние задания и их проверка. Отдельно от рабочих tasks. | P2 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | XL | критерии `docs/modules/education/assignments.md` §15 + DoD | Backend Done (UI не сделан) |
+| EDU-16 | Учебные материалы | Материалы курса и группы. | P2 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | M | критерии `docs/modules/education/learning-materials.md` §15 + DoD | Backend Done (UI не сделан) |
 | EDU-20 | Сертификаты | Выдача и проверка сертификатов. | P2 | CORE-01, CORE-02, CORE-03 | Backend + Frontend | L | критерии `docs/modules/education/certificates.md` §15 + DoD | Todo |
 | CRM-05 | Воронка | Настройка воронок и этапов. | P2 | CORE-01, CORE-03 | Full-stack | M | критерии `docs/modules/crm/sales-pipeline.md` §15 + DoD | Backend Done (UI не сделан) |
 

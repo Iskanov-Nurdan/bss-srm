@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -119,6 +119,11 @@ export function LoginPage() {
           <Field label={t("auth.password")} error={errors.password?.message}>
             {(p) => <Input {...p} type="password" autoComplete="current-password" {...register("password")} />}
           </Field>
+          <div className="-mt-2 flex justify-end">
+            <Link to="/forgot-password" className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">
+              {t("auth.forgot_password")}
+            </Link>
+          </div>
           <Button type="submit" className="w-full" loading={isSubmitting}>
             {t("auth.sign_in")}
           </Button>

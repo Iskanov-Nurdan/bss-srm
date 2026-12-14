@@ -67,6 +67,7 @@ api = [
     path("", include("apps.education.urls")),
     path("", include("apps.legal.urls")),
     path("", include("apps.crm.urls")),
+    path("", include("apps.employees.hr_urls")),
     path("", include("apps.tasks.urls")),
     path("", include("apps.documents.urls")),
     path("", include("apps.timekeeping.urls")),

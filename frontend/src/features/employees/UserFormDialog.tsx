@@ -52,7 +52,7 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
   } = useForm<Values>({
     resolver: zodResolver(
       schema.superRefine((v, ctx) => {
-        if (!editing && v.password.length < 8) ctx.addIssue({ code: "custom", path: ["password"], message: t("validation.password_min") });
+        if (!editing && v.password && v.password.length < 8) ctx.addIssue({ code: "custom", path: ["password"], message: t("validation.password_min") });
       }),
     ),
     values: {
@@ -115,7 +115,8 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
           supervised_department_ids: canRoles ? v.supervised_department_ids : [],
           phone: v.phone.trim() || null,
           hire_date: v.hire_date || null,
-          password: v.password,
+          // без пароля сотруднику уходит приглашение (§5.7a)
+          ...(v.password ? { password: v.password } : {}),
         });
       }
       toast.success(t("common.saved"));
@@ -232,7 +233,7 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
                 />
               </fieldset>
             )}
-            <Field label={t("emp.temp_password")} required error={errors.password?.message} hint={t("emp.temp_password_hint")}>
+            <Field label={t("emp.password_optional")} error={errors.password?.message} hint={t("emp.password_optional_hint")}>
               {(p) => <Input {...p} type="password" autoComplete="new-password" {...register("password")} />}
             </Field>
           </>

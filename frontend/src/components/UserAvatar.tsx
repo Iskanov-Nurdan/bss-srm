@@ -49,7 +49,7 @@ export function UserAvatar({
 
 export function UserChip({ user, size = 24, className }: { user: { full_name: string; avatar_url: string | null }; size?: number; className?: string }) {
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+    <span className={cn("inline-flex min-w-0 max-w-full items-center gap-2", className)}>
       <UserAvatar name={user.full_name} src={user.avatar_url} size={size} />
       <span className="truncate">{user.full_name}</span>
     </span>

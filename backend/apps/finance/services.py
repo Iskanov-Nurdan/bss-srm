@@ -1011,6 +1011,7 @@ def student_balance(actor, student_id):
     )
     invoices = list(
         Invoice.objects.filter(student=student)
+        .select_related("person")
         .exclude(status__in=[InvoiceStatus.DRAFT, InvoiceStatus.VOID])
         .order_by("due_on", "number")
     )

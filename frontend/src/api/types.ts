@@ -15,6 +15,8 @@ export const ROLE_CODES = [
   "department_head",
   "employee",
   "observer",
+  "education_manager",
+  "operator",
 ] as const;
 export type RoleCode = (typeof ROLE_CODES)[number];
 
@@ -96,6 +98,10 @@ export const NOTIFICATION_TYPES = [
   "swap_peer_accepted",
   "swap_decided",
   "overtime_requested",
+  "approval_requested",
+  "approval_decided",
+  "approval_overdue",
+  "approval_escalated",
   "overtime_decided",
   "attendance_missing",
   "absence_requested",
@@ -132,6 +138,52 @@ export const PERMISSION_CODES = [
   "timesheet.manage",
   "overtime.approve",
   "absences.approve",
+  "management.approvals.view",
+  "management.approvals.approve",
+  "education.students.view",
+  "education.students.create",
+  "education.students.update",
+  "education.students.archive",
+  "education.courses.view",
+  "education.courses.manage",
+  "education.groups.view",
+  "education.groups.manage",
+  "education.enrollments.view",
+  "education.enrollments.create",
+  "education.enrollments.manage",
+  "education.student_payments.view",
+  "education.student_payments.create",
+  "finance.accounts.view",
+  "finance.invoices.view",
+  "finance.payments.view",
+  "finance.payments.create",
+  "finance.payments.update",
+  "finance.payments.approve",
+  "education.teachers.view",
+  "education.classrooms.view",
+  "education.schedules.view",
+  "education.schedules.create",
+  "education.lessons.view",
+  "education.lessons.create",
+  "education.lessons.update",
+  "education.lessons.archive",
+  "education.attendance.view",
+  "education.attendance.update",
+  "education.grades.view",
+  "education.grades.create",
+  "education.grades.update",
+  "hr.positions.view",
+  "hr.positions.create",
+  "hr.positions.update",
+  "hr.positions.archive",
+  "hr.onboarding.view",
+  "hr.onboarding.create",
+  "hr.onboarding.update",
+  "hr.offboarding.view",
+  "hr.offboarding.create",
+  "hr.offboarding.update",
+  "hr.offboarding.approve",
+  "hr.onboarding.archive",
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
 
@@ -342,6 +394,14 @@ export interface ChangePasswordRequest {
   current_password: string;
   new_password: string;
 }
+export interface PasswordResetRequest {
+  email: string;
+}
+export interface PasswordResetConfirmRequest {
+  uid: string;
+  token: string;
+  new_password: string;
+}
 export interface WsTicketResponse {
   ticket: string;
   expires_in: number;
@@ -438,6 +498,8 @@ export interface UserDetail {
   role: { code: RoleCode; name: string; rank: number };
   supervised_departments: DepartmentShort[];
   is_active: boolean;
+  /** Приглашение отправлено и пароль ещё не задан (§5.7a). */
+  invite_pending: boolean;
   phone: string | null;
   hire_date: ISODate | null;
   email_notifications: boolean;
@@ -463,7 +525,8 @@ export interface UserCreate {
   supervised_department_ids: UUID[];
   phone: string | null;
   hire_date: ISODate | null;
-  password: string;
+  /** Без пароля сотруднику уходит приглашение (§5.7a). */
+  password?: string;
 }
 export interface UserPatch {
   company_id?: UUID | null;
@@ -836,6 +899,9 @@ export interface NotificationPayload {
   swap_id?: UUID;
   overtime_id?: UUID;
   absence_id?: UUID;
+  /** approval_* (§17): step_id ведёт на карточку согласования. */
+  step_id?: UUID;
+  instance_id?: UUID;
   approver?: boolean;
   status?: string;
 }

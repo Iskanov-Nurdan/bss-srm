@@ -43,18 +43,18 @@
 | Родители и представители | In Development | 2 | `docs/modules/education/guardians.md` |
 | Преподаватели | In Development | 2 | `docs/modules/education/teachers.md` |
 | Курсы | In Development | 2 | `docs/modules/education/courses.md` |
-| Программы | Planned | 2 | `docs/modules/education/programs.md` |
+| Программы | In Development | 2 | `docs/modules/education/programs.md` |
 | Группы | In Development | 2 | `docs/modules/education/groups.md` |
 | Зачисления | In Development | 2 | `docs/modules/education/enrollments.md` |
 | Аудитории | In Development | 2 | `docs/modules/education/classrooms.md` |
 | Расписание занятий | In Development | 2 | `docs/modules/education/schedules.md` |
 | Занятия | In Development | 2 | `docs/modules/education/lessons.md` |
 | Посещаемость | In Development | 2 | `docs/modules/education/attendance.md` |
-| Контрольные точки | Planned | 2 | `docs/modules/education/assessments.md` |
+| Контрольные точки | In Development | 2 | `docs/modules/education/assessments.md` |
 | Оценки | In Development | 2 | `docs/modules/education/grades.md` |
-| Экзамены | Planned | 2 | `docs/modules/education/exams.md` |
-| Задания | Planned | 2 | `docs/modules/education/assignments.md` |
-| Учебные материалы | Planned | 2 | `docs/modules/education/learning-materials.md` |
+| Экзамены | In Development | 2 | `docs/modules/education/exams.md` |
+| Задания | In Development | 2 | `docs/modules/education/assignments.md` |
+| Учебные материалы | In Development | 2 | `docs/modules/education/learning-materials.md` |
 | Оплаты студентов | In Development | 2 | `docs/modules/education/student-payments.md` |
 | Скидки | In Development | 2 | `docs/modules/education/discounts.md` |
 | Возвраты | In Development | 2 | `docs/modules/education/refunds.md` |
@@ -71,10 +71,10 @@
 | Сотрудники | Partially Implemented | 1 | `docs/modules/hr/employees.md` |
 | Кандидаты | Planned | 3 | `docs/modules/hr/candidates.md` |
 | Подбор | Planned | 3 | `docs/modules/hr/recruitment.md` |
-| Должности | Planned | 1 | `docs/modules/hr/positions.md` |
+| Должности | In Development | 1 | `docs/modules/hr/positions.md` |
 | Отделы | Existing | — | `docs/modules/hr/departments.md` |
-| Приём и адаптация | Planned | 1 | `docs/modules/hr/onboarding.md` |
-| Увольнение | Planned | 1 | `docs/modules/hr/offboarding.md` |
+| Приём и адаптация | In Development | 1 | `docs/modules/hr/onboarding.md` |
+| Увольнение | In Development | 1 | `docs/modules/hr/offboarding.md` |
 | Графики работы | Existing | — | `docs/modules/hr/work-schedules.md` |
 | Смены | Existing | — | `docs/modules/hr/shifts.md` |
 | Табель | Existing | — | `docs/modules/hr/timesheets.md` |

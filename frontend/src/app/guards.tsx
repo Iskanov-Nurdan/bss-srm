@@ -61,7 +61,10 @@ export function RequireAuth() {
   );
 }
 
-export function RequirePermission({ perm, children }: { perm: PermissionCode; children: ReactNode }) {
-  const allowed = useAuthStore((s) => !!s.me && s.me.permissions.includes(perm));
+/** scoped — достаточно права хотя бы в одном филиале (me.scoped_permissions). */
+export function RequirePermission({ perm, scoped, children }: { perm: PermissionCode; scoped?: boolean; children: ReactNode }) {
+  const allowed = useAuthStore(
+    (s) => !!s.me && (s.me.permissions.includes(perm) || (!!scoped && !!s.me.scoped_permissions?.includes(perm))),
+  );
   return allowed ? <>{children}</> : <ForbiddenPage />;
 }

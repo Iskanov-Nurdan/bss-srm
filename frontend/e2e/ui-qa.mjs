@@ -26,7 +26,11 @@ const SHOTS = !process.argv.includes("--no-shots");
 // --tag=x -> отчёт report-x.json (параллельные прогоны по ролям/ширинам вместе с --keep не перетирают друг друга)
 const TAG = arg("tag", [""])[0];
 const REPORT = TAG ? `report-${TAG}.json` : "report.json";
-const ROLES = { dir: "director@corp.kg", emp: "emp1.it@corp.kg" };
+// acc, chief, mgr - финансовые роли для экранов оплат, operator - для обучения (в seed_demo их нет)
+const ROLES = {
+  dir: "director@corp.kg", emp: "emp1.it@corp.kg", operator: "qa.operator@corp.kg",
+  acc: "acc@corp.kg", chief: "chief@corp.kg", mgr: "mgr@corp.kg",
+};
 
 // ---------------------------------------------------------------- проверки в браузере
 const CHECKS = `(() => {
@@ -274,6 +278,12 @@ const STATES = [
   { id: "document", url: "$doc" },
   { id: "calendar", url: "/calendar" },
   { id: "calendar-event-dialog", url: "/calendar", act: clickName(/Создать событие/) },
+  { id: "approvals", url: "/approvals" },
+  { id: "approvals-decided", url: "/approvals?tab=decided" },
+  { id: "hr-offboarding", url: "/hr/offboarding" },
+  { id: "hr-onboarding", url: "/hr/onboarding" },
+  { id: "hr-positions", url: "/hr/positions" },
+  { id: "hr-templates", url: "/hr/templates" },
   { id: "reports", url: "/reports" },
   { id: "notifications", url: "/notifications" },
   { id: "audit", url: "/audit" },
@@ -314,6 +324,25 @@ const STATES = [
     const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
     await b.waitFor({ timeout: 4000 }); await b.click({ timeout: 4000 }); await sleep(500);
   } },
+  { id: "edu-students", url: "/education/students" },
+  { id: "edu-student-register-drawer", url: "/education/students", act: clickName(/Зарегистрировать студента/) },
+  { id: "edu-courses", url: "/education/courses" },
+  { id: "edu-course-drawer", url: "/education/courses", act: clickName(/Создать курс/) },
+  { id: "edu-groups", url: "/education/groups" },
+  { id: "edu-group-drawer", url: "/education/groups", act: clickName(/Создать группу/) },
+  // карточки: нужны студент и группа; роль operator (qa.operator) заводится в тестовой БД отдельно
+  { id: "edu-student", url: "$student" },
+  { id: "edu-student-status-dialog", url: "$student", act: clickName(/Сменить статус/) },
+  { id: "edu-student-enroll-drawer", url: "$student", act: clickName(/Зачислить/) },
+  { id: "edu-student-close-dialog", url: "$student", act: clickName(/Закрыть зачисление/) },
+  { id: "edu-group", url: "$group" },
+  { id: "edu-group-enroll-drawer", url: "$group", act: clickName(/Зачислить/) },
+  { id: "edu-group-edit-drawer", url: "$group", act: clickName(/Редактировать/) },
+  { id: "fin-invoices", url: "/finance/invoices" },
+  { id: "fin-student-payments", url: "$fin" },
+  { id: "fin-pay-drawer", url: "$fin", act: clickName(/^Принять оплату$/) },
+  { id: "fin-schedule-dialog", url: "$stu", act: clickName(/^График/) },
+  { id: "edu-student-payments", url: "$stu" },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Основная навигация|Нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },
@@ -399,6 +428,11 @@ async function main() {
     hrefs.$dept = await grab("/departments", 'a[href*="/departments/department/"]');
     hrefs.$emp = await grab("/employees", 'a[href*="/employees/employee/"]');
     hrefs.$doc = await grab("/documents", 'a[href*="/documents/document/"]');
+    // карточки с зачислениями: длинные названия ищем по демо-записям
+    hrefs.$student = await grab("/education/students?search=" + encodeURIComponent("Абдырахманова"), 'a[href*="/education/students/student/"]');
+    hrefs.$group = await grab("/education/groups", 'a[href*="/education/groups/group/"]:has-text("вечерняя")');
+    if (!ONLY || ONLY.some((p) => p.startsWith("fin-"))) hrefs.$fin = await grab("/finance/invoices?search=Константинопольская", 'a[href*="/finance/students/"]');
+    if (!ONLY || ONLY.some((p) => p === "edu-student-payments" || p === "fin-schedule-dialog")) hrefs.$stu = await grab("/education/students?search=Константинопольская", 'a[href*="/education/students/student/"]');
     console.log(`[${role}] links`, hrefs);
 
     for (const w of WIDTHS) {

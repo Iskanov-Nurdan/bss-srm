@@ -114,8 +114,8 @@ function SidebarNav({ collapsed }: { collapsed: boolean }) {
   const q = collapsed ? "" : query.trim().toLowerCase();
   const stored = useUiStore((s) => s.workspace);
   const setWorkspace = useUiStore((s) => s.setWorkspace);
-  const spaces = visibleWorkspaces(me.permissions);
-  const routeWs = workspaceForPath(pathname, me.permissions);
+  const spaces = visibleWorkspaces(me.permissions, me.scoped_permissions);
+  const routeWs = workspaceForPath(pathname, me.permissions, me.scoped_permissions);
   // Пространство «липкое»: меняется переходом в раздел другого пространства или ручным выбором.
   useEffect(() => {
     if (routeWs) setWorkspace(routeWs);
