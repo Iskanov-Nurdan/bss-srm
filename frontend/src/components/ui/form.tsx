@@ -1,6 +1,15 @@
-import { forwardRef, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
-import { ChevronDown } from "lucide-react";
+import {
+  forwardRef,
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from "react";
 import { cn } from "@/lib/utils";
+import { pillControl } from "./select";
+
+/** Единый Select приложения — капсульный (Pill) выпадающий список, см. ./select.tsx */
+export { Select } from "./select";
 
 const control =
   "block w-full rounded-control border border-transparent bg-muted/70 px-4 text-sm shadow-[inset_0_0_0_1px_var(--border)] hover:bg-muted placeholder:text-muted-foreground/70 transition focus-visible:bg-card focus-visible:outline-2 focus-visible:outline-offset-0 disabled:opacity-60 aria-[invalid=true]:shadow-[inset_0_0_0_1px_var(--destructive)]";
@@ -9,43 +18,34 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} className={cn(control, "h-11", className)} {...props} />;
-});
-
-export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea(
-  { className, ...props },
-  ref,
-) {
-  return <textarea ref={ref} className={cn(control, "min-h-24 py-3", className)} {...props} />;
-});
-
-/**
- * Select: нативный <select> (a11y, клавиатура, мобильный picker, RHF register) с appearance:none и собственной
- * стрелкой ChevronDown, центрированной по вертикали. className (ширина, отступы) применяется к обёртке.
- */
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
-  { className, children, ...props },
-  ref,
-) {
+  // Однострочные поля — та же капсула, что и Select (фильтры, поиск, даты в одном ряду выглядят единообразно)
   return (
-    <div className={cn("relative block w-full text-foreground", className)} data-select-wrap>
-      <select ref={ref} className={cn(control, "h-11 cursor-pointer appearance-none truncate py-0 pr-10 text-inherit")} {...props}>
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden
-        data-select-arrow
-        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-      />
-    </div>
+    <input
+      ref={ref}
+      className={cn(pillControl, "block h-11 w-full px-4 placeholder:text-muted-foreground/70", className)}
+      {...props}
+    />
   );
 });
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(
+  function Textarea({ className, ...props }, ref) {
+    return <textarea ref={ref} className={cn(control, "min-h-24 py-3", className)} {...props} />;
+  },
+);
 
 export const Checkbox = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Checkbox(
   { className, ...props },
   ref,
 ) {
-  return <input ref={ref} type="checkbox" className={cn("size-4 max-md:size-5 rounded-md border-input accent-[var(--primary)]", className)} {...props} />;
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className={cn("size-4 max-md:size-5 rounded-md border-input accent-[var(--primary)]", className)}
+      {...props}
+    />
+  );
 });
 
 interface FieldProps {
@@ -65,7 +65,11 @@ export function Field({ label, error, hint, required, className, children }: Fie
     <div className={cn("space-y-1.5", className)}>
       <label htmlFor={id} className="block text-sm font-medium text-foreground/90">
         {label}
-        {required && <span className="ml-0.5 text-destructive" aria-hidden>*</span>}
+        {required && (
+          <span className="ml-0.5 text-destructive" aria-hidden>
+            *
+          </span>
+        )}
       </label>
       {children({ id, "aria-invalid": !!error, "aria-describedby": descId })}
       {error ? (

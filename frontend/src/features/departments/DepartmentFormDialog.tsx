@@ -75,7 +75,7 @@ export function DepartmentFormDialog({ open, onOpenChange, department }: { open:
             </label>
           </>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

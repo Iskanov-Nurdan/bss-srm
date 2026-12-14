@@ -26,3 +26,8 @@ THROTTLE_RATES = {
     "avatar": (100000, 60),
 }
 SECURE_SSL_REDIRECT = False
+
+# Отдельная Redis DB для тестов: conftest делает cache.clear()/flushdb() перед каждым тестом, и с общей db1
+# `docker compose exec backend pytest` стирал кэш живого dev-стека (throttle-счётчики, ws-тикеты, grace refresh).
+REDIS_CACHE_URL = f"{REDIS_URL}/15"  # noqa: F405
+CACHES = {"default": {**CACHES["default"], "LOCATION": REDIS_CACHE_URL}}  # noqa: F405

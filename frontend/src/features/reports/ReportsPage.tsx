@@ -259,7 +259,7 @@ export default function ReportsPage() {
                   {emps.data.results.map((r) => (
                     <tr key={r.user.id} className="hover:bg-muted/40">
                       <td className={tdCls}>
-                        <button className="text-left hover:text-primary" onClick={() => setDrawer(r.user)} aria-label={t("reports.open_employee", { name: r.user.full_name })}>
+                        <button className="text-left hover:text-primary max-md:min-h-11" onClick={() => setDrawer(r.user)} aria-label={t("reports.open_employee", { name: r.user.full_name })}>
                           <UserChip user={r.user} />
                         </button>
                       </td>

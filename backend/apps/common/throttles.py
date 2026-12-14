@@ -18,8 +18,14 @@ def hit(scope, ident, limit=None, window=None):
     now = time.time()
     bucket = int(now // window)
     key = f"throttle:{scope}:{ident}:{bucket}"
-    cache.add(key, 0, timeout=window + 1)
-    count = cache.incr(key)
+    if cache.add(key, 1, timeout=window + 1):
+        count = 1
+    else:
+        try:
+            count = cache.incr(key)
+        except ValueError:  # ключ истёк или кэш очищен между add и incr - не 500, а новое окно
+            cache.set(key, 1, timeout=window + 1)
+            count = 1
     if count > limit:
         return False, max(1, int(window - (now % window)))
     return True, 0

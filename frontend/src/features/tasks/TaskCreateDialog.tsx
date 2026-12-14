@@ -226,7 +226,7 @@ function Form({ onClose }: { onClose: () => void }) {
           <Controller control={control} name="watcher_ids" render={({ field }) => <UserIdPicker id={p.id} multiple value={field.value} onChange={field.onChange} />} />
         )}
       </Field>
-      <div className="flex justify-end gap-2 pt-2">
+      <div className="flex flex-wrap justify-end gap-2 pt-2">
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>

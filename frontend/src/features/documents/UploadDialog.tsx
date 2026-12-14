@@ -173,7 +173,7 @@ function Form({ onClose, taskId }: { onClose: () => void; taskId?: string }) {
           {() => <Controller control={control} name="task_id" render={({ field }) => <TaskSearch value={field.value} onChange={field.onChange} />} />}
         </Field>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           {t("common.cancel")}
         </Button>

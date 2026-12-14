@@ -1,4 +1,4 @@
-// UI Quality Assurance: node e2e/ui-qa.mjs [--widths=320,375] [--pages=login,kanban] [--roles=dir,emp] [--no-shots]
+// UI Quality Assurance: node e2e/ui-qa.mjs [--widths=320,375] [--pages=login,kanban] [--roles=dir,emp] [--no-shots] [--keep] [--tag=name]
 // Страницы x ширины x роли; закрытое И открытое состояние всех выпадающих/всплывающих элементов.
 // Проверки: a) иконка/стрелка по центру поля; b) текст не пересекается с иконкой; c) одинаковая высота в ряду;
 // d) popover/dialog внутри viewport и не обрезан предком; e) нет горизонтального переполнения;
@@ -23,6 +23,9 @@ const WIDTHS = arg("widths", ["320", "375", "390", "430", "768", "1024", "1280",
 const ONLY = arg("pages", null);
 const ROLE_SET = arg("roles", ["dir", "emp"]);
 const SHOTS = !process.argv.includes("--no-shots");
+// --tag=x -> отчёт report-x.json (параллельные прогоны по ролям/ширинам вместе с --keep не перетирают друг друга)
+const TAG = arg("tag", [""])[0];
+const REPORT = TAG ? `report-${TAG}.json` : "report.json";
 const ROLES = { dir: "director@corp.kg", emp: "emp1.it@corp.kg" };
 
 // ---------------------------------------------------------------- проверки в браузере
@@ -76,7 +79,26 @@ const CHECKS = `(() => {
   }
 
   // (a)(b) иконки внутри полей
-  const fields = [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select,textarea")].filter((e) => vis(e) && scope(e));
+  // скрытый нативный select внутри Pill Select (aria-hidden, sr-only) — не поле; поле — кнопка-капсула [data-select-trigger]
+  const fields = [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]),select:not([aria-hidden=true]),textarea")].filter((e) => vis(e) && scope(e));
+  const pills = [...document.querySelectorAll("[data-select-trigger]")].filter((e) => vis(e) && scope(e));
+  for (const b of pills) {
+    const br = b.getBoundingClientRect(), cs = getComputedStyle(b);
+    const arrow = b.querySelector("[data-select-arrow]");
+    if (!arrow) { add("pill-no-arrow", b, "нет стрелки"); continue; }
+    const ar = arrow.getBoundingClientRect();
+    if (Math.abs((ar.top + ar.height / 2) - (br.top + br.height / 2)) > TOL) add("icon-not-centered", b, "arrow cy=" + (ar.top + ar.height / 2).toFixed(1) + " field cy=" + (br.top + br.height / 2).toFixed(1));
+    if (ar.right > br.right - 4 || ar.left < br.left) add("pill-arrow-outside", b, "стрелка вне капсулы");
+    const label = [...b.querySelectorAll(":scope > span > span:not([data-sizer])")][0];
+    if (label) {
+      const lr = label.getBoundingClientRect();
+      if (lr.right > ar.left - 2) add("text-icon-overlap", b, "текст до x=" + lr.right.toFixed(1) + ", стрелка с x=" + ar.left.toFixed(1));
+      if (Math.abs((lr.top + lr.height / 2) - (br.top + br.height / 2)) > TOL) add("text-not-centered", b, "text cy=" + (lr.top + lr.height / 2).toFixed(1));
+      if (label.scrollWidth > label.clientWidth + 1 && getComputedStyle(label).textOverflow !== "ellipsis") add("text-clipped", b, "без многоточия");
+    }
+    if (parseFloat(cs.borderTopLeftRadius) < br.height / 2 - 1) add("pill-radius", b, "radius " + cs.borderTopLeftRadius + " < h/2");
+    if (W < 768 && br.height < 44) add("touch-target", b, "h=" + Math.round(br.height));
+  }
   for (const f of fields) {
     const fr = f.getBoundingClientRect();
     const wrap = f.parentElement;
@@ -123,7 +145,7 @@ const CHECKS = `(() => {
     return null;
   };
   const containers = new Set();
-  fields.forEach((f) => { let p = f.parentElement; if (p?.matches("[data-select-wrap]") || fieldItem(p) === p && p !== f) p = p.parentElement; if (p) containers.add(p); });
+  [...fields, ...pills].forEach((f) => { let p = f.parentElement; if (p?.matches("[data-select-wrap]") || fieldItem(p) === p && p !== f) p = p.parentElement; if (p) containers.add(p); });
   for (const c of containers) {
     const items = [...c.children].map((ch) => ({ el: ch, fi: fieldItem(ch), btn: ch.matches("button,a[role=button]") && vis(ch) && ch.getBoundingClientRect().height >= 36 })).filter((x) => x.fi || x.btn);
     if (items.length < 2) continue;
@@ -191,7 +213,7 @@ const CHECKS = `(() => {
 
   // (g) touch-цели < 768px: навигация и кнопки
   if (W < 768) {
-    for (const el of document.querySelectorAll("button,[role=tab],nav a,[role=menuitem],a[class*=rounded],.fc-button")) {
+    for (const el of document.querySelectorAll("button,[role=tab],nav a,[role=menuitem],[role=menuitemradio],a[class*=rounded],.fc-button")) {
       if (!vis(el) || !scope(el) || el.closest(".recharts-wrapper,.sr-only") || el.hasAttribute("data-touch-ok")) continue;
       const r = el.getBoundingClientRect();
       const inline = getComputedStyle(el).display === "inline";
@@ -260,7 +282,7 @@ const STATES = [
   { id: "settings-roles", url: "/settings?tab=roles" },
   { id: "search-ctrl-k", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(600); } },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
-    await page.getByRole("navigation", { name: /Нижняя|нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
+    await page.getByRole("navigation", { name: /Основная навигация|Нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },
   { id: "profile-menu", url: "/dashboard", act: clickName(/Меню профиля|Профиль/) },
   { id: "notification-bell", url: "/dashboard", act: clickName(/Уведомления/) },
@@ -407,10 +429,10 @@ async function main() {
   const byType = {};
   for (const d of defects) (byType[d.type] ||= []).push(d);
   const report = { base: BASE, widths: WIDTHS, roles: ROLE_SET, stats, defectCount: defects.length, byType: Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, v.length])), defects, skipped };
-  fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 2));
+  fs.writeFileSync(path.join(OUT, REPORT), JSON.stringify(report, null, 2));
   console.log("\n=== UI QA ===", JSON.stringify(stats));
   console.table(Object.entries(byType).map(([type, v]) => ({ type, count: v.length, example: `${v[0].width}px ${v[0].state}/${v[0].popup}: ${v[0].el.slice(0, 50)} - ${v[0].detail.slice(0, 50)}` })));
-  console.log(`Дефектов: ${defects.length}. Пропущено состояний: ${skipped.length}. Отчёт: docs/screenshots/ui-qa/report.json`);
+  console.log(`Дефектов: ${defects.length}. Пропущено состояний: ${skipped.length}. Отчёт: docs/screenshots/ui-qa/${REPORT}`);
   if (skipped.length) console.log([...new Set(skipped.map((s) => s.replace(/@\d+/, "")))].slice(0, 40).join("\n"));
   process.exit(defects.length ? 1 : 0);
 }

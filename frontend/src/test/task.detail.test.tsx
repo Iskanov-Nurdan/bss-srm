@@ -6,7 +6,7 @@ import TaskDetailPage from "@/features/tasks/TaskDetailPage";
 import { deadlineReasonError } from "@/features/tasks/schema";
 import { makeTask } from "./factories";
 import { server } from "./server";
-import { renderApp } from "./utils";
+import { pickOption, renderApp } from "./utils";
 
 const base = "*/api/v1";
 const empty = { count: 0, next: null, previous: null, results: [] };
@@ -76,7 +76,7 @@ describe("TaskDetailPage: кнопки по allowed_transitions", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Принять" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.selectOptions(within(dialog).getByLabelText("Оценка качества"), "5");
+    await pickOption(within(dialog).getByLabelText("Оценка качества"), "5");
     await userEvent.click(within(dialog).getByRole("button", { name: "Принять" }));
     await waitFor(() => expect(body.quality_score).toBe(5));
   });

@@ -1,7 +1,7 @@
 // E2E на живом dev-стеке (nginx :8088). Запуск: node run.mjs [фильтр-по-имени]
 import fs from "node:fs";
 import path from "node:path";
-import { launch, newCtx, uiLogin, shot, apiLogin, api, sleep, BASE, SHOTS } from "./lib.mjs";
+import { launch, newCtx, uiLogin, shot, apiLogin, api, sleep, BASE, SHOTS, pickOption, selectOptionsOf } from "./lib.mjs";
 import { writeFixtures } from "./fixtures/make.mjs";
 
 const fx = writeFixtures();
@@ -92,7 +92,7 @@ await scenario("task:create-assign-start-review-return-complete", async () => {
   await p.getByRole("button", { name: /^Задача$/ }).first().click();
   const dlg = p.getByRole("dialog");
   await dlg.getByLabel("Название").fill(title);
-  await dlg.getByLabel("Отдел").selectOption({ label: "IT" });
+  await pickOption(p, dlg.getByLabel("Отдел"), "IT");
   const picker = dlg.getByLabel("Исполнитель");
   await picker.click();
   await picker.fill(empMe.last_name.slice(0, 4));
@@ -142,7 +142,7 @@ await scenario("task:create-assign-start-review-return-complete", async () => {
   await p.getByRole("button", { name: "Принять" }).click();
   const ad = p.getByRole("dialog");
   if (await ad.count()) {
-    await ad.getByLabel("Оценка качества").selectOption("5").catch(() => {});
+    await pickOption(p, ad.getByLabel("Оценка качества"), "5").catch(() => {});
     await ad.getByRole("button", { name: /Принять/ }).last().click();
     await ad.waitFor({ state: "hidden", timeout: 8000 });
   }
@@ -198,7 +198,12 @@ await scenario("kanban:drag-assigned-to-in_progress", async () => {
   const card = e.page.locator("[draggable=true]", { hasText: title }).first();
   await card.waitFor({ timeout: 10000 });
   const target = e.page.getByRole("region", { name: "В работе" }).or(e.page.locator("[aria-label='В работе']")).first();
-  await card.dragTo(target);
+  // карточка может быть ниже сгиба (колонка «Назначена» растёт от прогона к прогону), а высокая колонка-цель после прокрутки
+  // частично за экраном: HTML5-drag Playwright с прокруткой ненадёжен -> карточку в зону видимости, бросок — в видимую часть колонки.
+  await e.page.waitForLoadState("networkidle").catch(() => {});
+  await card.scrollIntoViewIfNeeded();
+  const tb = await target.boundingBox();
+  await card.dragTo(target, { targetPosition: { x: tb.width / 2, y: Math.max(60, 60 - tb.y) } });
   await sleep(1500);
   const d = (await api(await token("emp1.it@corp.kg"), "GET", `/tasks/${c.data.id}/`)).data;
   assert(d.status === "in_progress", "после drag статус " + d.status);
@@ -216,11 +221,11 @@ await scenario("documents:upload-version-preview-download", async () => {
   await dlg.locator("input[type=file]").setInputFiles(path.join(fx, "e2e-doc-v1.pdf"));
   await dlg.getByLabel("Название").fill(`E2E документ ${STAMP}`);
   const sel = dlg.getByLabel("Категория");
-  await sel.locator("option").nth(1).waitFor({ state: "attached", timeout: 8000 });
-  const opts = await sel.locator("option").allInnerTexts();
+  await selectOptionsOf(sel).nth(1).waitFor({ state: "attached", timeout: 8000 });
+  const opts = (await selectOptionsOf(sel).allTextContents()).map((o) => o.trim());
   const want = opts.find((o) => /Инструкц|IT/i.test(o));
   assert(want, "нет категории IT: " + opts.join(","));
-  await sel.selectOption({ label: want });
+  await pickOption(p, sel, want);
   await dlg.getByRole("button", { name: /Загрузить/ }).last().click();
   await p.waitForURL(/\/documents\/document\//, { timeout: 15000 });
   state.docUrl = p.url();

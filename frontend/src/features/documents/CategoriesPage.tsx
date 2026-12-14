@@ -114,7 +114,7 @@ function CategoryDialog({ open, onOpenChange, category }: { open: boolean; onOpe
             {t("dept.active")}
           </label>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
@@ -206,7 +206,7 @@ function GrantsDialog({ category, open, onOpenChange }: { category: Category; op
               {t("cat.add_department")}
             </Button>
           </div>
-          <div className="flex justify-end gap-2 border-t pt-3">
+          <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>

@@ -80,6 +80,7 @@ docker compose -f docker-compose.prod.yml config       # проверка про
 - Один WS на вкладку (`/ws/notifications/`); после переподключения — полная инвалидация query-кэша.
 - `dangerouslySetInnerHTML` запрещён. Время отображается в поясе организации (`me.organization.timezone`).
 - Строки UI — в `src/i18n/ru.ts`.
+- Выпадающие списки — только `Select` из `@/components/ui/form` (Pill Select, `components/ui/select.tsx`): API нативного `<select>` (`<option>`, `value`/`onChange(e.target.value)`, RHF `register`), визуально — капсула + меню Radix. Не использовать нативный `<select>` и не создавать свои dropdown-селекты. `Input` — та же капсула (`pillControl`). В тестах выбор — `pickOption()` (`src/test/utils.tsx`), в e2e — `pickOption()` (`e2e/lib.mjs`).
 
 ## Адаптивность (обязательно для каждой страницы)
 Правило заказчика (2026-12-09): адаптивность — обязательная часть разработки каждой страницы, а не уменьшенная копия десктопа.

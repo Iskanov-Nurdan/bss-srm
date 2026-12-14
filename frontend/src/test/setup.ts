@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Страницы грузятся лениво (React.lazy): при параллельном прогоне всех файлов
+// первый рендер может занять > 1 с (дефолт findBy*), что давало нестабильные падения.
+configure({ asyncUtilTimeout: 5000 });
 
 afterEach(() => cleanup());
 

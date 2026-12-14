@@ -24,5 +24,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     css: false,
+    // > asyncUtilTimeout (5 с, src/test/setup.ts): ожидание findBy* не должно упираться в таймаут теста под нагрузкой
+    testTimeout: 20000,
   },
 });

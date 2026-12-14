@@ -196,7 +196,7 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
             </Field>
           </>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

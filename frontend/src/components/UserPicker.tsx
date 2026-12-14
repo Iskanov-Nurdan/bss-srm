@@ -129,7 +129,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
     <div ref={wrap} className="relative">
       <div
         className={cn(
-          "flex min-h-11 flex-wrap items-center gap-1.5 rounded-control bg-muted/70 shadow-[inset_0_0_0_1px_var(--border)] px-3 py-1.5 focus-within:bg-card focus-within:outline-2 focus-within:outline-ring",
+          "flex min-h-11 flex-wrap items-center gap-1.5 rounded-[1.375rem] bg-muted/70 shadow-[inset_0_0_0_1px_var(--border)] px-3 py-1.5 focus-within:bg-card focus-within:outline-2 focus-within:outline-ring",
           aria["aria-invalid"] && "border-destructive",
           disabled && "opacity-60",
         )}
@@ -193,7 +193,7 @@ export function UserPicker({ id, value, onChange, multiple, department, placehol
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(u)}
               onMouseEnter={() => setActive(i)}
-              className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm max-md:min-h-11", i === active && "bg-muted")}
+              className={cn("flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-sm max-md:min-h-11", i === active && "bg-muted")}
             >
               <UserAvatar name={u.full_name} src={u.avatar_url} size={24} />
               <span className="min-w-0">

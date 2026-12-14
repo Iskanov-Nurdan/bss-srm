@@ -73,7 +73,7 @@ export function VersionDialog({ doc, open, onOpenChange }: { doc: DocumentDetail
             <div className="h-full bg-primary" style={{ width: `${progress * 100}%` }} />
           </div>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
@@ -135,7 +135,7 @@ export function EditDocumentDialog({ doc, open, onOpenChange }: { doc: DocumentD
             {(p) => <Input {...p} value={tags} onChange={(e) => setTags(e.target.value)} />}
           </Field>
           <Field label={t("docs.description")}>{(p) => <Textarea {...p} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>

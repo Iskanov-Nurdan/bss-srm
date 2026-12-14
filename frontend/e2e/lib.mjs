@@ -81,3 +81,13 @@ export async function api(token, method, url, body, extra = {}) {
   const data = ct.includes("json") ? await r.json() : await r.arrayBuffer();
   return { status: r.status, data, headers: r.headers };
 }
+
+/** Pill Select (components/ui/select.tsx): открыть капсулу по её локатору и выбрать пункт меню по названию. */
+export async function pickOption(page, trigger, label) {
+  await trigger.click();
+  const item = page.getByRole("menuitemradio", { name: label, exact: typeof label === "string" });
+  await item.click();
+  await page.getByRole("menu").waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+}
+/** Названия опций Pill Select (из скрытого нативного select рядом с кнопкой). */
+export const selectOptionsOf = (trigger) => trigger.locator("xpath=..").locator("select option");

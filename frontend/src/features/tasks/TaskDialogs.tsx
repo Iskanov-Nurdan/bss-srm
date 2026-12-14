@@ -157,7 +157,7 @@ export function TaskEditDialog({ task, open, onOpenChange }: { task: TaskDetail;
               </Field>
             </>
           )}
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               {t("common.cancel")}
             </Button>
@@ -273,7 +273,7 @@ export function AssignDialog({ task, open, onOpenChange }: { task: TaskDetail; o
         <Field label={t("task.comment_optional")} error={errors.comment?.message}>
           {(p) => <Textarea {...p} {...register("comment")} />}
         </Field>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>

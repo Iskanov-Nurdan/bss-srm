@@ -56,7 +56,7 @@ function ResetPasswordDialog({ user, open, onOpenChange }: { user: UserDetail; o
         <Field label={t("emp.temp_password")} required error={errors.new_password?.message}>
           {(p) => <Input {...p} type="password" autoComplete="new-password" {...register("new_password")} />}
         </Field>
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
@@ -155,7 +155,7 @@ export default function EmployeeDetailPage() {
           <UserAvatar name={u.full_name} src={u.avatar_url} size={80} />
           {canAvatar && (
             <>
-              <button className="absolute -right-1 -bottom-1 rounded-full border bg-card p-1.5 shadow hover:bg-muted" aria-label={t("emp.change_avatar")} onClick={() => fileInput.current?.click()}>
+              <button data-touch-ok="expanded hit area" className="absolute -right-1 -bottom-1 rounded-full border bg-card p-1.5 shadow hover:bg-muted after:absolute after:-inset-2 after:content-['']" aria-label={t("emp.change_avatar")} onClick={() => fileInput.current?.click()}>
                 <Camera className="size-4" aria-hidden />
               </button>
               <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label={t("emp.change_avatar")} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />

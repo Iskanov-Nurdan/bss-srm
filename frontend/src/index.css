@@ -83,9 +83,11 @@
   --radius-panel: 1.75rem;
   --radius-dialog: 2rem;
 
-  --shadow-soft: 0 1px 2px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.5)),
+  --shadow-soft:
+    0 1px 2px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.5)),
     0 10px 28px -12px oklch(from var(--shadow-tint) l c h / var(--shadow-a));
-  --shadow-lift: 0 2px 4px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.6)),
+  --shadow-lift:
+    0 2px 4px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 0.6)),
     0 18px 36px -14px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 1.8));
   --shadow-pop: 0 24px 60px -16px oklch(from var(--shadow-tint) l c h / calc(var(--shadow-a) * 3));
 }
@@ -101,7 +103,9 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "tnum" 1, "cv11" 1;
+    font-feature-settings:
+      "tnum" 1,
+      "cv11" 1;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {
@@ -304,5 +308,55 @@ input[type="datetime-local"]::-webkit-datetime-edit {
   .fc .fc-button {
     min-height: 2.75rem;
     min-width: 2.75rem;
+  }
+}
+
+/* Pill Select: меню (components/ui/select.tsx); анимация общая с меню действий (.menu-anim, ui/dropdown.tsx). Ширина не меньше поля, не шире экрана; высота — в пределах экрана. */
+.pill-select-content {
+  min-width: var(--radix-dropdown-menu-trigger-width);
+  max-width: min(
+    var(--radix-dropdown-menu-content-available-width),
+    max(var(--radix-dropdown-menu-trigger-width), 22rem)
+  );
+  max-height: min(var(--radix-dropdown-menu-content-available-height), 20rem);
+}
+.pill-select-content,
+.menu-anim {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+.pill-select-content[data-state="open"],
+.menu-anim[data-state="open"] {
+  animation: pill-select-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+.pill-select-content[data-state="open"][data-side="top"],
+.menu-anim[data-state="open"][data-side="top"] {
+  animation-name: pill-select-in-up;
+}
+.pill-select-content[data-state="closed"],
+.menu-anim[data-state="closed"] {
+  animation: pill-select-out 0.1s ease-in forwards;
+}
+@keyframes pill-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+}
+@keyframes pill-select-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+@keyframes pill-select-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill-select-content[data-state],
+  .menu-anim[data-state] {
+    animation: none;
   }
 }
