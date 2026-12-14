@@ -5,8 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { departmentsApi } from "@/api/endpoints";
 import type { Department } from "@/api/types";
-import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Drawer } from "@/components/ui/drawer";
 import { Checkbox, Field, Input } from "@/components/ui/form";
 import { UserIdPicker } from "@/components/UserPicker";
 import { applyApiErrors } from "@/lib/form";
@@ -48,8 +47,8 @@ export function DepartmentFormDialog({ open, onOpenChange, department }: { open:
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={department ? t("dept.edit") : t("dept.create")}>
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+    <Drawer open={open} onOpenChange={onOpenChange} title={department ? t("dept.edit") : t("dept.create")} onSubmit={handleSubmit(onSubmit)} submitting={isSubmitting}>
+      <div className="space-y-4">
         <Field label={t("dept.name")} required error={errors.name?.message}>
           {(p) => <Input {...p} {...register("name")} />}
         </Field>
@@ -75,15 +74,7 @@ export function DepartmentFormDialog({ open, onOpenChange, department }: { open:
             </label>
           </>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t("common.cancel")}
-          </Button>
-          <Button type="submit" loading={isSubmitting}>
-            {t("common.save")}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+      </div>
+    </Drawer>
   );
 }

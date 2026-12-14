@@ -280,7 +280,40 @@ const STATES = [
   { id: "settings-profile", url: "/settings?tab=profile" },
   { id: "settings-organization", url: "/settings?tab=organization" },
   { id: "settings-roles", url: "/settings?tab=roles" },
+  { id: "me-schedule", url: "/me/schedule" },
+  { id: "me-swaps", url: "/me/swaps" },
+  { id: "staff-companies", url: "/staff/companies" },
+  { id: "staff-branches", url: "/staff/branches" },
+  { id: "work-shifts", url: "/work/shifts" },
+  { id: "work-shift-dialog", url: "/work/shifts", act: clickName(/Добавить смену/) },
+  { id: "work-shift-import-dialog", url: "/work/shifts", act: clickName(/Импорт из Excel/) },
+  { id: "work-generate-dialog", url: "/work/shifts", act: clickName(/Заполнить по графикам/) },
+  { id: "work-timesheet", url: "/work/timesheet" },
+  { id: "work-timesheet-day", url: "/work/timesheet", act: async (page) => { await page.locator("table button[aria-label]").first().click(); await sleep(800); } },
+  { id: "work-schedules", url: "/work/schedules" },
+  { id: "work-schedule-dialog", url: "/work/schedules", act: clickName(/Создать график|Новый график/) },
+  { id: "work-assign-dialog", url: "/work/schedules", act: clickName(/Назначить график/) },
+  { id: "kiosk", url: "/kiosk" },
+  { id: "work-checkpoints", url: "/work/checkpoints" },
+  { id: "work-kiosks-dialog", url: "/work/checkpoints", act: clickName(/Экраны/) },
+  { id: "work-overtime", url: "/work/overtime" },
+  { id: "work-swaps", url: "/work/swaps" },
+  { id: "me-absences", url: "/me/absences" },
+  { id: "me-absence-dialog", url: "/me/absences", act: clickName(/Новая заявка/) },
+  { id: "work-absences", url: "/work/absences?status=" },
+  { id: "work-absences-balances", url: "/work/absences?tab=balances" },
+  { id: "work-absence-dialog", url: "/work/absences", act: clickName(/Оформить отсутствие/) },
   { id: "search-ctrl-k", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(600); } },
+  { id: "search-palette-typed", url: "/dashboard", act: async (page) => { await page.keyboard.press("Control+k"); await sleep(400); await page.keyboard.type("зад", { delay: 30 }); await sleep(1200); } },
+  { id: "department-drawer", url: "/departments", act: clickName(/Создать отдел/) },
+  { id: "employees-sorted", url: "/employees", act: async (page) => {
+    const b = page.getByRole("columnheader", { name: /ФИО/ }).getByRole("button");
+    if (await b.count()) { await b.click(); await sleep(800); }
+  } },
+  { id: "workspace-switcher", url: "/tasks/all", act: async (page) => {
+    const b = page.getByRole("button", { name: /Рабочее пространство/ }).filter({ visible: true }).first();
+    await b.waitFor({ timeout: 4000 }); await b.click({ timeout: 4000 }); await sleep(500);
+  } },
   { id: "bottomnav-more", url: "/dashboard", mobileOnly: true, act: async (page) => {
     await page.getByRole("navigation", { name: /Основная навигация|Нижняя|bottom/i }).getByRole("button").last().click(); await sleep(600);
   } },

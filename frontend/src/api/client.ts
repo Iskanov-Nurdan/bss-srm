@@ -2,6 +2,8 @@ import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestCo
 import { ApiError, parseBlobError, toApiError } from "./errors";
 import type { RefreshResponse } from "./types";
 import { useAuthStore } from "@/stores/auth";
+import { toast } from "sonner";
+import { t } from "@/i18n";
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "/api/v1";
 
@@ -160,7 +162,12 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 type RetriableConfig = AxiosRequestConfig & { _retried?: boolean };
 
 api.interceptors.response.use(
-  (r) => r,
+  (r) => {
+    // списки без пагинации: сервер сообщает, что показаны не все записи
+    const limit = r.headers?.["x-truncated"];
+    if (limit) toast.warning(t("common.truncated").replace("{limit}", String(limit)), { id: "truncated" });
+    return r;
+  },
   async (error: unknown) => {
     if (error instanceof ApiError) throw error;
     if (!axios.isAxiosError(error)) throw error;

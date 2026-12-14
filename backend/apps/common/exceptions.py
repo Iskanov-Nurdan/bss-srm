@@ -3,6 +3,7 @@
 import logging
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404
 from rest_framework import exceptions as drf_exc
 from rest_framework import status
@@ -98,6 +99,11 @@ def api_exception_handler(exc, context):
         return error_response(exc.status_code, exc.code, exc.message, exc.details, exc.headers)
     if isinstance(exc, (Http404, drf_exc.NotFound)):
         return error_response(404, "not_found", "Не найдено.")
+    if isinstance(exc, DjangoValidationError):
+        # ORM отвергает значение неверного типа (например, `?company=abc`): это ошибка клиента, а не 500.
+        return error_response(
+            400, "validation_error", "Проверьте введённые данные", {"query": ["Некорректное значение."]}
+        )
     if isinstance(exc, drf_exc.ValidationError):
         return error_response(
             400, "validation_error", "Проверьте введённые данные", flatten_errors(exc.detail)

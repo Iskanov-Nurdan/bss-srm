@@ -1,9 +1,10 @@
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { rolesApi, usersApi } from "@/api/endpoints";
+import { workforceApi } from "@/api/workforce";
 import { ROLE_CODES, type RoleCode, type UserDetail } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -20,6 +21,8 @@ const schema = z.object({
   middle_name: z.string().max(150),
   position: z.string().max(255),
   department_id: z.string(),
+  company_id: z.string(),
+  branch_id: z.string(),
   manager_id: z.string().nullable(),
   role: z.enum(ROLE_CODES),
   supervised_department_ids: z.array(z.string()),
@@ -36,12 +39,15 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
   const departments = useDepartments();
   const roles = useQuery({ queryKey: ["roles"], queryFn: rolesApi.list, enabled: open && !user, staleTime: 5 * 60_000 });
   const editing = !!user;
+  const companies = useQuery({ queryKey: ["companies"], queryFn: () => workforceApi.companies(), enabled: open, staleTime: 5 * 60_000 });
+  const branches = useQuery({ queryKey: ["branches"], queryFn: () => workforceApi.branches(), enabled: open, staleTime: 5 * 60_000 });
 
   const {
     register,
     control,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<Values>({
     resolver: zodResolver(
@@ -56,6 +62,8 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
       middle_name: user?.middle_name ?? "",
       position: user?.position ?? "",
       department_id: user?.department?.id ?? "",
+      company_id: user?.company?.id ?? "",
+      branch_id: user?.branch?.id ?? "",
       manager_id: user?.manager?.id ?? null,
       role: (user?.role.code ?? "employee") as RoleCode,
       supervised_department_ids: user?.supervised_departments.map((d) => d.id) ?? [],
@@ -70,6 +78,11 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
   const roleOptions = available.length ? available.map((r) => ({ code: r.code, name: r.name })) : ROLE_CODES.filter((c) => canRoles || c === "employee" || c === "observer").map((c) => ({ code: c, name: t(`role.${c}`) }));
   const myDepts = (departments.data ?? []).filter((d) => me.visible_department_ids.includes(d.id));
 
+  const companyId = useWatch({ control, name: "company_id" });
+  // неактивные скрыты, но уже назначенное значение остаётся в списке
+  const companyOptions = (companies.data ?? []).filter((c) => c.is_active || c.id === user?.company?.id);
+  const branchOptions = (branches.data ?? []).filter((b) => b.company.id === companyId && (b.is_active || b.id === user?.branch?.id));
+
   const onSubmit = async (v: Values) => {
     try {
       if (editing) {
@@ -80,6 +93,8 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
           middle_name: v.middle_name.trim() || null,
           position: v.position.trim() || null,
           department_id: v.department_id || null,
+          company_id: v.company_id || null,
+          branch_id: v.branch_id || null,
           manager_id: v.manager_id,
           phone: v.phone.trim() || null,
           hire_date: v.hire_date || null,
@@ -93,6 +108,8 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
           middle_name: v.middle_name.trim() || null,
           position: v.position.trim() || null,
           department_id: v.department_id || null,
+          company_id: v.company_id || null,
+          branch_id: v.branch_id || null,
           manager_id: v.manager_id,
           role: v.role,
           supervised_department_ids: canRoles ? v.supervised_department_ids : [],
@@ -145,6 +162,30 @@ export function UserFormDialog({ open, onOpenChange, user }: { open: boolean; on
                 {myDepts.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("emp.company")} error={errors.company_id?.message}>
+            {(p) => (
+              <Select {...p} {...register("company_id", { onChange: () => setValue("branch_id", "") })}>
+                <option value="">—</option>
+                {companyOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("emp.branch")} error={errors.branch_id?.message}>
+            {(p) => (
+              <Select {...p} {...register("branch_id")} disabled={!companyId}>
+                <option value="">—</option>
+                {branchOptions.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
                   </option>
                 ))}
               </Select>

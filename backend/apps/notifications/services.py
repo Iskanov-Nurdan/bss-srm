@@ -55,7 +55,7 @@ def notify(recipients, type, title, body="", payload=None, dedup_key=None, actor
         ids = [i for i in ids if i != actor_id]
     if not ids:
         return []
-    users = {u.pk: u for u in User.objects.filter(pk__in=ids, is_active=True)}
+    users = {u.pk: u for u in User.staff.filter(pk__in=ids, is_active=True)}
     payload = payload or {}
     inserted = []
     with connection.cursor() as cur:
@@ -98,13 +98,13 @@ def department_managers_for_notify(dept):
     if d and d.head and d.head.is_active:
         return [d.head]
     heads = list(
-        User.objects.filter(is_active=True, role__code="department_head", profile__department_id=dept_id)
+        User.staff.filter(is_active=True, role__code="department_head", profile__department_id=dept_id)
     )
     if heads:
         return heads
     deputies = list(
-        User.objects.filter(is_active=True, role__code="deputy_director", scopes__department_id=dept_id)
+        User.staff.filter(is_active=True, role__code="deputy_director", scopes__department_id=dept_id)
     )
     if deputies:
         return deputies
-    return list(User.objects.filter(is_active=True, role__code="director"))
+    return list(User.staff.filter(is_active=True, role__code="director"))

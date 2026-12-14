@@ -98,7 +98,7 @@ def replace_holidays(actor, year, items):
 def validate_head(department, head_id):
     if head_id is None:
         return None
-    user = User.objects.select_related("role", "profile").filter(pk=head_id).first()
+    user = User.staff.select_related("role", "profile").filter(pk=head_id).first()
     ok = (
         user is not None
         and user.is_active
@@ -166,3 +166,85 @@ def update_department(actor, dept, data):
 
 
 __all__ = ["dt"]
+
+
+# ---------------------------------------------------------------- компании и филиалы (WORKFORCE §2)
+def _apply(obj, data):
+    changes = {}
+    for k, v in data.items():
+        if getattr(obj, k) != v:
+            changes[k] = [getattr(obj, k), v]
+            setattr(obj, k, v)
+    return changes
+
+
+def _validate_company(data, instance=None):
+    from .models import Company
+
+    inn = data.get("inn")
+    if inn:
+        if not inn.isdigit() or len(inn) != 14:
+            raise validation_error({"inn": ["ИНН - 14 цифр."]})
+        qs = Company.objects.filter(inn=inn)
+        if instance is not None:
+            qs = qs.exclude(pk=instance.pk)
+        if qs.exists():
+            raise validation_error({"inn": ["Компания с таким ИНН уже есть."]})
+
+
+@transaction.atomic
+def create_company(actor, data):
+    from .models import Company
+
+    _validate_company(data)
+    c = Company.objects.create(organization=Organization.objects.get_solo(), **data)
+    audit.log("company.created", c, actor, {"name": c.name})
+    return c
+
+
+@transaction.atomic
+def update_company(actor, company, data):
+    from .models import Company
+
+    c = Company.objects.select_for_update().get(pk=company.pk)
+    _validate_company(data, c)
+    changes = _apply(c, data)
+    if changes:
+        c.save()
+        audit.log("company.updated", c, actor, changes)
+    return c
+
+
+def _validate_branch(data):
+    tz = data.get("timezone")
+    if tz:
+        try:
+            zoneinfo.ZoneInfo(tz)
+        except Exception:  # noqa: BLE001
+            raise validation_error({"timezone": ["Неизвестный часовой пояс."]})
+    company = data.get("company")
+    if company is not None and not company.is_active:
+        raise validation_error({"company_id": ["Компания неактивна."]})
+
+
+@transaction.atomic
+def create_branch(actor, data):
+    from .models import Branch
+
+    _validate_branch(data)
+    b = Branch.objects.create(**data)
+    audit.log("branch.created", b, actor, {"name": b.name, "company": str(b.company_id)})
+    return b
+
+
+@transaction.atomic
+def update_branch(actor, branch, data):
+    from .models import Branch
+
+    b = Branch.objects.select_for_update().get(pk=branch.pk)
+    _validate_branch(data)
+    changes = _apply(b, data)
+    if changes:
+        b.save()
+        audit.log("branch.updated", b, actor, changes)
+    return b

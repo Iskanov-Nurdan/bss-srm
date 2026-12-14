@@ -2,6 +2,7 @@ import pytest
 from django.conf import settings
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.accounts.catalog import DEFAULT_MATRIX
 from tests.helpers import PASSWORD, client_for, make_user
 
 LOGIN = "/api/v1/auth/login/"
@@ -25,7 +26,7 @@ def test_login_success_sets_cookies(world, anon):
     body = r.json()
     assert body["access"] and body["access_expires_at"].endswith("Z")
     assert body["user"]["role"]["code"] == "director"
-    assert len(body["user"]["permissions"]) == 14  # у director все, кроме roles.manage
+    assert len(body["user"]["permissions"]) == sum("director" in roles for roles in DEFAULT_MATRIX.values())
     assert body["user"]["role_rank"] == 80
     c = r.cookies[settings.AUTH_COOKIE_NAME]
     assert c["httponly"] and c["samesite"] == "Strict" and c["path"] == "/api/v1/auth/"
@@ -58,6 +59,25 @@ def test_email_failure_throttle_and_reset(world, anon):
     r = login(anon, "emp.it@corp.kg")
     assert r.status_code == 429 and r.json()["error"]["code"] == "throttled"
     assert "retry_after" in r.json()["error"]["details"]
+
+
+@pytest.mark.django_db
+def test_foreign_failures_do_not_lock_the_owner(world, anon):
+    for _ in range(10):
+        login(anon, "emp.it@corp.kg", "bad")
+    r = anon.post(
+        LOGIN, {"email": "emp.it@corp.kg", "password": PASSWORD}, format="json", REMOTE_ADDR="203.0.113.7"
+    )
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_email_total_limit_stops_distributed_guessing(world, anon, settings):
+    settings.THROTTLE_RATES = {**settings.THROTTLE_RATES, "login_email_total_fail": (3, 3600)}
+    for i in range(3):
+        body = {"email": "emp.it@corp.kg", "password": "bad"}
+        assert anon.post(LOGIN, body, format="json", REMOTE_ADDR=f"203.0.113.{i}").status_code == 401
+    assert login(anon, "emp.it@corp.kg").status_code == 429
 
 
 @pytest.mark.django_db

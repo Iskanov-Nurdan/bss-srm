@@ -14,13 +14,14 @@ from apps.common.utils import parse_csv, parse_uuid_list
 from apps.notifications import ws
 
 from . import services
-from .catalog import PERMISSION_CODES, ROLE_RANK
+from .catalog import PERMISSION_CODES, ROLE_NAME, ROLE_RANK
 from .models import Permission, Role, User
 from .permissions import HasPerm, IsActiveAuthenticated
 from .presenters import user_short
 from .scopes import bump_generation, can_act_on_user, get_access_context
 from .serializers import (
     AccessSerializer,
+    AssignmentSerializer,
     ResetPasswordSerializer,
     SetActiveSerializer,
     UserCreateSerializer,
@@ -41,7 +42,13 @@ def role_payload(role):
 
 
 def user_qs():
-    return User.objects.select_related("role", "profile__department", "profile__manager__profile__department")
+    return User.staff.select_related(
+        "role",
+        "profile__department",
+        "profile__company",
+        "profile__branch",
+        "profile__manager__profile__department",
+    )
 
 
 def get_user_or_404(pk):
@@ -99,7 +106,7 @@ class RolePermissionsView(APIView):
                 object_repr=role.name,
             )
             bump_generation()
-            user_ids = list(User.objects.filter(role=role, is_active=True).values_list("pk", flat=True))
+            user_ids = list(User.staff.filter(role=role, is_active=True).values_list("pk", flat=True))
             transaction.on_commit(lambda: [ws.send_to_user(i, "me.changed", {}) for i in user_ids])
         role = Role.objects.prefetch_related("permissions").get(pk=role.pk)
         return Response(role_payload(role))
@@ -111,6 +118,12 @@ class UserFilter:
         dept = parse_uuid_list(params.get("department"))
         if dept:
             qs = qs.filter(profile__department_id__in=dept)
+        company = parse_uuid_list(params.get("company"))
+        if company:
+            qs = qs.filter(profile__company_id__in=company)
+        branch = parse_uuid_list(params.get("branch"))
+        if branch:
+            qs = qs.filter(profile__branch_id__in=branch)
         role = parse_csv(params.get("role"))
         if role:
             qs = qs.filter(role__code__in=role)
@@ -180,7 +193,7 @@ class UserLookupView(APIView):
             limit = min(max(int(p.get("limit", 20)), 1), 50)
         except ValueError:
             limit = 20
-        qs = User.objects.filter(is_active=True).select_related("profile__department")
+        qs = User.staff.filter(is_active=True).select_related("profile__department")
         if ids:
             qs = qs.filter(pk__in=ids)
         if dept:
@@ -219,6 +232,58 @@ class UserDetailView(APIView):
         return Response(data)
 
 
+def assignment_payload(a):
+    return {
+        "id": a.pk,
+        "role": {"code": a.role.code, "name": ROLE_NAME.get(a.role.code, a.role.name)},
+        "scope_type": a.scope_type,
+        "scope_id": a.scope_id,
+        "valid_from": a.valid_from,
+        "valid_to": a.valid_to,
+        "created_at": a.created_at,
+    }
+
+
+class UserAssignmentsView(APIView):
+    """Дополнительные роли пользователя с областью действия (ADR-004)."""
+
+    def get_permissions(self):
+        return [IsActiveAuthenticated()] if self.request.method == "GET" else [HasPerm("roles.manage")()]
+
+    @extend_schema(responses={200: list})
+    def get(self, request, pk):
+        target = get_user_or_404(pk)
+        if target.pk != request.user.pk and not get_access_context(request.user).has_perm("roles.manage"):
+            raise permission_denied()
+        qs = target.assignments.select_related("role")
+        return Response([assignment_payload(a) for a in qs])
+
+    @extend_schema(request=AssignmentSerializer, responses={201: dict})
+    def post(self, request, pk):
+        target = get_user_or_404(pk)
+        if not can_act_on_user(request.user, target):
+            raise permission_denied()
+        ser = AssignmentSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        a = services.add_assignment(request.user, target, ser.validated_data)
+        return Response(assignment_payload(a), status=201)
+
+
+class UserAssignmentDetailView(APIView):
+    permission_classes = [HasPerm("roles.manage")]
+
+    @extend_schema(responses={204: None})
+    def delete(self, request, pk, assignment_id):
+        target = get_user_or_404(pk)
+        if not can_act_on_user(request.user, target):
+            raise permission_denied()
+        a = target.assignments.select_related("role").filter(pk=assignment_id).first()
+        if a is None:
+            raise not_found()
+        services.remove_assignment(request.user, target, a)
+        return Response(status=204)
+
+
 class UserSetActiveView(APIView):
     permission_classes = [HasPerm("users.manage")]
 
@@ -250,6 +315,18 @@ class UserResetPasswordView(APIView):
         ser = ResetPasswordSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         services.reset_password(request.user, target, ser.validated_data["new_password"])
+        return Response(status=204)
+
+
+class UserInviteView(APIView):
+    permission_classes = [HasPerm("users.manage")]
+
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, pk):
+        target = get_user_or_404(pk)
+        if not can_act_on_user(request.user, target):
+            raise permission_denied()
+        services.invite_user(request.user, target)
         return Response(status=204)
 
 

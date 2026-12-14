@@ -35,6 +35,7 @@
 | HTTP | code | Когда |
 |---|---|---|
 | 400 | `validation_error` | ошибка валидации полей |
+| 403 | `portal_forbidden` | внешняя учётка (`account_type=portal`) обратилась вне `/api/v1/portal/`, `auth/me`, `auth/change-password` |
 | 400 | `idempotency_key_required` | нет обязательного `Idempotency-Key` |
 | 401 | `not_authenticated` | нет токена |
 | 401 | `token_invalid` | access истёк или невалиден (фронт делает refresh) |
@@ -78,7 +79,7 @@
 Заголовок `Idempotency-Key: <uuid v4>` поддерживается там, где указано «Idempotency». Ключ уникален в паре с эндпоинтом (один UUID на двух разных эндпоинтах конфликта не даёт). Повтор с тем же телом возвращает сохранённый ответ и заголовок `Idempotent-Replayed: true`. **Сохраняются только успешные (2xx) ответы:** после `400`/`403`/`409`/`5xx` ключ не занят, и исправленную форму можно отправить с тем же ключом. Фронт генерирует новый ключ после успешной отправки (и при открытии формы заново). Ключ живёт 24 часа. Подробнее — ARCHITECTURE §14.
 
 ### 0.6 Rate limits
-`POST /auth/login/`: 5/мин на IP и 10 **неудачных** попыток в час на email. `POST /auth/refresh/`: 30/мин на IP. `GET /users/{id}/avatar/` без авторизации: 120/мин на IP. Скачивание файлов: не больше 3 одновременных на пользователя. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`. IP — реальный адрес клиента (`X-Forwarded-For` от nginx, ARCHITECTURE §13).
+`POST /auth/login/`: 5/мин на IP и 10 **неудачных** попыток в час на пару email+IP и 50 в час на email в целом. `POST /auth/refresh/`: 30/мин на IP. `GET /users/{id}/avatar/` без авторизации: 120/мин на IP. Скачивание файлов: не больше 3 одновременных на пользователя. Остальные эндпоинты: 600/мин на пользователя. При превышении — `429 throttled`. IP — реальный адрес клиента (`X-Forwarded-For` от nginx, ARCHITECTURE §13).
 
 ### 0.7 Перечисления
 | Имя | Значения |
@@ -162,6 +163,7 @@ Auth: да (разрешён и при `must_change_password`).
   "role": { "code": "director", "name": "Директор" },
   "permissions": ["org.manage", "users.view", "users.manage", "departments.manage", "tasks.create", "tasks.manage", "documents.upload", "documents.manage_categories", "calendar.create_events", "calendar.org_events", "reports.view", "reports.export", "audit.view", "dashboard.org"],
   "role_rank": 80,
+  "scoped_permissions": [],
   "managed_department_ids": ["a1...", "b2...", "c3..."],
   "supervised_department_ids": [],
   "visible_department_ids": ["a1...", "b2...", "c3..."],
@@ -170,6 +172,8 @@ Auth: да (разрешён и при `must_change_password`).
   "organization": { "id": "o1...", "name": "ОсОО Пример", "timezone": "Asia/Bishkek", "working_days": [1,2,3,4,5], "workday_start": "09:00", "workday_end": "18:00" }
 }
 ```
+`scoped_permissions` — права из дополнительных ролей, выданных только на филиал или компанию (§5.8a). Они действуют лишь в модулях с областью по филиалам: справочник лиц, обучение, продажи, финансы. Пункты и кнопки этих модулей показываются, если право есть в `permissions` или в `scoped_permissions`; остальные модули смотрят только на `permissions`.
+
 Фронт по `permissions` и `managed_department_ids` показывает или скрывает пункты меню и кнопки. Селекты «Отдел» в фильтрах dashboard, отчётов и задач предлагают только `visible_department_ids`. `role_rank` нужен, чтобы не показывать действия над пользователями равного и старшего ранга (ARCHITECTURE §7.2). Это только UX: права всегда проверяет backend. При изменении прав приходит WS `me.changed` (§14) — фронт перезапрашивает `/auth/me/`.
 
 **Пока `must_change_password=true`** разрешены только: `POST /auth/refresh/`, `POST /auth/logout/`, `GET`/`PATCH /auth/me/`, `POST /auth/change-password/`, `POST /auth/ws-ticket/`, `GET /organization/`, `GET /health/`, `GET /users/{id}/avatar/`. Остальные — `403 password_change_required`. Фронт показывает экран смены пароля и другие запросы не отправляет.
@@ -345,7 +349,7 @@ Auth: perm `departments.manage`.
 
 ### 5.1 `GET /users/`
 Auth: perm `users.view`. Ответ — пагинированный список UserShort, дополненный полями `role` и `manager`.
-Фильтры: `department` (uuid, через запятую), `role` (RoleCode), `is_active` (по умолчанию `true`; `all` — все), `manager` (uuid). Поиск `search` — по ФИО, email, должности. Сортировка `ordering`: `last_name` (по умолчанию), `department`, `date_joined`.
+Фильтры: `department` (uuid, через запятую), `role` (RoleCode), `is_active` (по умолчанию `true`; `all` — все), `manager` (uuid), `company`, `branch` (uuid, через запятую). Поиск `search` — по ФИО, email, должности. Сортировка `ordering`: `last_name` (по умолчанию), `department`, `date_joined`.
 ```json
 // 200
 { "count": 50, "next": null, "previous": null, "results": [ { "id": "...", "full_name": "Иванов Иван", "email": "...", "avatar_url": null, "position": "Бухгалтер", "department": {...}, "is_active": true, "role": {"code": "employee", "name": "Сотрудник"}, "manager": null } ] }
@@ -367,6 +371,7 @@ Auth: perm `users.manage`.
 {
   "email": "new@corp.kg", "first_name": "Нурлан", "last_name": "Асанов", "middle_name": null,
   "position": "Юрист", "department_id": "c3...", "manager_id": null,
+  "company_id": null, "branch_id": null,
   "role": "employee", "supervised_department_ids": [],
   "phone": null, "hire_date": "2026-12-01",
   "password": "Temp-pass-123"
@@ -379,7 +384,7 @@ Auth: perm `users.manage`.
 Auth: perm `users.view` (себя может смотреть любой). Ответ — UserDetail.
 
 ### 5.4 `PATCH /users/{id}/`
-Auth: perm `users.manage` + правило рангов. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `manager_id`, `phone`, `hire_date`. Роль и область видимости здесь **не** меняются — для этого 5.8. Смена `department_id` у начальника отдела снимает `Department.head` (в ответе `warnings`) и сбрасывает кэш прав пользователя. Ответ `200` UserDetail (+ `warnings`, если есть). Ошибки: `400`, `403`, `404`, `409`.
+Auth: perm `users.manage` + правило рангов. Поля: `first_name`, `last_name`, `middle_name`, `email`, `position`, `department_id`, `company_id`, `branch_id`, `manager_id`, `phone`, `hire_date`. Филиал принадлежит компании: при одном `branch_id` компания берётся из филиала; несовпадающая пара — `400` (`details.branch_id`). `UserDetail` содержит `company` и `branch` (`{id, name}` или `null`). Роль и область видимости здесь **не** меняются — для этого 5.8. Смена `department_id` у начальника отдела снимает `Department.head` (в ответе `warnings`) и сбрасывает кэш прав пользователя. Ответ `200` UserDetail (+ `warnings`, если есть). Ошибки: `400`, `403`, `404`, `409`.
 
 ### 5.5 `POST /users/{id}/set-active/` — блокировка и активация
 Auth: perm `users.manage` + правило рангов.
@@ -409,6 +414,23 @@ Auth: perm `roles.manage`.
 // 200 — UserDetail
 ```
 Auth дополнительно: правило рангов для цели; назначаемая роль — строго ниже ранга актора (super_admin может назначить любую). Пишет аудит `user.role_changed` и `user.scope_changed` со старыми и новыми значениями (`target_user` = этот пользователь), сбрасывает кэш прав, отправляет пользователю WS `me.changed`. Если пользователь был `Department.head`, а новая роль не `department_head`, head снимается (`warnings`). Нельзя снять роль `super_admin` у последнего активного super_admin — `409 conflict`. Ошибки: `400`, `403`, `404`, `409`.
+
+### 5.7a Приглашение и сброс пароля по почте (CORE-07)
+- `POST /users/` без `password` — приглашение: человек получает ссылку и задаёт пароль сам. С `password` поведение прежнее (`must_change_password=true`).
+- `POST /users/{id}/invite/` — perm `users.manage` + ранги. Повторное письмо, `204`. `409 already_accepted`, если пароль уже установлен. В `UserDetail` есть `invite_pending`.
+- `POST /auth/password-reset/` — без входа, `{email}` → всегда `202`, даже если адреса нет. Не больше 3 писем на адрес в час.
+- `POST /auth/password-reset/confirm/` — без входа, `{uid, token, new_password}` → `204`, все сессии завершаются. `400 link_invalid` — ссылка использована или устарела.
+
+Ссылка: `{FRONTEND_URL}/set-password#uid=…&token=…`. Сброс действует 1 час, приглашение 3 дня; вход, смена email или деактивация делают ссылку недействительной.
+
+### 5.8a Дополнительные роли с областью (ADR-004)
+Основная роль пользователя остаётся в `User.role` (5.8). Дополнительная роль действует только в своей области: `organization`, `company`, `branch` или `department`.
+
+- `GET /users/{id}/assignments/` — список; доступен самому пользователю и `roles.manage`. Ответ: `[{ id, role: {code, name}, scope_type, scope_id, valid_from, valid_to, created_at }]`.
+- `POST /users/{id}/assignments/` — perm `roles.manage` (сейчас только `super_admin`) + правило рангов. Тело: `{ "role": "department_head", "scope_type": "department", "scope_id": "…", "valid_from": null, "valid_to": null }`; для `organization` `scope_id` не указывается. `201` — назначение. Ошибки: `400` (роль, область неактивна или не найдена, `valid_to` раньше `valid_from`, внешняя учётка), `403`, `404`, `409` (такое назначение уже есть).
+- `DELETE /users/{id}/assignments/{assignment_id}/` — `204`; `404`, если назначения нет.
+
+Действие в существующих модулях: область `organization` и `department` расширяет `managed`/`visible` отделы по роли (начальник, заместитель, наблюдатель) и добавляет разрешения роли. `branch` и `company` в существующих модулях **не действуют**: они читаются новыми модулями: доступ к эндпоинту проверяет `HasScopedPerm`, филиал записи — `AccessContext.has_perm_in(...)` и `branches_for(...)`. Такие права приходят в `me.scoped_permissions`. Ранг пользователя дополнительная роль не повышает. Аудит: `user.assignment_added`, `user.assignment_removed`; сбрасывается кэш прав, пользователю уходит WS `me.changed`. Просроченные и ещё не начавшиеся назначения игнорируются (кэш прав живёт до 5 минут).
 
 ### 5.9 *(удалён: `GET /users/{id}/access-history/` — используйте `GET /audit/?target_user=<id>`, §12.1)*
 История прав пользователя: `GET /audit/?target_user=<id>&action=user.role_changed,user.scope_changed,user.deactivated,user.activated,auth.password_reset_by_admin,document.access_changed,category.access_changed`. Доступна с `audit.view`, либо с `users.manage` (с правилом рангов) или `roles.manage` без `audit.view` (§12.1).
@@ -446,6 +468,85 @@ Auth: **нет** — исключение, чтобы `<img src>` работал
 
 ### 5.14 `DELETE /users/{id}/avatar/`
 Auth: сам пользователь или `users.manage` + правило рангов. `204`.
+
+---
+
+## 5b. Справочник лиц (Person)
+
+Один человек — одна запись. Учётная запись, сотрудник, студент и представитель ссылаются на неё. Записи с контактами; доступ к лицу не раскрывает его роли в других модулях.
+
+**Person**: `{ id, last_name, first_name, middle_name, full_name, birth_date, contacts: [{kind, value, is_primary}], merged_into_id, created_at }`. `kind`: `phone | email | telegram | whatsapp | address`. Контакты сравниваются в нормализованном виде (телефон — цифры в формате `996…`, email — нижний регистр).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/persons/` | `platform.identity.view` | список; `search` — по ФИО, контакту или телефону в любом написании; `ordering`: `last_name`, `created_at` |
+| POST | `/persons/` | `platform.identity.create` | создать; тело — поля Person без `id` + `force` |
+| GET | `/persons/lookup/` | `platform.identity.view` | возможные дубли: `phone`, `email`, `telegram` или `last_name`+`first_name`+`birth_date` |
+| GET | `/persons/{id}/` | `platform.identity.view` | карточка (объединённая отдаёт `merged_into_id`) |
+| PATCH | `/persons/{id}/` | `platform.identity.update` | изменить; `contacts` заменяет список целиком |
+| DELETE | `/persons/{id}/` | `platform.identity.archive` | в архив; `409`, если у лица есть учётка или связи |
+| POST | `/persons/{id}/merge/` | `platform.identity.update` | `{ "target_id": "…" }`: перенести ссылки и контакты на целевое лицо |
+
+`POST /persons/` без `force` отвечает `409 possible_duplicate` (`details.person_ids`), если совпал контакт либо ФИО вместе с датой рождения; повтор с `force: true` создаёт лицо. Слияние возвращает `409`, если у обоих лиц есть учётная запись одного типа. Аудит: `person.created`, `person.updated`, `person.archived`, `person.merged`. Модули регистрируют свои ссылки на Person в `directory.references`, и слияние переносит их все. Права по умолчанию: `director` — все; `super_admin`, `deputy_director` — просмотр; остальные роли появятся вместе со своими модулями.
+
+---
+
+## 5c. Обучение: студенты, курсы, группы, зачисления
+
+Видимость по филиалам (OQ-02): роль видит записи только тех филиалов, где у неё есть право; чужая запись — `404`, видимая без права на действие — `403`. `director` и `super_admin` — вся организация; `education_manager` и `operator` — филиал из профиля (дополнительные назначения расширяют область). Деньги — KGS, `Decimal` строкой.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/students/` | `education.students.view` | список; `search` (ФИО, телефон), `status`, `branch`, `group`, `ordering` (`name`, `created_at`) |
+| POST | `/students/` | `education.students.create` | `{branch_id, person_id}` или `{branch_id, person: {...}, force}`; `409 possible_duplicate`, `409 person_already_student` |
+| GET/PATCH/DELETE | `/students/{id}/` | view / update / archive | карточка с историей статусов и зачислениями; `PATCH`: `branch_id`, `source`, `note`; архив — `409`, если есть действующие зачисления |
+| POST | `/students/{id}/transition/` | `education.students.update` | `{status, reason}`; `409 invalid_transition` (`details.allowed`) |
+| GET/POST | `/courses/` | `education.courses.view` / `.manage` | каталог; `409` на дубль названия |
+| GET/PATCH/DELETE | `/courses/{id}/` | view / manage | архив — `409`, если есть группы в наборе или в обучении |
+| GET/POST | `/groups/` | `education.groups.view` / `.manage` | `taken`, `free`; фильтры `status`, `branch`, `course` |
+| GET/PATCH/DELETE | `/groups/{id}/` | view / manage | `capacity` не меньше числа студентов |
+| POST | `/groups/{id}/transition/` | `education.groups.manage` | `{status}`: `planned→active\|cancelled`, `active→finished\|cancelled`; `finished` закрывает зачисления; отмена со студентами — `409` |
+| GET | `/groups/{id}/students/` | `education.enrollments.view` | зачисления группы |
+| GET/POST | `/enrollments/` | `education.enrollments.view` / `.create` | `{student_id, group_id, start_date?, price?, note?}`; цена по умолчанию — из курса, другая цена требует `.manage` |
+| POST | `/enrollments/{id}/close/` | `education.enrollments.manage` | `{status: completed\|dropped}` |
+
+Статусы студента: `applicant→active`, `active→paused\|graduated\|expelled`, `paused→active`, `graduated\|expelled→archived`. `graduated` и `expelled` закрывают действующие зачисления (`completed` / `dropped`). Зачисление абитуриента делает его `active`. Ошибки зачисления: `409 group_full`, `group_closed`, `student_not_enrollable`, `already_enrolled`; студент и группа из разных филиалов — `400`. Места в группе считаются под блокировкой группы. Аудит: `student.*`, `course.*`, `group.*`, `enrollment.*`. Роли `education_manager` (ранг 30) и `operator` (ранг 15) добавлены в каталог.
+
+### 5c.1 Преподаватели, представители, аудитории, расписание, занятия, посещаемость, оценки
+
+Роли `teacher` (ранг 12) и `curator` (ранг 12) добавлены в каталог. **Преподаватель и куратор видят только свои группы**: преподавателя — группы, где у него есть занятия или правила расписания; куратора — группы с `curator_id`, равным ему (`PATCH /groups/{id}/ {curator_id}`). Чужая группа и всё, что к ней относится (студенты, зачисления, занятия, оценки), — `404`. Решение принимается по филиалу и праву, а не по основной роли: в филиале, где нет назначения с правом `education.scope.all_groups` (оно у director, deputy_director, education_manager, operator), видны только свои группы; дополнительные назначения с областью учитываются (преподаватель в А + менеджер в Б не открывают все группы А). Менеджер — тот, у кого есть `education.groups.manage` в филиале записи. Права из назначений с областью филиала считаются действующими для доступа к эндпоинтам (`education/permissions.py`). Новые типы уведомлений: `lesson_cancelled`, `lesson_rescheduled`, `lesson_substituted` (получатели с учётной записью сотрудника: преподаватель и куратор; студенты и представители получат их вместе с порталом).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET/POST | `/teachers/` | `education.teachers.view` / `.create` | `{person_id \| person+force, kind: staff\|contractor, qualification?, employee_id?}`; список с нагрузкой `held_lessons`, `held_hours` (из проведённых занятий; период `period_from`/`period_to`); `free_from`+`free_to` — свободные на промежуток (подбор замены); `search`, `kind`, `is_active`. `409 person_already_teacher`, `409 employee_already_teacher`; внешний (`contractor`) — только учётка с ролью `teacher` (`400`) |
+| GET/PATCH/DELETE | `/teachers/{id}/` | view / update / archive | преподаватель видит и правит (только `qualification`) лишь свой профиль; архив — `409`, если есть расписание или будущие занятия |
+| GET/POST | `/guardians/` | `education.guardians.view` / `.create` | `{person_id \| person+force}`; `student` — фильтр; `409 person_already_guardian` |
+| GET/DELETE | `/guardians/{id}/` | view / archive | карточка со связями; архив — `409`, пока есть действующие связи |
+| GET/POST | `/guardian-links/` | view / create | `{guardian_id, student_id, relation: mother\|father\|guardian\|other, is_primary?, can_pay?, can_view_grades?, consent_document_id?}`; первая связь студента — основная, назначение другой основной переносит флаг; `409 link_exists` |
+| GET/PATCH/DELETE | `/guardian-links/{id}/` | view / update / archive | `DELETE` отзывает связь (`revoked_at`): доступ закрывается сразу |
+| GET/POST | `/rooms/` | `education.classrooms.view` / `.create` | `{branch_id, name, kind, capacity, equipment}`; фильтры `branch`, `kind`, `is_active`, `capacity_min`, `free_from`+`free_to` (свободные аудитории) |
+| GET/PATCH/DELETE | `/rooms/{id}/` | view / update / archive | архив — `409`, если аудитория в расписании или будущих занятиях |
+| GET/POST | `/lesson-schedules/` | `education.schedules.view` / `.create` | `{group_id, weekday 0-6, start_time, end_time, teacher_id, room_id?, valid_from?, valid_to?}`; `409 teacher_busy \| room_busy \| group_busy` (пересечение с другим правилом по дню, времени и сроку) |
+| GET/PATCH/DELETE | `/lesson-schedules/{id}/` | view / update / archive | изменение правила не переписывает уже созданные занятия |
+| POST | `/groups/{id}/lessons/generate/` | `education.schedules.create` | `{date_from?, date_to?}` → `{created, skipped_holidays, conflicts: [{date, schedule_id, code}], date_from, date_to}`; праздники организации пропускаются; повтор идемпотентен, занятия любого статуса не пересоздаются; занятые даты попадают в `conflicts`, остальные создаются |
+| GET/POST | `/lessons/` | `education.lessons.view` / `.create` | `{group_id, teacher_id, starts_at, ends_at, room_id?, topic?}`; фильтры `group`, `teacher`, `room`, `branch`, `status`, `date_from`, `date_to` |
+| GET/PATCH/DELETE | `/lessons/{id}/` | view / update / archive | `PATCH`: `topic` (преподаватель занятия или менеджер), `room_id`, `teacher_id` — только менеджер; смена преподавателя — замена (`substitute_for` хранит исходного); архив — только запланированное занятие без отметок |
+| POST | `/lessons/{id}/hold/` | `education.lessons.update` | `{topic?}`: провести; тема обязательна; будущее занятие — `409 invalid_state` |
+| POST | `/lessons/{id}/cancel/` | `education.lessons.update` | `{reason}` |
+| POST | `/lessons/{id}/reschedule/` | `education.lessons.update` | `{starts_at, ends_at, room_id?, teacher_id?, reason?}`: старое → `rescheduled`, возвращается новое занятие (`rescheduled_from_id`) |
+| GET/PUT | `/lessons/{id}/attendance/` | `education.attendance.view` / `.update` | `PUT {records: [{enrollment_id, status: present\|late\|absent\|excused, note?}]}` — до 200 студентов одним запросом; `GET` — ведомость всех зачисленных на дату занятия |
+| GET/POST | `/lesson-attendance/` | `education.attendance.view` / `.create` | список (`lesson`, `group`, `student`, `status`); `POST {lesson_id, enrollment_id, status, note?}` |
+| GET/PATCH | `/lesson-attendance/{id}/` | view / update | |
+| GET | `/groups/{id}/attendance-summary/` | `education.attendance.view` | по студентам: `present`, `late`, `absent`, `excused`, `percent` = (present+late) / (present+late+absent) |
+| GET/POST | `/assessments/` | `education.grades.view` / `.create` | минимальная контрольная точка: `{group_id, title, kind, max_score, weight, held_at?}` (полное управление — EDU-12) |
+| GET/PATCH/DELETE | `/assessments/{id}/` | view / update | `DELETE` — только без оценок (менеджер) |
+| POST | `/assessments/{id}/publish/` | `education.grades.update` | публикация результатов |
+| GET/PUT | `/assessments/{id}/grades/` | view / update | `PUT {grades: [{enrollment_id, score?, mark?, comment?, lock_version?, reason?}]}` — всё или ничего |
+| GET/POST | `/grades/` | view / create | `POST {assessment_id, enrollment_id, score?, mark?}`; `409 grade_exists` |
+| GET/PATCH | `/grades/{id}/` | view / update | `PATCH {score?, mark?, comment?, lock_version, reason?}` |
+| GET | `/grades/{id}/history/` | `education.grades.view` | неизменяемая история `[{old_score, new_score, old_mark, new_mark, reason, changed_by_id, created_at}]` |
+
+Правила. Пересечения по времени преподавателя, аудитории и группы дают `409 teacher_busy` / `room_busy` / `group_busy`; от гонок защищают ограничения исключения PostgreSQL (`btree_gist`) на занятия в статусах `planned`/`held`. Проведённым занятие можно отметить только после начала; преподаватель правит своё занятие и посещаемость в течение 48 часов после окончания, позже — менеджер (`403`). Посещаемость отмечается по зачислениям, действовавшим на дату занятия (иначе `400`), отменённое и будущее занятие — `409 invalid_state`. Существующую оценку меняют только с актуальным `lock_version` (`409 version_conflict`, `details.lock_version`); в опубликованной контрольной точке любое изменение и новая оценка требуют `reason`; каждое изменение пишет `GradeHistory` (триггер PostgreSQL запрещает правку и удаление) и аудит. Аудит: `teacher.*`, `guardian.*`, `guardian_link.*`, `room.*`, `lesson_schedule.*`, `lesson.*`, `lesson_attendance.*`, `assessment.*`, `grade.*`.
 
 ---
 
@@ -1093,7 +1194,7 @@ Auth: да. Параметры: `q` (не короче 2 символов, ин�
 Группа `users` возвращается только при наличии `users.view` (иначе `null`). `total` — сколько всего найдено в группе; ссылка «Показать все» ведёт на `/tasks/all?search=`, `/documents?search=`, `/employees?search=`. Поиск задач работает как `search` в 6.1 (в том числе `T-42` и число — по `number`).
 
 ### 13.2 `GET /health/`
-Auth: нет. `200` → `{ "status": "ok", "db": "ok", "redis": "ok" }`. Если что-то недоступно — `503` с `"status": "degraded"` и `"error"` по сломанному компоненту. Используется в healthcheck и nginx.
+Auth: нет. `200` → `{ "status": "ok", "db": "ok", "redis": "ok", "outbox": "ok", "outbox_stuck": 0 }`. Если недоступны БД или Redis — `503` с `"status": "degraded"` и `"db"`/`"redis": "error"`; текст ошибки наружу не отдаётся (только в логах). `outbox` — состояние очереди событий: `"ok"`, `"stuck"` (есть застрявшие или исчерпавшие повторы события, `outbox_stuck` — их число; статус остаётся `200`) или `"error"` (счётчик не получен). Используется в healthcheck, nginx и внешнем uptime-мониторе.
 
 ---
 
@@ -1233,3 +1334,352 @@ WebSocket: `/ws/notifications/` (§14).
 
 **Удалены в раунде 1 (16):** `GET /permissions/` → 3.1; `DELETE /organization/holidays/{id}/` и `POST /organization/holidays/` → `PUT` 2.4; `POST /users/{id}/deactivate/` и `/activate/` → `set-active` 5.5; `GET /users/{id}/access-history/` → `/audit/?target_user=`; `GET /reports/employees/{id}/` → 5.10; `PATCH /tasks/{id}/comments/{cid}/` → вне MVP; `GET /tasks/{id}/attachments/` → `TaskDetail.attachments`; `GET /documents/{id}/versions/` → `DocumentDetail.versions`; `GET /documents/{id}/preview/` → 8.8 `inline=true`; `POST /documents/{id}/unarchive/` → 8.12; `GET /documents/{id}/history/` → `/audit/?object_type=document&object_id=`; `GET /notifications/unread-count/` → 10.1; `POST /notifications/{id}/read/` и `/read-all/` → 10.3.
 **Добавлены (4):** `GET /users/lookup/` (5.1a), `PUT /organization/holidays/` (2.4), `POST /users/{id}/set-active/` (5.5), `POST /notifications/read/` (10.3).
+
+## 16. Рабочее время (фаза 1, WORKFORCE.md §2–§3)
+
+**Ограничение размера списков.** Списки этого раздела не пагинируются и ограничены: смены 3000, отметки 1000, назначения и табель 500, остатки отпусков 500, обмены/сверхурочные/отсутствия 300. При обрезании ответ содержит заголовок `X-Truncated: <лимит>` (у `GET /timesheet/` ещё и `"truncated": true`), фронт показывает предупреждение. Экспорт смен (больше 5000) и табеля не обрезается, а отвечает `400`.
+
+Общие правила (§0) действуют без изменений: UUID, UTC ISO 8601 с `Z`, ошибки `{"error": {code, message, details}}`, невидимое → 404, видимое без права → 403. Даты (`date`) — `ГГГГ-ММ-ДД` в поясе организации, месяц — `ГГГГ-ММ`. Списки этого раздела **не пагинируются** (ограничены периодом и лимитом в ответе). Новые коды ошибок: `409 period_closed` (месяц табеля закрыт), `409 shift_exists`, `409 assignment_overlap`, `409 swap_pending`, `409 duplicate_mark`, `409 shift_cancelled`, `409 invalid_state`.
+
+Новые `PermissionCode`: `companies.manage`, `checkpoints.manage`, `schedules.manage`, `timesheet.view`, `timesheet.manage`, `overtime.approve` (матрица — WORKFORCE §3.4). Новые `NotificationType`: `shift_assigned`, `shift_changed`, `swap_requested`, `swap_peer_accepted`, `swap_decided`, `overtime_requested`, `overtime_decided`, `attendance_missing`. Новые `AuditObjectType`: `company`, `branch`, `checkpoint`, `schedule`, `shift`, `attendance`, `timesheet`, `overtime`, `swap`.
+
+### 16.1 Компании и филиалы
+```ts
+Company { id; name; legal_name: string; inn: string /* "" или 14 цифр */; is_active; branches_count: number; created_at }
+Branch  { id; name; address: string; timezone: string|null; is_active; company: {id, name}; employees_count: number|null; created_at }
+BranchShort { id; name }
+```
+| Метод | Путь | Права | Тело / параметры → ответ |
+|---|---|---|---|
+| GET | /companies/ | любой | `?is_active` → `Company[]` |
+| POST | /companies/ | `companies.manage` | `{name, legal_name?, inn?, is_active?}` → 201 `Company`; ИНН уникален → 400 `inn` |
+| PATCH | /companies/{id}/ | `companies.manage` | частично → `Company` |
+| GET | /branches/ | любой | `?is_active&company` → `Branch[]` |
+| POST | /branches/ | `companies.manage` | `{company_id, name, address?, timezone?}` → 201 `Branch`; неизвестный пояс → 400 `timezone` |
+| PATCH | /branches/{id}/ | `companies.manage` | частично → `Branch` |
+
+`UserDetail`/профиль получат `company` и `branch` в фазе 2 (Персонал); в фазе 1 они заполняются через seed и admin.
+
+### 16.2 Точки отметки и QR
+```ts
+Checkpoint { id; name; branch: BranchShort; latitude: number|null; longitude: number|null; radius_m: number; is_active; created_at }
+Kiosk { id; name; last_seen_at: string|null; created_at }
+KioskQr { checkpoint: { id; name }; path: string /* "/checkin?c=<id>&t=<token>" */; expires_in: number /*сек*/; server_time }
+```
+| Метод | Путь | Права | Ответ |
+|---|---|---|---|
+| GET | /checkpoints/ | `checkpoints.manage` | `?is_active&branch` → `Checkpoint[]` |
+| POST | /checkpoints/ | `checkpoints.manage` | `{branch_id, name, latitude?, longitude?, radius_m? (20–5000)}` → 201 |
+| PATCH | /checkpoints/{id}/ | `checkpoints.manage` | → `Checkpoint` |
+| POST | /checkpoints/{id}/rotate-secret/ | `checkpoints.manage` | → `Checkpoint` (все ранее показанные QR перестают работать) |
+| GET | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | действующие экраны точки → `Kiosk[]` |
+| POST | /checkpoints/{id}/kiosks/ | `checkpoints.manage` | `{name}` → 201 `Kiosk & { key }`. `key` отдаётся один раз, хранится только хеш. Не больше 10 экранов на точку, иначе 409 |
+| DELETE | /checkpoints/{id}/kiosks/{kiosk_id}/ | `checkpoints.manage` | отключить экран → 204 |
+| GET | /kiosk/qr/ | заголовок `Authorization: Kiosk <key>` | → `KioskQr`. Единственный способ получить QR: учётные записи сюда не подходят (401 `kiosk_invalid`). Экран запрашивает заново каждые 25 с; токен действует ~60 с. Точка отключена → 400 |
+
+### 16.3 Графики работы
+```ts
+WorkSchedule { id; name; kind: "weekly"|"cycle"; weekdays: number[] /*ISO 1–7*/; cycle_pattern: boolean[]; start_time: "HH:MM"; end_time: "HH:MM"; overnight: boolean; break_minutes; grace_minutes; is_active; assignments_count: number|null; created_at }
+ScheduleAssignment { id; user: UserShort; schedule: {id, name}; branch: BranchShort|null; valid_from: date; valid_to: date|null; cycle_anchor: date }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /schedules/ | любой | `?is_active` |
+| POST | /schedules/ | `schedules.manage` | `{name, kind, weekdays? , cycle_pattern?, start_time, end_time, break_minutes? (0–240, def 60), grace_minutes? (0–60, def 5)}`; weekly без дней / cycle пустой или > 28 → 400 |
+| GET / PATCH | /schedules/{id}/ | любой / `schedules.manage` | |
+| GET | /schedule-assignments/ | любой (видит своё + область `schedules.manage`) | `?user&department&branch&schedule&current=true` |
+| POST | /schedule-assignments/ | `schedules.manage` над пользователем | `{user_id, schedule_id, branch_id?, valid_from, valid_to?, cycle_anchor?}` → 201; пересечение периодов → 409 `assignment_overlap` |
+| PATCH | /schedule-assignments/{id}/ | `schedules.manage` | `{valid_to}` — завершить. `valid_to < valid_from` → назначение удаляется, ответ 204 |
+
+### 16.4 Смены
+```ts
+Shift { id; user: UserShort; branch: BranchShort|null; date; start_at; end_at; break_minutes; grace_minutes; status: "planned"|"cancelled"; source: "schedule"|"manual"|"swap"; schedule: {id,name}|null; note; can_edit: boolean }
+ShiftBrief { id; date; start_at; end_at; status }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shifts/ | любой | **обязательно** `start`, `end` (≤ 62 дня); `user` (uuid, csv, `me`), `department`, `branch`, `include_cancelled`. Видны свои, коллег своего отдела (командный график, нужен для обмена) и область `schedules.manage` / `timesheet.view` |
+| POST | /shifts/ | `schedules.manage` над пользователем | `{user_id, date, start_at, end_at, branch_id?, break_minutes?, grace_minutes?, note?}`; длительность ≤ 24 ч; плановая смена в этот день уже есть → 409 `shift_exists`. Уведомление `shift_assigned` |
+| GET / PATCH | /shifts/{id}/ | видимость / `schedules.manage` | PATCH без `user_id` |
+| POST | /shifts/{id}/cancel/ | `schedules.manage` | `{reason?}`; есть открытый обмен → 409 `swap_pending` |
+| POST | /shifts/generate/ | `schedules.manage` | `{start, end (≤ 62 дня), user_ids?, department_id?}` → `{created, skipped}`. Существующие смены (в т.ч. отменённые) не трогает; weekly-графики пропускают праздники |
+
+### 16.5 Отметки
+```ts
+AttendanceMark { id; kind: "in"|"out"; at; method: "qr"|"telegram"|"manual"; checkpoint: {id,name}|null; created_by: UserShort|null; note }
+TodayStatus { date /*рабочие сутки*/; shift: Shift|null; marks: AttendanceMark[]; next_kind: "in"|"out"; day: TimesheetDayCell|null }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| POST | /attendance/scan/ | любой; throttle 10/мин | `{checkpoint_id, token}` → 201 `{mark, today: TodayStatus}`. Тип отметки определяет сервер. Устаревший токен → 400 `details.token`; повтор < 60 с → 409 `duplicate_mark`; закрытый месяц → 409 `period_closed` |
+| GET | /attendance/today/ | любой | → `TodayStatus` (для «Мой график» и страницы `/checkin`) |
+| POST | /attendance/manual/ | `timesheet.manage` над пользователем, **не над собой** | `{user_id, kind, at, note}` → 201; будущее время → 400 |
+| GET | /attendance/marks/ | своё + область `timesheet.view` | `start`, `end` (≤ 31 день), `user`, `department`, `branch` → `(AttendanceMark & {user})[]` |
+
+Отметки неизменяемы. Ошибочную отметку исправляют корректировкой дня (§16.6).
+
+### 16.6 Табель
+```ts
+DayStatus = "scheduled"|"present"|"late"|"absent"|"day_off"|"holiday"|"incomplete"|"sick"|"vacation"|"excused"|"unpaid"|"trip"
+TimesheetDayCell { date; status: DayStatus; planned_minutes; worked_minutes; late_minutes; early_leave_minutes; overtime_minutes /*одобренные*/; actual_overtime_minutes /*подсказка*/; first_in|null; last_out|null; is_adjusted; adjust_reason }
+Timesheet { month: "YYYY-MM"; dates: date[]; holidays: date[]; period: {status: "open"|"closed"; closed_at|null; closed_by: UserShort|null}; can_close: boolean;
+            rows: { user: UserShort; days: Record<date, TimesheetDayCell> /*нет ключа = пустой день*/; can_adjust: boolean;
+                    totals: {planned_minutes, worked_minutes, late_minutes, overtime_minutes, days_present, days_late, days_absent} }[] }
+TimesheetDayDetail { user; date; day: TimesheetDayCell|null; adjusted_by|null; adjusted_at|null; shift: Shift|null; marks: AttendanceMark[]; overtime: OvertimeRequest[]; period_closed; can_adjust }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /timesheet/ | своё + область `timesheet.view`/`timesheet.manage` | `?month&department&branch&user` → `Timesheet` (до 500 строк) |
+| GET | /timesheet/{user_id}/{date}/ | видимость | → `TimesheetDayDetail` |
+| PATCH | /timesheet/{user_id}/{date}/ | `timesheet.manage`, не над собой | `{status?, worked_minutes?, late_minutes?, early_leave_minutes?, reason}` (reason обязателен) или `{reset: true}` (вернуть авторасчёт) → `{date, day}` |
+| POST | /timesheet/recompute/ | `timesheet.manage` | `{month, user_ids?}` → `{recomputed_days}` |
+| GET | /timesheet/periods/ | любой | `?year` → `{month, status, closed_at, closed_by}[]` |
+| POST | /timesheet/periods/{YYYY-MM}/close/ · /reopen/ | `timesheet.manage` **и** орг-роль (director) | Закрытие делает финальный пересчёт. В закрытом месяце все мутации смен, отметок, корректировок, сверхурочных и обменов → 409 `period_closed` |
+
+### 16.7 Сверхурочные
+```ts
+OvertimeRequest { id; user: UserShort; date; minutes; reason; status: "pending"|"approved"|"rejected"|"cancelled"; decided_by|null; decided_at|null; decision_comment; created_at; can_decide; can_cancel }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /overtime/ | `scope=mine` (по умолчанию) — любой; `scope=approvals` — `overtime.approve` | `&status&user&department` |
+| POST | /overtime/ | любой (для себя) | `{date, minutes (15–720), reason}` → 201; уведомляет руководителя |
+| POST | /overtime/{id}/decide/ | `overtime.approve` над автором, не свою | `{approve, comment?}`; уже решено → 409 `invalid_state`. Одобренные минуты попадают в `overtime_minutes` дня |
+| POST | /overtime/{id}/cancel/ | автор, пока `pending` | |
+
+### 16.8 Обмен сменами
+```ts
+ShiftSwap { id; requester: UserShort; requester_shift: ShiftBrief; target_user: UserShort; target_shift: ShiftBrief|null /* null = отдать смену */;
+            status: "pending_peer"|"pending_manager"|"approved"|"rejected"|"cancelled"; comment; manager: UserShort|null; decision_comment; created_at; can_respond; can_decide; can_cancel }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shift-swaps/ | `scope=mine` — свои (как автор или адресат); `scope=approvals` — `overtime.approve` | `&status` |
+| POST | /shift-swaps/ | любой | `{requester_shift_id, target_user_id, target_shift_id?, comment?}`; только будущие плановые смены своих владельцев → иначе 400; по смене уже есть открытая заявка → 409 `swap_pending` |
+| POST | /shift-swaps/{id}/respond/ | адресат, статус `pending_peer` | `{accept}` → `pending_manager` или `rejected` |
+| POST | /shift-swaps/{id}/decide/ | `overtime.approve` над **обоими** участниками, не участник | `{approve, comment?}`. При одобрении смены меняют владельцев атомарно, `source=swap`, табель пересчитывается |
+| POST | /shift-swaps/{id}/cancel/ | автор, пока заявка открыта | |
+
+### 16.9 Импорт и экспорт Excel
+Бинарные ответы — `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment`, `Cache-Control: private, no-store`; ошибки — JSON (§0.2).
+
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /shifts/export/ | любой (видимость как у `GET /shifts/`) | `start, end` (обязательны, ≤ 62 дня), `department, branch, user`. Лист «Смены» (строка на смену: Email, Сотрудник, Отдел, Дата, Начало, Конец, Перерыв, Филиал, Примечание, Источник) — формат совместим с импортом; лист «Сетка» (сотрудники × дни). Аудит `shift.exported` |
+| GET | /shifts/import/template/ | `schedules.manage` | Шаблон: лист «Смены» с заголовками и примером, лист «Как заполнять» |
+| POST | /shifts/import/ | `schedules.manage` | multipart `file` (.xlsx, ≤ 5 МБ, ≤ 3000 строк), `dry_run` (по умолчанию `true`). → `ShiftImportResult` |
+| GET | /timesheet/export/ | как `GET /timesheet/` | `month, department, branch`. Сетка сотрудники × дни (код статуса + часы), итоги, легенда. Аудит `timesheet.exported` |
+
+```ts
+ShiftImportResult { dry_run: boolean; applied: boolean; total; created; updated; unchanged;
+                    errors: { row: number /* номер строки в Excel */; field: ""|"email"|"date"|"start"|"end"|"break"|"branch"|"note"; message: string }[] /* ≤ 200 */ }
+```
+- Колонки ищутся по заголовку (без учёта регистра): обязательные `Email, Дата, Начало, Конец`; `Перерыв` (мин, пусто = 0), `Филиал` (название; пусто = филиал сотрудника), `Примечание`. «Сотрудник» и «Отдел» игнорируются.
+- Дата — ячейка-дата, `ДД.ММ.ГГГГ` или `ГГГГ-ММ-ДД`; время — `ЧЧ:ММ` или ячейка-время; конец ≤ начала — ночная смена. Время в поясе филиала, иначе организации.
+- Есть плановая смена на (сотрудник, дата) — она изменяется (`updated`), иначе создаётся (`created`); совпадает полностью — `unchanged`.
+- **Всё или ничего:** строки проходят через `services.create_shift/update_shift` (права на сотрудника, закрытый период, длина смены); при любой ошибке транзакция откатывается и `applied=false`. `dry_run=true` проходит тот же путь и всегда откатывается. Ошибки файла (нет файла, не .xlsx, битый, нет обязательных колонок, пустой, > лимитов) — 400 `validation_error` с `details.file`.
+- При применении — одно уведомление `shift_assigned` на сотрудника («Ваш график обновлён», `payload.date`), а не на каждую смену; аудит `shift.imported` + `shift.created/updated` по строкам.
+
+Новые AuditAction: `shift.imported`, `shift.exported`, `timesheet.exported`.
+
+### 16.10 Заявки на отсутствие и остатки отпуска
+```ts
+AbsenceKind = "vacation" /*отпуск, списывает остаток*/|"sick"|"day_off" /*отгул*/|"unpaid" /*без содержания*/|"trip" /*командировка*/
+AbsenceRequest { id; user: UserShort; kind: AbsenceKind; start_date; end_date; days; comment; status: "pending"|"approved"|"rejected"|"cancelled";
+                 created_by: UserShort|null /*оформил руководитель*/; decided_by|null; decided_at|null; decision_comment; created_at; can_decide; can_cancel }
+VacationBalance { year; entitled_days; is_default /*нет записи - 28 дней*/; used_days /*одобрено*/; pending_days; remaining_days /*entitled - used*/ }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /absences/ | `scope=mine` (по умолчанию) — любой; `scope=approvals` — `absences.approve` (сотрудники области, без себя) | `&status&kind&from&to` (пересечение с периодом) `&user&department&branch`, до 300 |
+| POST | /absences/ | любой — за себя (`pending`, уведомление `absence_requested` руководителю); с `user_id` — `absences.approve` над сотрудником (сразу `approved`, аудит `absence.created`) | `{kind, start_date, end_date, comment?, user_id?}` → 201 |
+| POST | /absences/{id}/decide/ | `absences.approve` над автором, не свою | `{approve, comment?}`; при отказе `comment` обязателен. Уже решено → 409 `invalid_state`. При одобрении проверки повторяются |
+| POST | /absences/{id}/cancel/ | автор — `pending` или `approved` до даты начала; руководитель — `approved` (`comment` обязателен) | `{comment?}`; закрытая заявка → 409 `invalid_state` |
+| GET | /absences/balance/ | своё; чужое — `absences.approve` | `?year&user` → `VacationBalance` |
+| GET | /absences/balances/ | `absences.approve` | `?year&department&branch` → `(VacationBalance & {user})[]` по активным сотрудникам области |
+| PUT | /absences/balances/{user_id}/{year}/ | `absences.approve` над сотрудником, не над собой | `{entitled_days: 0–366}` → `VacationBalance`; аудит `absence.balance_updated` |
+
+- `days`: календарные дни периода; для `vacation` праздники (`/organization/holidays/`) не считаются. Отпуск относится к году даты начала.
+- Проверки: `end_date ≥ start_date`, не больше 120 дней, начало не дальше года вперёд, месяцы периода открыты (иначе 409 `period_closed`), нет пересечения с другой открытой заявкой (409 `absence_overlap`), для отпуска `days ≤ remaining - pending` (иначе 400 `details.end_date`).
+- Одобренная заявка задаёт статус дней табеля: vacation→`vacation`, sick→`sick`, day_off→`excused`, unpaid→`unpaid`, trip→`trip` (праздник внутри отпуска остаётся `holiday`). Ручные корректировки не перезаписываются. Отмена одобренной заявки пересчитывает дни.
+- В дни одобренного отсутствия генерация смен по графику пропускает сотрудника, напоминание `attendance_missing` не отправляется.
+- Уведомления: `absence_requested` (руководителям), `absence_decided`, `absence_cancelled` (`payload.absence_id`, `status`, `approver: true` — для руководителя). Разрешение `absences.approve` по умолчанию: director, deputy_director, department_head.
+
+Новые AuditAction: `absence.created`, `absence.decided`, `absence.cancelled`, `absence.balance_updated`; AuditObjectType `absence`.
+
+Итого раздел 16 добавляет **54** REST-эндпоинта (всего 133).
+
+---
+
+## 17. Согласования (CORE-04, движок `apps/workflow`)
+
+Единый список «Мои согласования» поверх всех процессов. Идентификатор в путях — `step_id` (шаг экземпляра). Описания процессов лежат в репозитории (`backend/apps/workflow/specs/*.json`) и версионируются; API для их правки нет. Запуск и отзыв процесса — вызовы сервисов домена, а не эндпоинты.
+
+```ts
+ApprovalItem { id /*step_id*/; instance_id; code; title; object_type; object_id; department_id|null; step_key;
+               step_status: "waiting"|"pending"|"approved"|"rejected"|"returned"|"skipped";
+               instance_status: "running"|"approved"|"rejected"|"returned"|"cancelled"|"failed";
+               initiator: UserShort; due_at|null; is_overdue; created_at; my_decision: "approved"|"rejected"|"returned"|null; my_decided_at|null }
+ApprovalCard = ApprovalItem & { context: object; failure_reason|null; finished_at|null; permissions: { can_decide };
+               steps: { id; key; status; mode: "any"|"all"; due_at|null; escalated_at|null; decided_at|null;
+                        assignees: { user: UserShort; decision|null; comment|null; decided_at|null; is_escalation }[] }[];
+               history: { id; event; step_id|null; actor: UserShort|null; data: object; created_at }[] }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET | /approvals/ | `management.approvals.view` | `?tab=pending` (по умолчанию: ждут моего решения, по сроку) \| `decided` (мои решения, новые первыми); пагинация → `ApprovalItem[]` |
+| GET | /approvals/{step_id}/ | `management.approvals.view`; видят инициатор, согласующие и руководители области (`has_perm_in` + область видимости); остальным 404 | → `ApprovalCard` |
+| POST | /approvals/{step_id}/decide/ | `management.approvals.approve` в области экземпляра; `Idempotency-Key` необязателен | `{decision: "approve"\|"reject"\|"return", comment?}`; для `reject`/`return` комментарий обязателен → `ApprovalCard` |
+
+Ошибки `decide`: чужое/невидимое — 404; инициатор (`Нельзя согласовывать своё.`), не назначенный на шаг или без права в области — 403; повторное решение или закрытый шаг — 409 `invalid_state`; валидация — 400 (`details.comment`, `details.decision`). Тот же `Idempotency-Key` с тем же телом воспроизводит ответ (`Idempotent-Replayed: true`).
+
+Правила: инициатор исключается из согласующих; `department_manager` при пустом уровне переходит к следующему (head → head-ы отдела → замы → директора); нет ни одного согласующего — экземпляр `failed`, уведомление директорам и администраторам. Режим шага `any` (хватает одного) или `all`. Срок шага — `due_hours` от активации: напоминание за 25% срока, после срока `approval_overdue` и однократная эскалация (`escalate_to` добавляет согласующих с `is_escalation`, решение любого из них закрывает шаг). `return` завершает экземпляр статусом `returned`: домен отправляет объект заново.
+
+Права: `management.approvals.view` (все штатные роли, кроме observer), `management.approvals.approve` (director, deputy_director, department_head), `management.approvals.update` (super_admin, director: отзыв чужих экземпляров). Уведомления: `approval_requested`, `approval_decided`, `approval_overdue`, `approval_escalated` (`payload`: `instance_id`, `step_id`, `code`, `object_type`, `object_id`, `status`). Новые AuditAction: `workflow.started`, `workflow.decided`, `workflow.finished`, `workflow.cancelled`, `workflow.escalated`, `workflow.failed`; AuditObjectType `workflow`. События outbox: `workflow.instance.{approved,rejected,returned,cancelled,failed}`.
+
+Итого раздел 17 добавляет **3** REST-эндпоинта.
+
+---
+
+## 18. Финансы (FIN-04..07, EDU-17; `apps/finance`)
+
+Деньги — только строки с двумя знаками (`"1500.50"`), валюта KGS (`currency`). Лишние знаки, `0`, отрицательные суммы, `NaN` → 400 (`details.<поле>`). Область — по филиалу записи (`branch_id`); запись без филиала (уровень компании) видна только тем, у кого право действует на всю организацию. Невидимое → 404, видимое без права на действие → 403. Роли `accountant` (бухгалтер) и `chief_accountant` (главный бухгалтер) добавлены в каталог; область «вся организация/компания» выдаётся назначением роли (`RoleAssignment`), без него действует только филиал профиля.
+
+```ts
+FinAccount { id; company_id; branch_id|null; kind: "bank"|"cash"|"wallet"; name; currency: "KGS"; number|null; opening_balance; balance /*вычисляется*/; is_active; created_at }
+FinCategory { id; code; title; direction: "income"|"expense"; parent_id|null; is_active }
+Transaction { id; company_id; branch_id|null; account_id; direction: "in"|"out"; amount; currency; occurred_on; category_id|null; payment_id|null;
+              status: "draft"|"posted"|"reversed"; reversal_of_id|null; transfer_group|null; description; posted_at|null; created_at }
+Invoice { id; number|null /*после выставления*/; company_id; branch_id|null; direction: "outgoing"|"incoming"; person_id|null; party_name|null; student_id|null;
+          issued_on|null; due_on; total; paid_total; balance_due; status: "draft"|"issued"|"partially_paid"|"paid"|"overdue"|"void"; created_at;
+          /*в карточке*/ void_reason|null; lines: { id; title; quantity; unit_price; discount; amount; category_id|null; enrollment_id|null }[] }
+Payment { id; number; company_id; branch_id|null; account_id; payer_id|null; payer_name|null; direction: "incoming"|"outgoing"; method: "cash"|"card"|"bank"|"qr"|"other";
+          amount; allocated; unallocated; paid_at; external_ref|null; status: "pending"|"posted"|"cancelled"|"reversed"; posted_at|null; created_at;
+          /*в карточке*/ comment|null; allocations: { invoice_id; amount; reversed_at|null }[] }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET/POST | /fin-accounts/ | `finance.accounts.view` / `.create` | `?company&branch&kind&is_active`; POST `{company_id, branch_id?, kind, name, number?, opening_balance?}` |
+| GET/PATCH/DELETE | /fin-accounts/{id}/ | `.view` / `.update` / `.archive` | PATCH `{name?, number?, is_active?, opening_balance?}` (остаток на начало — пока нет операций); DELETE — 409 `account_has_operations`, если есть операции или платежи |
+| GET/POST | /fin-categories/ | `finance.transactions.view` / `.create` | `?direction`; право в любой области |
+| GET/PATCH/DELETE | /fin-categories/{id}/ | `.view` / `.update` / `.approve` | DELETE — 409 `category_in_use` |
+| GET/POST | /transactions/ | `finance.transactions.view` / `.create` | `?account&status&direction&category&date_from&date_to&ordering`; POST — черновик `{account_id, direction, amount, occurred_on, category_id?, description?}` |
+| GET/PATCH | /transactions/{id}/ | `.view` / `.update` | PATCH только черновика, иначе 409 `immutable_record` |
+| POST | /transactions/{id}/post/ | `finance.transactions.approve` | повтор → 409 `invalid_state` |
+| POST | /transactions/{id}/reverse/ | `finance.transactions.approve` | `{reason}` → `201` Transaction-сторно (обратное направление, `status=posted`), исходная → `reversed`; повтор → 409 `already_reversed`; операцию, созданную платежом, сторнируют через платёж (409 `payment_linked`); сторно перевода сторнирует обе ноги |
+| POST | /transactions/transfer/ | `finance.transactions.approve` в обоих филиалах | `{from_account_id, to_account_id, amount, occurred_on, description?}` → `201` две проведённые проводки с общим `transfer_group` |
+| GET/POST | /invoices/ | `finance.invoices.view` / `.create` | `?status&student&company&branch&due_from&due_to&search&ordering`; POST `{company_id, branch_id?, direction?, person_id? \| party_name? \| student_id?, due_on, lines: [{title, quantity?, unit_price, discount?, category_id?}]}` → черновик; `Idempotency-Key` необязателен |
+| GET/PATCH/DELETE | /invoices/{id}/ | `.view` / `.update` / `.archive` | PATCH и DELETE — только черновик (иначе 409 `immutable_record` / `invalid_state`) |
+| POST | /invoices/{id}/issue/ | `finance.invoices.update` | присваивает `INV-<год>-<000001>` (уникально по компании и году), срок не в прошлом |
+| POST | /invoices/{id}/void/ | `finance.invoices.approve` | `{reason}`; есть платежи → 409 `invoice_has_payments` |
+| GET | /invoices/{id}/pdf/ | `finance.invoices.view` | `application/pdf`; черновик → 404 |
+| GET/POST | /payments/ | `finance.payments.view` / `.create` | `?status&account&payer&direction&date_from&date_to`; POST `{account_id, direction, method, amount, paid_at?, payer_id? \| payer_name, external_ref?, comment?}`; **`Idempotency-Key` обязателен**; повтор `(account, external_ref)` → 409 `duplicate_payment` |
+| GET/PATCH | /payments/{id}/ | `.view` / `.update` | PATCH только `pending`, иначе 409 `immutable_record` |
+| POST | /payments/{id}/post/ | `finance.payments.approve` | `{category_id?, allocations?: [{invoice_id, amount}]}`; создаёт одну проведённую проводку; повтор → 409 `invalid_state` |
+| POST | /payments/{id}/cancel/ | `finance.payments.update` | только `pending` |
+| POST | /payments/{id}/allocate/ | `finance.payments.update` | `{allocations: [{invoice_id, amount}]}` для проведённого платежа; сумма не больше остатка платежа и остатка счёта, иначе 409 `over_allocation` (всё или ничего); счёт той же компании и противоположного направления |
+| POST | /payments/{id}/reverse/ | `finance.payments.approve` | `{reason}`; сторнирует проводку, снимает распределения, пересчитывает счета; повтор → 409 `already_reversed` |
+| POST | /enrollments/{id}/charge-schedule/ | `education.student_payments.create` в филиале студента | `{installments: 1–12, first_due_on}` → `201` выставленные счета (цена зачисления делится поровну, остаток в последнем, сроки ежемесячно); повтор → 409 `schedule_exists` |
+| GET | /students/{id}/balance/ | `education.student_payments.view` в филиале студента | `{student_id, currency, charged, paid, debt, overdue_debt, invoices[]}`; `debt = charged − paid`, `paid` — сумма действующих распределений |
+
+Ошибки: 409 `immutable_record`, `already_reversed`, `invalid_state`, `duplicate_payment`, `over_allocation`, `invoice_has_payments`, `invoice_not_open`, `account_has_operations`, `account_inactive`, `schedule_exists`, `payment_linked`, `category_in_use`; `period_closed` не используется (закрытие периода — FIN-16). Проведённые операции и платежи неизменяемы на уровне БД (триггер разрешает только переход `posted → reversed`). Просроченные счета отмечает beat-задача `finance.mark_overdue` (ежедневно). События outbox: `finance.transaction.posted`, `finance.payment.posted`, `finance.payment.reversed`, `finance.invoice.issued`. Новые права: `finance.accounts.{view,create,update,archive}`, `finance.transactions.{view,create,update,approve}`, `finance.invoices.{view,create,update,archive,approve}`, `finance.payments.{view,create,update,approve}`, `education.student_payments.{view,create}`; AuditObjectType `finance`, действия `finance.*`.
+
+Итого раздел 18 добавляет **35** REST-эндпоинтов (по методам).
+## 19. Продажи и контрагенты
+
+Контрагенты (`legal`) — единый справочник для всей организации: область задаёт право, не филиал. Продажи (`crm`) видны по филиалам (OQ-02): роль видит записи только тех филиалов, где у неё есть право; чужая запись — `404`, видимая без права на действие — `403`. Воронка без `branch_id` общая для организации (видна всем с правом просмотра, менять её может только роль с правом на всю организацию). Деньги — `Decimal` строкой, валюта `KGS`. Роль `sales_manager` (ранг 25) добавлена в каталог. Частичная реализация: публичная форма `POST /public/leads/`, уведомления `lead_assigned`, `deal_won`, `deal_stale`, экспорт и аналитика не реализованы.
+
+### 19.1 Контрагенты
+
+**Counterparty**: `{ id, kind (company|person), person_id, name, legal_name, inn, address, bank_details, is_supplier, is_customer, is_active, created_at }`. `inn` — 10–14 цифр, уникален среди неархивных (`null` и пустая строка не конфликтуют).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/counterparties/` | `legal.counterparties.view` | список; `search` (название, юр. название, начало ИНН), `inn`, `kind`, `is_supplier`, `is_customer`, `is_active`, `ordering` (`name`, `created_at`) |
+| POST | `/counterparties/` | `.create` | `{kind, name?, inn?, ...}`; для `person` — `person_id` или `person: {...}` (+ `force`), имя по умолчанию — ФИО; `409 inn_exists` (`details.counterparty_id`), `409 counterparty_exists`, `409 possible_duplicate` |
+| GET/PATCH | `/counterparties/{id}/` | `.view` / `.update` | карточка / изменение (`kind` и `person_id` не меняются) |
+| DELETE | `/counterparties/{id}/` | `.archive` | в архив, ИНН освобождается; `409`, если есть связанные записи (клиент и т.п.) |
+| POST | `/counterparties/{id}/merge/` | `.archive` | `{target_id}`: ссылки переносятся на целевого, пустые реквизиты и флаги дополняются, источник архивируется (`merged_into`); `409 kind_mismatch`, `409`, если у обоих есть запись одного типа (например клиент) |
+
+Модули регистрируют свои ссылки на контрагента в `apps.legal.references.register_counterparty_reference` — слияние и архив учитывают их все. Один неархивный контрагент-физлицо на `Person` (`409 counterparty_exists`, в том числе при гонке). Слияние физлиц: сначала объединяются лица в справочнике, иначе `409 persons_differ`; значения источника, которые не вошли в целевую запись (название, юр. название, адрес, ИНН; банковские реквизиты — маскированно), пишутся в аудит `counterparty.merged` (`changes.lost`); если у источника есть записи (клиенты), невидимые пользователю, слияние — `403` без перечисления. Архивный клиент тоже блокирует архив контрагента. Аудит: `counterparty.created|updated|archived|merged`. Права по умолчанию: `director` — все; `sales_manager` — просмотр, создание, изменение; `deputy_director`, `operator` — просмотр.
+
+### 19.2 Воронки
+
+**Pipeline**: `{ id, title, kind (education|b2b), is_active, branch_id, stages: [{id, title, order, probability, is_won, is_lost}] }`; в карточке дополнительно `stages[].deals` и `stats: {deals, open, won, lost, win_rate}` (`win_rate` = won / (won + lost) или `null`).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/pipelines/` | `crm.sales_pipeline.view` | список; `kind`, `is_active`, `branch` |
+| POST | `/pipelines/` | `.create` | `{title, kind?, branch_id?, stages: [{title, probability?, is_won?, is_lost?}]}` |
+| GET/PATCH/DELETE | `/pipelines/{id}/` | view / `.update` / `.archive` | `PATCH`: `title`, `is_active`, `stages` (полный список; этапы с `id` обновляются, без `id` создаются, отсутствующие рабочие — удаляются) |
+
+Этапы: ровно один `is_won` (вероятность 100) и один `is_lost` (0), хотя бы один рабочий; порядок — рабочие в заданном порядке, затем выигрыш и проигрыш. Тип этапа менять и финальные этапы удалять нельзя (`400`). `409 stage_in_use` — на этапе есть сделки; `409 pipeline_in_use` — в воронке есть сделки. Аудит: `pipeline.*`.
+
+### 19.3 Лиды
+
+**Lead**: `{ id, person_id, raw_name, raw_phone, raw_email, source, interest, owner: {id, full_name}, status, disqualify_reason, converted_deal_id, branch: {id, name}, created_at }`. Статусы: `new→contacted|qualified|disqualified`, `contacted→qualified|disqualified`, `qualified→disqualified`; `converted` ставится только конверсией, `converted` и `disqualified` закрыты (`409 lead_closed`).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/leads/` | `crm.leads.view` | список; `status`, `branch`, `owner`, `source`, `search` (имя, email, интерес; строка из цифр — телефон в любом написании), `ordering` (`created_at`, `name`) |
+| POST | `/leads/` | `.create` | `{branch_id, source, raw_name?, raw_phone?, raw_email?, interest?, owner_id?, person_id?, force?}`; нужен хотя бы один контакт или имя; владелец по умолчанию — автор; `409 possible_duplicate` (`details.lead_ids`, `details.person_ids`) при том же телефоне у открытого лида |
+| GET/PATCH/DELETE | `/leads/{id}/` | view / `.update` / `.archive` | `PATCH`: поля лида, `owner_id` (назначение), `status` (`disqualify_reason` обязателен при `disqualified`); `409 invalid_transition` (`details.allowed`) |
+| POST | `/leads/{id}/convert/` | `crm.leads.update` + `crm.customers.create` + `crm.deals.create` | `{pipeline_id?, person_id?, counterparty_id?, course_id?, title?, amount?, force?}` → `{lead, deal, customer_id}`; одной транзакцией: Person (из `raw_name` «Фамилия Имя …», с поиском дублей: `409 possible_duplicate` → повторить с `person_id` или `force`), Counterparty (`person`), Customer, Deal на первом рабочем этапе; воронка по умолчанию — первая активная воронка филиала, иначе общая (`409 no_pipeline`); `409 already_converted`, `409 customer_other_branch` |
+
+Аудит: `lead.created|updated|status_changed|converted|archived`.
+
+### 19.4 Клиенты и контакты
+
+**Customer**: `{ id, counterparty: {id, name, inn, kind}, owner, segment, since, status (prospect|active|inactive), branch, open_deals, created_at }`; в карточке добавляются реквизиты контрагента (`legal_name`, `address`, `bank_details`), `contacts`, `deals`. Отклонение от схемы БД: у клиента добавлено `branch_id` (область «свой филиал»).
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/customers/` | `crm.customers.view` | список; `status`, `segment`, `branch`, `owner`, `search` (название, юр. название, начало ИНН), `ordering` (`name`, `created_at`) |
+| POST | `/customers/` | `.create` | `{counterparty_id, branch_id, owner_id?, segment?, since?, status?}`; один клиент на контрагента: `409 customer_exists` |
+| GET/PATCH/DELETE | `/customers/{id}/` | view / `.update` / `.archive` | статусы `prospect→active`, `active↔inactive` (`409 invalid_transition`); архив — `409 customer_in_use`, если есть открытые сделки |
+| GET | `/customer-contacts/` | `crm.contacts.view` | список; `customer` |
+| POST | `/customer-contacts/` | `.create` | `{customer_id, person_id \| person: {...}, role?, is_primary?, force?}`; контакт — это Person (`409 possible_duplicate`, `409 contact_exists`); первый контакт — основной; область по праву на контакты |
+| GET/PATCH/DELETE | `/customer-contacts/{id}/` | view / `.update` / `.archive` | `PATCH`: `role`, `is_primary` (основной — один на клиента) |
+
+Финансовые суммы в карточке клиента не отдаются (модуль финансов не подключён). Аудит: `customer.*`, `customer_contact.*`.
+
+### 19.5 Сделки
+
+**Deal**: `{ id, number (D-000001), title, pipeline: {id, title}, stage: {id, title, probability, is_won, is_lost}, customer: {id, name}, amount, currency, owner, expected_close, closed_at, lost_reason, course_id, student_person_id, student_id, branch_id, version, created_at }`.
+
+| Метод | URL | Право | Назначение |
+|---|---|---|---|
+| GET | `/deals/` | `crm.deals.view` | список (+ `total_amount` по фильтру); `pipeline`, `stage`, `customer`, `owner`, `branch`, `state` (`open\|won\|lost`), `search` (название, номер, клиент), `ordering` (`created_at`, `amount`, `expected_close`) |
+| POST | `/deals/` | `.create` | `{customer_id, title, pipeline_id?, amount?, currency?, owner_id?, expected_close?, course_id?, student_person_id?}`; филиал — клиента; сделка встаёт на первый рабочий этап; при `amount` 0 и курсе берётся цена курса |
+| GET/PATCH/DELETE | `/deals/{id}/` | view / `.update` / `.archive` | `PATCH` требует `version`; закрытую сделку менять нельзя (`409 deal_closed`); выигранную архивировать нельзя |
+| POST | `/deals/{id}/move/` | `.update` | `{stage_id, version}`; `409 version_conflict` (`details.version` — актуальная); в финальные этапы — `409 final_stage` |
+| POST | `/deals/{id}/win/` | `.update` | `{version?, group_id?}`; идемпотентно (повтор возвращает ту же сделку без побочных эффектов) |
+| POST | `/deals/{id}/lose/` | `.update` | `{reason, version?}` |
+
+Выигрыш: если у сделки есть `course_id` и `student_person_id`, студент создаётся только вызовом `apps.education.services.create_student` (уже существующий студент этого лица подхватывается), а с `group_id` (группа того же курса) — ещё и зачисление `education.services.enroll` по цене курса (сумма сделки на цену зачисления не влияет, скидки — только через EDU-18); для `group_id` нужно право `education.enrollments.create` в филиале группы, иначе `403` до любых операций. Ошибки обучения (`group_full` и т.д.) откатывают всю операцию. Студент в архиве — `409 student_archived`; студент другого филиала — нейтральный `409 student_unavailable` (без идентификатора и названия филиала); параллельное создание — `409 student_exists`. Клиент становится `active`. Менеджеру по продажам для этого выданы `platform.identity.view|create`, `education.students.create`, `education.courses.view`, `education.enrollments.create` (без права отчислять). Аудит: `deal.created|updated|moved|won|lost|archived`.
+
+---
+
+## 20. Возвраты и скидки (EDU-19, EDU-18; `apps/finance`)
+
+Область — филиал зачисления; невидимое → 404, видимое без права → 403. Согласование идёт через движок (§17, процессы `refund_approval`, `discount_approval`); решение принимают в `POST /approvals/{step_id}/decide/`. Согласующие: главный бухгалтер, при сумме/проценте от порога ещё директор. **Согласует не тот, кто оформил заявление или принял платёж** (иначе 403, решение откатывается). Запись `Idempotency-Key` обязательна в создании и выплате.
+
+```ts
+Refund { id; enrollment_id; payment_id; company_id; branch_id; reason; calculated_amount; amount; currency: "KGS";
+         status: "requested"|"approval"|"approved"|"paid"|"rejected"; payout_payment_id|null; decided_at|null; paid_at|null; created_at }
+Discount { id; enrollment_id; branch_id; kind: "percent"|"amount"; value; amount; percent; reason; valid_from|null; valid_to|null;
+           status: "requested"|"approved"|"rejected"|"cancelled"; auto_approved; applied_amount; decided_at|null; created_at }
+```
+| Метод | Путь | Права | |
+|---|---|---|---|
+| GET/POST | /refunds/ | `education.refunds.view` / `.create` | `?status&enrollment&payment&branch`; POST `{enrollment_id, payment_id, reason, amount?}` → `201` со статусом `requested` и расчётом; сумма: `amount` или расчётная |
+| GET | /refunds/{id}/ | `.view` | |
+| POST | /refunds/{id}/submit/ | `.create` | запускает согласование → `approval`; нет согласующих → 409 `no_approvers` |
+| POST | /refunds/{id}/pay/ | `education.refunds.update` | `{account_id, method, category_id?}`; создаёт и проводит исходящий платёж (проводка расхода); только `approved`, повтор → 409 `invalid_state` |
+| GET/POST | /discounts/ | `education.discounts.view` / `.create` | `?status&enrollment&branch`; POST `{enrollment_id, kind, value, reason, valid_from?, valid_to?}` |
+| GET | /discounts/{id}/ | `.view` | |
+| POST | /discounts/{id}/cancel/ | `.create` | `requested` отзывается через движок; `approved` без применения → `cancelled`; применённая → 409 `discount_applied` |
+
+Расчёт возврата (**ASSUMPTION**, формула владельцем не названа): `оплачено по зачислению − цена × доля отработанного периода`, минус удержание `FINANCE_REFUND_PENALTY_PERCENT` (по умолчанию 0), не больше остатка по платежу; доля отработанного — линейно по дням между `start_date` и `end_date` группы, дат конца нет — период считается отработанным. Ошибки: 409 `refund_exceeds_payment` (больше оплаченного по платежу с учётом других возвратов), `refund_exceeds_calculation`, `nothing_to_refund`, `discount_exceeds_amount`, `discount_applied`, `no_approvers`, `invalid_state`. Скидка: до `FINANCE_DISCOUNT_AUTO_PERCENT` (10 %) утверждается сразу, сверх — согласование, от `FINANCE_DISCOUNT_DIRECTOR_PERCENT` (30 %) ещё директор; возвраты от `FINANCE_REFUND_DIRECTOR_THRESHOLD` (50 000 сом) — ещё директор. Утверждённая скидка срезает неоплаченные счета графика по срокам, оплаченные не меняет; без графика входит в него при создании. `GET /students/{id}/balance/` дополнен `refunded`. Новые права: `education.refunds.{view,create,update,approve,export}`, `education.discounts.{view,create,approve}`; главный бухгалтер получил `management.approvals.{view,approve}`. Действия аудита `finance.refund_*`, `finance.discount_*`. Итого раздел 20 добавляет **7** эндпоинтов.
+
+Пороги согласования считаются по сумме всех скидок и всех возвратов зачисления, а не по одной заявке. Платёж, по которому есть неотклонённый возврат, сторнировать нельзя: `409 payment_has_refund`. Сторно самой выплаты возвращает заявлению статус `approved`, его можно выплатить снова.

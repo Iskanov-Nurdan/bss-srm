@@ -155,7 +155,7 @@ export default function EmployeeDetailPage() {
           <UserAvatar name={u.full_name} src={u.avatar_url} size={80} />
           {canAvatar && (
             <>
-              <button data-touch-ok="expanded hit area" className="absolute -right-1 -bottom-1 rounded-full border bg-card p-1.5 shadow hover:bg-muted after:absolute after:-inset-2 after:content-['']" aria-label={t("emp.change_avatar")} onClick={() => fileInput.current?.click()}>
+              <button className="absolute -right-1 -bottom-1 rounded-full border bg-card p-1.5 shadow hover:bg-muted max-md:-right-3 max-md:-bottom-3 max-md:flex max-md:size-11 max-md:items-center max-md:justify-center" aria-label={t("emp.change_avatar")} onClick={() => fileInput.current?.click()}>
                 <Camera className="size-4" aria-hidden />
               </button>
               <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" tabIndex={-1} aria-label={t("emp.change_avatar")} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
@@ -211,6 +211,8 @@ export default function EmployeeDetailPage() {
               <Info label={t("emp.phone")}>{u.phone}</Info>
               <Info label={t("emp.position")}>{u.position}</Info>
               <Info label={t("task.department")}>{u.department?.name}</Info>
+              <Info label={t("emp.company")}>{u.company?.name}</Info>
+              <Info label={t("emp.branch")}>{u.branch?.name}</Info>
               <Info label={t("emp.manager")}>{u.manager ? <Link className="text-primary hover:underline" to={`/employees/employee/${u.manager.id}`}>{u.manager.full_name}</Link> : null}</Info>
               <Info label={t("emp.hire_date")}>{u.hire_date ? formatPlainDate(u.hire_date) : null}</Info>
               <Info label={t("emp.last_login")}>{u.last_login ? formatDateTime(u.last_login, tz) : null}</Info>

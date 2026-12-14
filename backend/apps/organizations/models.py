@@ -74,3 +74,46 @@ class Department(TimeStampedModel):
 
     def __str__(self):
         return self.name
+
+
+class Company(TimeStampedModel):
+    """Юрлицо внутри организации (WORKFORCE §2)."""
+
+    organization = models.ForeignKey(Organization, on_delete=models.PROTECT, related_name="companies")
+    name = models.CharField(max_length=255)
+    legal_name = models.CharField(max_length=255, blank=True, default="")
+    inn = models.CharField(max_length=14, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inn"], condition=~models.Q(inn=""), name="uniq_company_inn_not_blank"
+            )
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class Branch(TimeStampedModel):
+    """Филиал - место работы и отметок. Не источник прав (WORKFORCE §2)."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="branches")
+    name = models.CharField(max_length=150)
+    address = models.CharField(max_length=255, blank=True, default="")
+    timezone = models.CharField(max_length=64, null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def tz(self):
+        if self.timezone:
+            return zoneinfo.ZoneInfo(self.timezone)
+        return Organization.objects.get_solo().tz

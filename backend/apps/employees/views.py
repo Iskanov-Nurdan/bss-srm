@@ -25,7 +25,7 @@ from apps.reports import metrics
 
 
 def _target(pk):
-    u = User.objects.select_related("role", "profile__department").filter(pk=pk).first()
+    u = User.staff.select_related("role", "profile__department").filter(pk=pk).first()
     if u is None:
         raise not_found()
     return u
@@ -47,7 +47,7 @@ class AvatarView(APIView):
 
     @extend_schema(responses={200: bytes}, auth=[])
     def get(self, request, pk):
-        u = User.objects.select_related("profile").filter(pk=pk).first()
+        u = User.staff.select_related("profile").filter(pk=pk).first()
         key = getattr(getattr(u, "profile", None), "avatar_key", None) if u else None
         if not key:
             raise not_found()
